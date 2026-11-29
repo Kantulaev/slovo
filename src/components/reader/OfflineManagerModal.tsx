@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {CheckCircle2, Download, HardDrive, Loader2, Trash2, X} from 'lucide-react';
+import {CheckCircle2, Download, HardDrive, Loader2, Package, Trash2, X} from 'lucide-react';
 import {db, OfflineDictMeta, OfflineTranslationMeta} from '../../db/dexieDb';
 import {
   downloadDictionaryOffline,
@@ -93,6 +93,55 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
     }
   };
 
+  const handleDownloadBundle = async (bundleId: 'essential' | 'deep-ru') => {
+    playTapSound();
+    setBusyKey(`bundle:${bundleId}`);
+    try {
+      if (bundleId === 'essential') {
+        const bti = allTr.find((t) => t.short_name === 'BTI') ?? {short_name: 'BTI', full_name: 'Russian BTI'};
+        const bsb = allTr.find((t) => t.short_name === 'BSB') ?? {short_name: 'BSB', full_name: 'Berean Standard Bible'};
+        if (!cachedMap.has('BTI')) {
+          await downloadTranslationOffline(bti.short_name, bti.full_name, (pct, label) =>
+            setProgress({pct: Math.round(pct * 0.5), label: `Pack 1/2 · ${label}`})
+          );
+        }
+        if (!cachedMap.has('BSB')) {
+          await downloadTranslationOffline(bsb.short_name, bsb.full_name, (pct, label) =>
+            setProgress({pct: 50 + Math.round(pct * 0.5), label: `Pack 2/2 · ${label}`})
+          );
+        }
+        await refreshLocal();
+        playCorrectSound();
+        notify('Essential Study Pack (BTI + BSB) is ready offline!', 'success');
+      } else {
+        const bti = allTr.find((t) => t.short_name === 'BTI') ?? {short_name: 'BTI', full_name: 'Russian BTI'};
+        const synod = allTr.find((t) => t.short_name === 'SYNOD') ?? {short_name: 'SYNOD', full_name: 'Russian Synodal'};
+        if (!cachedMap.has('BTI')) {
+          await downloadTranslationOffline(bti.short_name, bti.full_name, (pct, label) =>
+            setProgress({pct: Math.round(pct * 0.35), label: `Pack 1/3 · ${label}`})
+          );
+        }
+        if (!cachedMap.has('SYNOD')) {
+          await downloadTranslationOffline(synod.short_name, synod.full_name, (pct, label) =>
+            setProgress({pct: 35 + Math.round(pct * 0.35), label: `Pack 2/3 · ${label}`})
+          );
+        }
+        if (!dictMap.has('RUSD')) {
+          await downloadDictionaryOffline('RUSD', (pct, label) =>
+            setProgress({pct: 70 + Math.round(pct * 0.3), label: `Pack 3/3 · ${label}`})
+          );
+        }
+        await refreshLocal();
+        playCorrectSound();
+        notify('Deep Russian Pack (BTI + SYNOD + RUSD) saved offline!', 'success');
+      }
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Bundle download interrupted', 'info');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
       <div
@@ -140,6 +189,49 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
         )}
 
         <div className="flex-1 overflow-y-auto p-5 space-y-6">
+          {/* Smart One-Tap Offline Study Bundles */}
+          <section className="space-y-2.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93] flex items-center gap-1.5">
+              <Package className="w-3.5 h-3.5" />
+              One-Tap Study Bundles
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-2xl border border-[#2D6A4F]/35 bg-[#E9F5EE]/70 dark:bg-[#142A20]/70 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-bold">Essential Study Pack</div>
+                  <div className="text-xs text-[#4F5B52] dark:text-[#B1BDB4]">
+                    Russian BTI + English BSB
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(busyKey)}
+                  onClick={() => handleDownloadBundle('essential')}
+                  className="btn-primary text-xs py-1.5 px-3 shrink-0"
+                >
+                  {cachedMap.has('BTI') && cachedMap.has('BSB') ? 'Ready' : 'Download'}
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-2xl border border-[#D98A2B]/35 bg-[#FDF4E2]/70 dark:bg-[#2B2212]/70 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-bold">Deep Russian Study</div>
+                  <div className="text-xs text-[#4F5B52] dark:text-[#B1BDB4]">
+                    BTI + SYNOD + RUSD Lexicon
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(busyKey)}
+                  onClick={() => handleDownloadBundle('deep-ru')}
+                  className="btn-gold text-xs py-1.5 px-3 shrink-0"
+                >
+                  {cachedMap.has('BTI') && cachedMap.has('SYNOD') && dictMap.has('RUSD') ? 'Ready' : 'Download'}
+                </button>
+              </div>
+            </div>
+          </section>
+
           {/* Biblical Dictionaries Section */}
           <section className="space-y-2.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B766C] dark:text-[#98A69C]">

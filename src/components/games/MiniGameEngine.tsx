@@ -8,7 +8,9 @@ import {
   addRussianStress,
   countVowels,
   getStressedVowelIndex,
+  hasVerifiedRussianStress,
   normalizeRussianForCompare,
+  stressWordInSentence,
   stripStress,
 } from '../../utils/russianLinguistics';
 import {speakRussian} from '../../services/speechService';
@@ -817,15 +819,38 @@ export const MiniGameEngine: React.FC<Props> = ({
       'спасение',
       'творение',
     ];
-    const word = useMemo(() => {
-      const fromVerse = primaryVerse.ruText
+    const {word, stressedWord, stressedIdx} = useMemo(() => {
+      const sentenceWords = primaryVerse.ruText
         .split(/\s+/)
         .map((w) => stripStress(w).replace(/[^а-яА-ЯёЁ]/g, '').toLowerCase())
-        .find((w) => w.length >= 5 && countVowels(w) >= 2);
-      return fromVerse || candidates[Math.floor(Math.random() * candidates.length)];
+        .filter(Boolean);
+      const pickedIdxInSentence = sentenceWords.findIndex(
+        (w, idx) =>
+          w.length >= 5 &&
+          countVowels(w) >= 2 &&
+          hasVerifiedRussianStress(w, {
+            prevWord: idx > 0 ? sentenceWords[idx - 1] : undefined,
+            prevPrevWord: idx > 1 ? sentenceWords[idx - 2] : undefined,
+            nextWord: idx + 1 < sentenceWords.length ? sentenceWords[idx + 1] : undefined,
+            sentenceWords,
+            index: idx,
+          })
+      );
+      const chosen =
+        pickedIdxInSentence >= 0
+          ? sentenceWords[pickedIdxInSentence]
+          : candidates[Math.floor(Math.random() * candidates.length)];
+      const sw =
+        pickedIdxInSentence >= 0
+          ? stressWordInSentence(chosen, primaryVerse.ruText)
+          : addRussianStress(chosen);
+      const sIdx =
+        sw.indexOf('\u0301') > 0
+          ? sw.indexOf('\u0301') - 1
+          : getStressedVowelIndex(chosen);
+      return {word: chosen, stressedWord: sw, stressedIdx: sIdx};
     }, [primaryVerse.ruText]);
 
-    const stressedIdx = getStressedVowelIndex(word);
     const [pickedIdx, setPickedIdx] = useState<number | null>(null);
     const ok = pickedIdx === stressedIdx;
 
@@ -838,7 +863,7 @@ export const MiniGameEngine: React.FC<Props> = ({
         playCorrectSound();
       } else {
         playGentleWrongSound();
-        recordGentleMistake(`Russian word stress in ${word}`, addRussianStress(word), 'Stressed vowel');
+        recordGentleMistake(`Russian word stress in ${word}`, stressedWord, 'Stressed vowel');
       }
     };
 
@@ -892,7 +917,7 @@ export const MiniGameEngine: React.FC<Props> = ({
         {pickedIdx !== null && (
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">
-              {ok ? `Exact stress! ${addRussianStress(word)}` : `Correct stress: ${addRussianStress(word)}`}
+              {ok ? `Exact stress! ${stressedWord}` : `Correct stress: ${stressedWord}`}
             </span>
             <button
               type="button"

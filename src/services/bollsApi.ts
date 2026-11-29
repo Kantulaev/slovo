@@ -87,27 +87,58 @@ export async function fetchTranslationBooks(
   }
 }
 
-/** Read a chapter from IndexedDB offline pack first, otherwise GET /get-text/{translation}/{book}/{chapter}/ */
+const memoryChapterCache = new Map<string, RawBollsVerse[]>();
+const inflightChapterFetches = new Map<string, Promise<RawBollsVerse[]>>();
+const MAX_MEM_CHAPTERS = 40;
+
+/** Read a chapter from memory cache or IndexedDB offline pack first, with in-flight network deduplication */
 export async function fetchChapterRaw(
   translation: string,
   book: number,
   chapter: number
 ): Promise<RawBollsVerse[]> {
-  const offlineRows = await db.offlineVerses
-    .where('[translation+book+chapter]')
-    .equals([translation, book, chapter])
-    .toArray();
+  const memKey = `${translation}:${book}:${chapter}`;
+  const cached = memoryChapterCache.get(memKey);
+  if (cached) return cached;
 
-  if (offlineRows.length > 0) {
-    return offlineRows
-      .sort((a, b) => a.verse - b.verse)
-      .map((r) => ({book: r.book, chapter: r.chapter, verse: r.verse, text: r.text}));
+  const inflight = inflightChapterFetches.get(memKey);
+  if (inflight) return inflight;
+
+  const work = (async (): Promise<RawBollsVerse[]> => {
+    const offlineRows = await db.offlineVerses
+      .where('[translation+book+chapter]')
+      .equals([translation, book, chapter])
+      .toArray();
+
+    if (offlineRows.length > 0) {
+      const sorted = offlineRows
+        .sort((a, b) => a.verse - b.verse)
+        .map((r) => ({book: r.book, chapter: r.chapter, verse: r.verse, text: r.text}));
+      if (memoryChapterCache.size >= MAX_MEM_CHAPTERS) {
+        const oldest = memoryChapterCache.keys().next().value;
+        if (oldest) memoryChapterCache.delete(oldest);
+      }
+      memoryChapterCache.set(memKey, sorted);
+      return sorted;
+    }
+
+    const res = await fetch(`${BOLLS_BASE}/get-text/${encodeURIComponent(translation)}/${book}/${chapter}/`);
+    if (!res.ok) throw new Error(`Bolls chapter error ${res.status}`);
+    const rows: RawBollsVerse[] = await res.json();
+    if (memoryChapterCache.size >= MAX_MEM_CHAPTERS) {
+      const oldest = memoryChapterCache.keys().next().value;
+      if (oldest) memoryChapterCache.delete(oldest);
+    }
+    memoryChapterCache.set(memKey, rows);
+    return rows;
+  })();
+
+  inflightChapterFetches.set(memKey, work);
+  try {
+    return await work;
+  } finally {
+    inflightChapterFetches.delete(memKey);
   }
-
-  const res = await fetch(`${BOLLS_BASE}/get-text/${encodeURIComponent(translation)}/${book}/${chapter}/`);
-  if (!res.ok) throw new Error(`Bolls chapter error ${res.status}`);
-  const rows: RawBollsVerse[] = await res.json();
-  return rows;
 }
 
 /** Loads an entire parallel chapter (Russian BTI + selected translation BSB, etc.). */

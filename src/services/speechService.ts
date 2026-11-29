@@ -1,4 +1,5 @@
 import {stripStress, evaluatePronunciation, PronunciationWordEval} from '../utils/russianLinguistics';
+import {computeKaraokeWordEndFractions, getActiveKaraokeWordIndex} from '../utils/studyEnhancements';
 
 export interface TtsSpeakOptions {
   rate?: number;
@@ -8,19 +9,156 @@ export interface TtsSpeakOptions {
   slow?: boolean;
   onStart?: () => void;
   onEnd?: () => void;
+  onWordIndex?: (wordIndex: number) => void;
 }
 
-let activeAudio: HTMLAudioElement | null = null;
-const clientAudioCache = new Map<string, string>();
+// Safari / WebKit detection for audio & speechSynthesis quirks
+const isWebKitSafari = (): boolean => {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  return /AppleWebKit/i.test(ua) && !/Chrome|CriOS|Android|Edg/i.test(ua);
+};
+
+// Shared singleton AudioContext unlocked synchronously on user gesture (critical for iOS Safari!)
+let sharedAudioCtx: AudioContext | null = null;
+let audioUnlocked = false;
+let activeBufferSource: AudioBufferSourceNode | null = null;
+let activeAudioEl: HTMLAudioElement | null = null;
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+let activeKaraokeRaf = 0;
+let activeFallbackTimer: number | null = null;
+let activeSpeakToken = 0;
+
+// In-memory LRU caches for instant replay (decoded AudioBuffers + raw base64/mime)
+const decodedBufferCache = new Map<string, AudioBuffer>();
+const rawAudioCache = new Map<string, {base64: string; mimeType: string}>();
+const MAX_AUDIO_CACHE = 60;
+
+function getSharedAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
+  if (!Ctx) return null;
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+    try {
+      sharedAudioCtx = new Ctx();
+    } catch {
+      return null;
+    }
+  }
+  return sharedAudioCtx;
+}
+
+/**
+ * Unlocks iOS / iPadOS / macOS Safari Web Audio synchronously inside a user gesture.
+ * Calling this before async fetches guarantees Gemini TTS plays on iPhone without NotAllowedError.
+ */
+export function unlockSafariAudio(): void {
+  const ctx = getSharedAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+  if (!audioUnlocked) {
+    try {
+      const silent = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = silent;
+      src.connect(ctx.destination);
+      src.start(0);
+      audioUnlocked = true;
+    } catch {
+      // Safe no-op if still locked
+    }
+  }
+}
+
+// Automatically prime Safari audio on the very first touch or tap anywhere in the app
+if (typeof window !== 'undefined') {
+  const prime = () => {
+    unlockSafariAudio();
+    window.removeEventListener('pointerdown', prime);
+    window.removeEventListener('touchstart', prime);
+    window.removeEventListener('keydown', prime);
+  };
+  window.addEventListener('pointerdown', prime, {passive: true});
+  window.addEventListener('touchstart', prime, {passive: true});
+  window.addEventListener('keydown', prime, {passive: true});
+}
+
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function decodeAudioSafe(ctx: AudioContext, buf: ArrayBuffer): Promise<AudioBuffer> {
+  // Older Safari versions expect callback signature on decodeAudioData
+  return new Promise((resolve, reject) => {
+    try {
+      const maybePromise = ctx.decodeAudioData(
+        buf.slice(0),
+        (decoded) => resolve(decoded),
+        (err) => reject(err ?? new Error('decodeAudioData failed'))
+      );
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(resolve).catch(reject);
+      }
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+function clearPlaybackTimers() {
+  if (activeKaraokeRaf) {
+    cancelAnimationFrame(activeKaraokeRaf);
+    activeKaraokeRaf = 0;
+  }
+  if (activeFallbackTimer !== null) {
+    window.clearInterval(activeFallbackTimer);
+    activeFallbackTimer = null;
+  }
+}
 
 export function stopSpeech() {
-  if (activeAudio) {
-    activeAudio.pause();
-    activeAudio.currentTime = 0;
-    activeAudio = null;
+  activeSpeakToken += 1;
+  clearPlaybackTimers();
+
+  if (activeBufferSource) {
+    try {
+      activeBufferSource.onended = null;
+      activeBufferSource.stop();
+      activeBufferSource.disconnect();
+    } catch {
+      // Already stopped
+    }
+    activeBufferSource = null;
   }
+
+  if (activeAudioEl) {
+    try {
+      activeAudioEl.onended = null;
+      activeAudioEl.onerror = null;
+      activeAudioEl.ontimeupdate = null;
+      activeAudioEl.pause();
+      activeAudioEl.currentTime = 0;
+    } catch {
+      // Ignore
+    }
+    activeAudioEl = null;
+  }
+
+  activeUtterance = null;
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+    }
   }
 }
 
@@ -31,95 +169,303 @@ export function getRussianVoices(): SpeechSynthesisVoice[] {
     .filter((v) => v.lang.toLowerCase().startsWith('ru'));
 }
 
-function speakWithWebSpeech(text: string, opts?: TtsSpeakOptions) {
+function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, token: number) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    opts?.onWordIndex?.(-1);
     opts?.onEnd?.();
     return;
   }
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(stripStress(text));
-  utterance.lang = 'ru-RU';
-  utterance.rate = opts?.slow ? 0.68 : (opts?.rate ?? 0.92);
 
-  const voices = window.speechSynthesis.getVoices();
-  const preferred =
-    (opts?.voiceName && voices.find((v) => v.name === opts.voiceName)) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith('ru') && /google|milena|yuri|katya|irina/i.test(v.name)) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith('ru'));
+  const synth = window.speechSynthesis;
+  const wasSpeaking = synth.speaking || synth.pending;
+  if (wasSpeaking) synth.cancel();
 
-  if (preferred) utterance.voice = preferred;
-  utterance.onstart = () => opts?.onStart?.();
-  utterance.onend = () => opts?.onEnd?.();
-  utterance.onerror = () => opts?.onEnd?.();
-  window.speechSynthesis.speak(utterance);
+  const clean = stripStress(text);
+  const words = clean.split(/\s+/).filter(Boolean);
+  const wordStarts: number[] = [];
+  const regex = /\S+/g;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(clean)) !== null) {
+    wordStarts.push(m.index);
+  }
+  const endFractions = computeKaraokeWordEndFractions(words);
+
+  const launch = () => {
+    if (token !== activeSpeakToken) return;
+
+    const utterance = new SpeechSynthesisUtterance(clean);
+    utterance.lang = 'ru-RU';
+    const rate = opts?.slow ? 0.68 : (opts?.rate ?? 0.92);
+    utterance.rate = Math.max(0.5, Math.min(1.5, rate));
+
+    const voices = synth.getVoices();
+    const preferred =
+      (opts?.voiceName && voices.find((v) => v.name === opts.voiceName)) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('ru') && /milena|yuri|katya|siri|google|irina/i.test(v.name)) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('ru'));
+    if (preferred) utterance.voice = preferred;
+
+    // Keep module reference to avoid Safari/WebKit GC bug cutting off onend
+    activeUtterance = utterance;
+
+    let sawBoundary = false;
+    let startedAt = 0;
+
+    utterance.onstart = () => {
+      if (token !== activeSpeakToken) return;
+      startedAt = performance.now();
+      opts?.onStart?.();
+      if (words.length > 0) opts?.onWordIndex?.(0);
+
+      // Safari iOS often omits onboundary events; fall back to smooth estimated karaoke timing
+      if (opts?.onWordIndex && words.length > 1) {
+        const estDurationMs = Math.max(900, (clean.length * 78) / rate);
+        let lastIdx = 0;
+        activeFallbackTimer = window.setInterval(() => {
+          if (token !== activeSpeakToken || sawBoundary) {
+            if (activeFallbackTimer !== null) {
+              window.clearInterval(activeFallbackTimer);
+              activeFallbackTimer = null;
+            }
+            return;
+          }
+          const progress = Math.min(0.99, (performance.now() - startedAt) / estDurationMs);
+          const idx = getActiveKaraokeWordIndex(progress, endFractions);
+          if (idx !== lastIdx) {
+            lastIdx = idx;
+            opts.onWordIndex?.(idx);
+          }
+        }, 70);
+      }
+    };
+
+    utterance.onboundary = (event) => {
+      if (token !== activeSpeakToken || !opts?.onWordIndex || typeof event.charIndex !== 'number') return;
+      sawBoundary = true;
+      let idx = 0;
+      for (let i = 0; i < wordStarts.length; i++) {
+        if (wordStarts[i] <= event.charIndex) idx = i;
+        else break;
+      }
+      opts.onWordIndex(idx);
+    };
+
+    const finish = () => {
+      if (token !== activeSpeakToken) return;
+      clearPlaybackTimers();
+      activeUtterance = null;
+      opts?.onWordIndex?.(-1);
+      opts?.onEnd?.();
+    };
+
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    synth.speak(utterance);
+  };
+
+  // Safari/WebKit drops speak() if called synchronously in the same tick right after cancel()
+  if (wasSpeaking && isWebKitSafari()) {
+    window.setTimeout(launch, 25);
+  } else {
+    launch();
+  }
+}
+
+/**
+ * Plays decoded PCM/WAV through the already-unlocked Web Audio API AudioContext.
+ * Works 100% reliably on iPhone/iPad Safari even after an async network fetch,
+ * and drives 120Hz/144Hz karaoke highlighting via requestAnimationFrame.
+ */
+function playDecodedBuffer(
+  ctx: AudioContext,
+  buffer: AudioBuffer,
+  clean: string,
+  opts: TtsSpeakOptions | undefined,
+  slow: boolean,
+  token: number
+): boolean {
+  if (token !== activeSpeakToken) return false;
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  const playbackRate =
+    !slow && opts?.rate && opts.rate !== 0.92 ? Math.max(0.65, Math.min(1.3, opts.rate)) : 1;
+  src.playbackRate.value = playbackRate;
+  src.connect(ctx.destination);
+  activeBufferSource = src;
+
+  const words = clean.split(/\s+/).filter(Boolean);
+  const endFractions = computeKaraokeWordEndFractions(words);
+  const startTime = ctx.currentTime;
+  const totalSec = buffer.duration / playbackRate;
+  let lastReportedIdx = -1;
+
+  opts?.onStart?.();
+  if (words.length > 0) {
+    lastReportedIdx = 0;
+    opts?.onWordIndex?.(0);
+  }
+
+  if (opts?.onWordIndex && words.length > 1 && totalSec > 0) {
+    const tick = () => {
+      if (token !== activeSpeakToken || activeBufferSource !== src) return;
+      const elapsed = Math.max(0, ctx.currentTime - startTime);
+      const progress = Math.min(0.999, elapsed / totalSec);
+      const idx = getActiveKaraokeWordIndex(progress, endFractions);
+      if (idx !== lastReportedIdx) {
+        lastReportedIdx = idx;
+        opts.onWordIndex?.(idx);
+      }
+      if (elapsed < totalSec) {
+        activeKaraokeRaf = requestAnimationFrame(tick);
+      }
+    };
+    activeKaraokeRaf = requestAnimationFrame(tick);
+  }
+
+  src.onended = () => {
+    if (activeBufferSource === src) activeBufferSource = null;
+    if (token !== activeSpeakToken) return;
+    clearPlaybackTimers();
+    opts?.onWordIndex?.(-1);
+    opts?.onEnd?.();
+  };
+
+  src.start(0);
+  return true;
 }
 
 /**
  * Primary Russian TTS orchestrator:
- * Uses free-tier Gemini 3.8 Flash Lite TTS (/api/gemini/tts) when engine === 'gemini-auto' and online,
- * with automatic client caching and transparent fallback to Web Speech API.
+ * - Synchronously unlocks iOS/macOS Safari AudioContext inside user gesture before any await.
+ * - Uses Gemini TTS (/api/gemini/tts) with LRU AudioBuffer caching & 144Hz karaoke sync.
+ * - Falls back seamlessly to Safari-hardened Web Speech API offline.
  */
 export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promise<'gemini' | 'web-speech'> {
+  // MUST unlock Safari AudioContext synchronously inside user click/tap before any await!
+  unlockSafariAudio();
   stopSpeech();
+  const token = activeSpeakToken;
+
   const clean = stripStress(text).trim();
   if (!clean) {
     opts?.onEnd?.();
     return 'web-speech';
   }
 
-  const useGemini = (opts?.engine ?? 'gemini-auto') === 'gemini-auto' && typeof navigator !== 'undefined' && navigator.onLine;
+  const useGemini =
+    (opts?.engine ?? 'gemini-auto') === 'gemini-auto' &&
+    typeof navigator !== 'undefined' &&
+    navigator.onLine;
   const gVoice = opts?.geminiVoice ?? 'Kore';
   const slow = Boolean(opts?.slow || (opts?.rate !== undefined && opts.rate <= 0.72));
 
   if (useGemini) {
     const cacheKey = `${gVoice}:${slow ? 'slow' : 'norm'}:${clean}`;
     try {
-      let dataUrl = clientAudioCache.get(cacheKey);
-      if (!dataUrl) {
+      const ctx = getSharedAudioContext();
+
+      // Fast path: already decoded AudioBuffer in memory (0ms instant playback!)
+      if (ctx) {
+        const cachedBuf = decodedBufferCache.get(cacheKey);
+        if (cachedBuf) {
+          playDecodedBuffer(ctx, cachedBuf, clean, opts, slow, token);
+          return 'gemini';
+        }
+      }
+
+      let raw = rawAudioCache.get(cacheKey);
+      if (!raw) {
         const res = await fetch('/api/gemini/tts', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({text: clean, slow, voiceName: gVoice}),
         });
+        if (token !== activeSpeakToken) return 'gemini';
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (!json.audioBase64) throw new Error('No audio returned');
-        dataUrl = `data:${json.mimeType || 'audio/wav'};base64,${json.audioBase64}`;
-        if (clientAudioCache.size > 60) {
-          const firstKey = clientAudioCache.keys().next().value;
-          if (firstKey) clientAudioCache.delete(firstKey);
+        raw = {base64: json.audioBase64, mimeType: json.mimeType || 'audio/wav'};
+        if (rawAudioCache.size >= MAX_AUDIO_CACHE) {
+          const oldest = rawAudioCache.keys().next().value;
+          if (oldest) rawAudioCache.delete(oldest);
         }
-        clientAudioCache.set(cacheKey, dataUrl);
+        rawAudioCache.set(cacheKey, raw);
       }
 
+      if (token !== activeSpeakToken) return 'gemini';
+
+      // Preferred Safari + Desktop path: Web Audio API AudioBufferSourceNode (immune to iOS async play() block!)
+      if (ctx) {
+        try {
+          const arrBuf = base64ToArrayBuffer(raw.base64);
+          const decoded = await decodeAudioSafe(ctx, arrBuf);
+          if (token !== activeSpeakToken) return 'gemini';
+          if (decodedBufferCache.size >= MAX_AUDIO_CACHE) {
+            const oldest = decodedBufferCache.keys().next().value;
+            if (oldest) decodedBufferCache.delete(oldest);
+          }
+          decodedBufferCache.set(cacheKey, decoded);
+          playDecodedBuffer(ctx, decoded, clean, opts, slow, token);
+          return 'gemini';
+        } catch {
+          // Fall through to HTMLAudioElement if Web Audio decoding fails
+        }
+      }
+
+      // Secondary HTMLAudioElement fallback with playsInline for iOS
+      const dataUrl = `data:${raw.mimeType};base64,${raw.base64}`;
       const audio = new Audio(dataUrl);
+      audio.setAttribute('playsinline', '');
+      (audio as unknown as {playsInline?: boolean}).playsInline = true;
       if (!slow && opts?.rate && opts.rate !== 0.92) {
         audio.playbackRate = Math.max(0.65, Math.min(1.3, opts.rate));
       }
-      activeAudio = audio;
+      const words = clean.split(/\s+/).filter(Boolean);
+      const endFractions = computeKaraokeWordEndFractions(words);
+      let lastReportedIdx = -1;
+
+      audio.ontimeupdate = () => {
+        if (token !== activeSpeakToken || !opts?.onWordIndex || !audio.duration || !Number.isFinite(audio.duration)) return;
+        const progress = audio.currentTime / audio.duration;
+        const idx = getActiveKaraokeWordIndex(progress, endFractions);
+        if (idx !== lastReportedIdx) {
+          lastReportedIdx = idx;
+          opts.onWordIndex(idx);
+        }
+      };
+
+      activeAudioEl = audio;
       opts?.onStart?.();
+      if (words.length > 0) opts?.onWordIndex?.(0);
       audio.onended = () => {
-        if (activeAudio === audio) activeAudio = null;
+        if (activeAudioEl === audio) activeAudioEl = null;
+        if (token !== activeSpeakToken) return;
+        opts?.onWordIndex?.(-1);
         opts?.onEnd?.();
       };
       audio.onerror = () => {
-        if (activeAudio === audio) activeAudio = null;
-        speakWithWebSpeech(clean, opts);
+        if (activeAudioEl === audio) activeAudioEl = null;
+        if (token !== activeSpeakToken) return;
+        speakWithWebSpeech(clean, opts, token);
       };
       await audio.play();
       return 'gemini';
     } catch {
-      // Seamless fallback to Web Speech API when offline or Gemini unavailable
-      speakWithWebSpeech(clean, opts);
+      if (token !== activeSpeakToken) return 'web-speech';
+      speakWithWebSpeech(clean, opts, token);
       return 'web-speech';
     }
   }
 
-  speakWithWebSpeech(clean, opts);
+  speakWithWebSpeech(clean, opts, token);
   return 'web-speech';
 }
 
-// ==================== Speech Recognition & Gemini Audio Pronunciation Check ====================
+// ==================== Speech Recognition & Safari-Safe Audio Recording ====================
 
 interface SpeechRecognitionInstance {
   lang: string;
@@ -144,7 +490,32 @@ export function isSpeechRecognitionSupported(): boolean {
 }
 
 export function isMediaRecorderSupported(): boolean {
-  return typeof window !== 'undefined' && typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
+  return (
+    typeof window !== 'undefined' &&
+    typeof MediaRecorder !== 'undefined' &&
+    Boolean(navigator.mediaDevices?.getUserMedia)
+  );
+}
+
+/**
+ * Safari/iPhone-safe MediaRecorder MIME selector.
+ * iOS Safari supports 'audio/mp4' (AAC) rather than 'audio/webm'.
+ */
+export function getSupportedRecordingMimeType(): string {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return '';
+  }
+  const candidates = isWebKitSafari()
+    ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']
+    : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+  for (const mime of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) return mime;
+    } catch {
+      // Ignore
+    }
+  }
+  return '';
 }
 
 export function startRussianRecognition(handlers: {
@@ -221,7 +592,7 @@ export async function evaluatePronunciationWithGemini(params: {
     return {
       transcript: data.transcript || params.transcript || '',
       score: typeof data.score === 'number' ? data.score : localEval.score,
-      feedbackRu: data.feedbackRu || 'Отличная практика! Продолжайте в удобном ритме.',
+      feedbackRu: data.feedbackRu || 'Wonderful practice! Keep reading in a calm, steady rhythm.',
       stressTips: Array.isArray(data.stressTips) ? data.stressTips : [],
       words: normalizedWords,
       source: 'gemini',
@@ -234,8 +605,8 @@ export async function evaluatePronunciationWithGemini(params: {
       score: local.score,
       feedbackRu:
         local.score >= 80
-          ? 'Прекрасное произношение! Слова звучат ясно и уверенно.'
-          : 'Хорошая попытка! Прослушайте образец ещё раз и обратите внимание на ударные гласные.',
+          ? 'Clear, confident pronunciation! Your Russian words sounded crisp and natural.'
+          : 'Great effort! Listen once more and emphasize the stressed vowels.',
       stressTips: [],
       words: local.words,
       source: 'local',

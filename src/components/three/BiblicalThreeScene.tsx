@@ -2,8 +2,9 @@ import React, {useEffect, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {Volume2, RotateCcw} from 'lucide-react';
-import {Companion3DId} from '../../types';
+import {Volume2, RotateCcw, Sparkles, Lock, Check} from 'lucide-react';
+import {Artifact3DId, Companion3DId, CompanionMood} from '../../types';
+import {ARTIFACTS_3D} from '../../data/studyData';
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
 
@@ -418,21 +419,143 @@ function buildDoveAndLantern(stoneTex: THREE.CanvasTexture): THREE.Group {
   return g;
 }
 
-interface Props {
-  compact?: boolean;
+/** Procedural 3D Sanctuary Artifacts unlocked by XP */
+function buildSanctuaryArtifacts(scrollTex: THREE.CanvasTexture): Record<Artifact3DId, THREE.Object3D> {
+  const leafMat = new THREE.MeshStandardMaterial({color: 0x2d6a4f, roughness: 0.58, metalness: 0.08});
+  const goldMat = new THREE.MeshStandardMaterial({color: 0xe3ad54, roughness: 0.24, metalness: 0.88});
+  const woodMat = new THREE.MeshStandardMaterial({color: 0x6b4628, roughness: 0.72, metalness: 0.06});
+  const flameMat = new THREE.MeshStandardMaterial({
+    color: 0xffe08a,
+    emissive: 0xff9d2e,
+    emissiveIntensity: 1.5,
+    roughness: 0.2,
+  });
+  const scrollMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: scrollTex,
+    roughness: 0.82,
+    side: THREE.DoubleSide,
+  });
+
+  // 1) Olive Wreath along the sanctuary floor ring
+  const oliveGroup = new THREE.Group();
+  const leafGeo = new THREE.SphereGeometry(0.11, 10, 8);
+  for (let i = 0; i < 20; i++) {
+    const angle = (i / 20) * Math.PI * 2;
+    const leaf = new THREE.Mesh(leafGeo, leafMat);
+    leaf.scale.set(1.6, 0.35, 0.75);
+    leaf.position.set(Math.cos(angle) * 3.24, 0.05, Math.sin(angle) * 3.24);
+    leaf.rotation.y = -angle + Math.PI / 2;
+    oliveGroup.add(leaf);
+  }
+
+  // 2) Psalm Scroll Stand (wood lectern + tilted manuscript)
+  const standGroup = new THREE.Group();
+  standGroup.position.set(-1.18, 0, -1.25);
+  standGroup.rotation.y = 0.28;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.12, 16), woodMat);
+  base.position.y = 0.06;
+  standGroup.add(base);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.95, 12), woodMat);
+  post.position.y = 0.55;
+  standGroup.add(post);
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.46), woodMat);
+  desk.position.set(0, 1.04, 0);
+  desk.rotation.x = 0.42;
+  standGroup.add(desk);
+  const parchment = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.38), scrollMat);
+  parchment.position.set(0, 1.075, 0.015);
+  parchment.rotation.x = -Math.PI / 2 + 0.42;
+  standGroup.add(parchment);
+
+  // 3) Golden Seven-Branched Lampstand (Menorah)
+  const menorahGroup = new THREE.Group();
+  menorahGroup.position.set(1.22, 0, -1.35);
+  menorahGroup.rotation.y = -0.25;
+  const mBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 0.14, 18), goldMat);
+  mBase.position.y = 0.07;
+  menorahGroup.add(mBase);
+  const mStem = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.048, 1.48, 12), goldMat);
+  mStem.position.y = 0.84;
+  menorahGroup.add(mStem);
+
+  const branchRadii = [0.22, 0.42, 0.62];
+  branchRadii.forEach((r, i) => {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(r, 0.022, 8, 24, Math.PI), goldMat);
+    arc.rotation.z = Math.PI;
+    arc.position.y = 1.56 - i * 0.02;
+    menorahGroup.add(arc);
+  });
+
+  const flameX = [-0.62, -0.42, -0.22, 0, 0.22, 0.42, 0.62];
+  flameX.forEach((fx) => {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 0.07, 10), goldMat);
+    cup.position.set(fx, 1.58, 0);
+    menorahGroup.add(cup);
+    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.12, 8), flameMat);
+    fl.position.set(fx, 1.67, 0);
+    menorahGroup.add(fl);
+  });
+
+  // 4) Bethlehem Star Halo (InstancedMesh with computeBoundingSphere)
+  const starGeo = new THREE.OctahedronGeometry(0.11, 0);
+  const starMat = new THREE.MeshStandardMaterial({
+    color: 0xffe69c,
+    emissive: 0xd98a2b,
+    emissiveIntensity: 0.75,
+    roughness: 0.25,
+    metalness: 0.7,
+  });
+  const starCount = 13;
+  const starsInst = new THREE.InstancedMesh(starGeo, starMat, starCount);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < starCount; i++) {
+    const t = i / (starCount - 1);
+    const angle = Math.PI * (0.14 + t * 0.72);
+    const radius = 3.15;
+    const isCenterStar = i === Math.floor(starCount / 2);
+    dummy.position.set(
+      Math.cos(angle) * radius * (i % 2 === 0 ? 1 : 0.94),
+      1.85 + Math.sin(angle) * 1.45,
+      -1.25 - Math.sin(angle) * 0.55
+    );
+    const s = isCenterStar ? 1.7 : 0.72 + (i % 3) * 0.16;
+    dummy.scale.set(s, s * 1.25, s);
+    dummy.rotation.set(0.3 * i, 0.5 * i, 0);
+    dummy.updateMatrix();
+    starsInst.setMatrixAt(i, dummy.matrix);
+  }
+  starsInst.instanceMatrix.needsUpdate = true;
+  starsInst.computeBoundingSphere();
+
+  return {
+    olive_wreath: oliveGroup,
+    psalm_scroll: standGroup,
+    golden_menorah: menorahGroup,
+    bethlehem_stars: starsInst,
+  };
 }
 
-export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
-  const {settings, updateSettings} = useApp();
+interface Props {
+  compact?: boolean;
+  mood?: CompanionMood;
+}
+
+export const BiblicalThreeScene: React.FC<Props> = ({compact = false, mood = 'idle'}) => {
+  const {profile, settings, updateSettings, toggleArtifact3D} = useApp();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const selectedRef = useRef<Companion3DId>(settings.selectedCompanion3D);
   const themeRef = useRef<'light' | 'dark'>(settings.theme);
+  const artifactsRef = useRef<Artifact3DId[]>(settings.equippedArtifacts ?? ['olive_wreath']);
+  const moodRef = useRef<CompanionMood>(mood);
   const requestRenderRef = useRef<(() => void) | null>(null);
   const resetCamRef = useRef<(() => void) | null>(null);
   const onSelectRef = useRef<(id: Companion3DId) => void>(() => {});
   const [speaking, setSpeaking] = useState(false);
+  const [showGifts, setShowGifts] = useState(false);
 
   const activeInfo = COMPANIONS_3D.find((c) => c.id === settings.selectedCompanion3D) ?? COMPANIONS_3D[0];
+  const equippedSet = new Set(settings.equippedArtifacts ?? []);
 
   onSelectRef.current = (id: Companion3DId) => {
     updateSettings({selectedCompanion3D: id});
@@ -447,6 +570,16 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
     themeRef.current = settings.theme;
     requestRenderRef.current?.();
   }, [settings.theme]);
+
+  useEffect(() => {
+    artifactsRef.current = settings.equippedArtifacts ?? ['olive_wreath'];
+    requestRenderRef.current?.();
+  }, [settings.equippedArtifacts]);
+
+  useEffect(() => {
+    moodRef.current = mood;
+    requestRenderRef.current?.();
+  }, [mood]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -477,6 +610,7 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
       powerPreference: 'high-performance',
+      preserveDrawingBuffer: true,
     });
     renderer.setSize(width, height);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
@@ -485,6 +619,9 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
     renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
     container.appendChild(renderer.domElement);
 
     // Mandatory Studio Environment Reflections on every device
@@ -553,6 +690,10 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
     dove.rotation.y = -0.24;
 
     scene.add(david, scribe, dove);
+
+    // XP-Unlockable Sanctuary Artifacts
+    const artifactMap = buildSanctuaryArtifacts(scrollTex);
+    Object.values(artifactMap).forEach((obj) => scene.add(obj));
 
     const actorMap: Record<Companion3DId, THREE.Group> = {david, scribe, dove};
     const focusX: Record<Companion3DId, number> = {david: -2.35, scribe: 0, dove: 2.35};
@@ -655,11 +796,27 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
         needsCameraGlide = true;
       }
 
+      // Update equipped 3D sanctuary artifacts
+      const eq = new Set(artifactsRef.current);
+      (Object.keys(artifactMap) as Artifact3DId[]).forEach((aid) => {
+        artifactMap[aid].visible = eq.has(aid);
+      });
+
+      // Subtle mood elevation on active companion
       const activeGroup = actorMap[selectedRef.current];
+      const targetElevation = moodRef.current === 'celebrate' ? 0.16 : 0;
+      (Object.keys(actorMap) as Companion3DId[]).forEach((cid) => {
+        const g = actorMap[cid];
+        const goalY = cid === selectedRef.current ? targetElevation : 0;
+        g.position.y = THREE.MathUtils.damp(g.position.y, goalY, 6, dt);
+      });
+
       selectRing.position.x = THREE.MathUtils.damp(selectRing.position.x, activeGroup.position.x, 7, dt);
       selectRing.position.z = THREE.MathUtils.damp(selectRing.position.z, activeGroup.position.z, 7, dt);
 
-      let stillMoving = Math.abs(selectRing.position.x - activeGroup.position.x) > 0.01;
+      let stillMoving =
+        Math.abs(selectRing.position.x - activeGroup.position.x) > 0.01 ||
+        Math.abs(activeGroup.position.y - targetElevation) > 0.008;
 
       if (needsCameraGlide && !userInteracting) {
         _targetLook.set(activeGroup.position.x * 0.55, 1.25, 0);
@@ -679,18 +836,26 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
       return stillMoving;
     }
 
+    let isInViewport = true;
+    let isTabVisible = typeof document === 'undefined' ? true : document.visibilityState === 'visible';
+    let contextLost = false;
+
     function requestRender() {
-      if (disposed) return;
+      if (disposed || contextLost || !isInViewport || !isTabVisible) return;
       if (renderBusy) {
         renderDirty = true;
         return;
       }
       renderBusy = true;
       frameId = requestAnimationFrame(() => {
-        if (disposed) return;
+        if (disposed || contextLost) {
+          renderBusy = false;
+          return;
+        }
         renderDirty = false;
         const nowMs = performance.now();
-        const dt = Math.min(0.05, Math.max(0.004, (nowMs - lastTimeMs) * 0.001));
+        // Support 144Hz–240Hz ProMotion & high-refresh displays smoothly (dt down to 1ms)
+        const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTimeMs) * 0.001));
         lastTimeMs = nowMs;
         const keepGliding = applyThemeAndSelection(dt);
         controls.update();
@@ -698,7 +863,9 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
 
         const done = () => {
           renderBusy = false;
-          if (renderDirty || keepGliding) requestRender();
+          if ((renderDirty || keepGliding) && isInViewport && isTabVisible && !contextLost) {
+            requestRender();
+          }
         };
         if (isSoftwareGl) afterDraw(done);
         else done();
@@ -715,20 +882,68 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
 
     controls.addEventListener('change', requestRender);
 
+    const onVisibilityChange = () => {
+      isTabVisible = document.visibilityState === 'visible';
+      if (isTabVisible && isInViewport && !contextLost) {
+        lastTimeMs = performance.now();
+        requestRender();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    const intersectionObs =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const visible = entries.some((entry) => entry.isIntersecting);
+              isInViewport = visible;
+              if (visible && isTabVisible && !contextLost) {
+                lastTimeMs = performance.now();
+                requestRender();
+              }
+            },
+            {threshold: 0.01}
+          )
+        : null;
+    intersectionObs?.observe(container);
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLost = true;
+      renderBusy = false;
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      lastTimeMs = performance.now();
+      applyThemeAndSelection(0.016);
+      controls.update();
+      renderer.render(scene, camera);
+      requestRender();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false);
+
     const onResize = () => {
-      if (!container || disposed) return;
+      if (!container || disposed || contextLost) return;
       const w = Math.max(280, container.clientWidth);
       const h = Math.max(200, container.clientHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      requestRender();
+      renderer.setSize(w, h, false);
+      applyThemeAndSelection(0.016);
+      controls.update();
+      renderer.render(scene, camera);
     };
     window.addEventListener('resize', onResize);
+    const resizeObs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    resizeObs?.observe(container);
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
+    applyThemeAndSelection(0.016);
+    controls.update();
+    renderer.render(scene, camera);
     requestRender();
 
     return () => {
@@ -736,6 +951,11 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      intersectionObs?.disconnect();
+      resizeObs?.disconnect();
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
@@ -846,10 +1066,74 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
             className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#F3ECD9] hover:bg-[#E7DEC9] dark:bg-[#222C26] dark:hover:bg-[#2D3A32] text-[#222B24] dark:text-[#F4EFE6] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Volume2 className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
-            <span>{speaking ? 'Speaking...' : 'Listen in Russian'}</span>
+            <span>{speaking ? 'Speaking...' : 'Listen'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setShowGifts((v) => !v);
+            }}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
+              showGifts
+                ? 'bg-[#D98A2B] text-white'
+                : 'bg-[#F7F1E4] hover:bg-[#EFE6D4] dark:bg-[#151C18] dark:hover:bg-[#222C26] text-[#4F5B52] dark:text-[#B1BDB4]'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Sanctuary Gifts ({equippedSet.size}/{ARTIFACTS_3D.length})</span>
           </button>
         </div>
       </div>
+
+      {/* Collapsible XP-Unlockable 3D Sanctuary Artifacts Bar */}
+      {showGifts && (
+        <div className="px-4 pb-4 pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {ARTIFACTS_3D.map((art) => {
+              const unlocked = profile.xp >= art.unlockXp;
+              const equipped = equippedSet.has(art.id);
+              return (
+                <button
+                  key={art.id}
+                  type="button"
+                  disabled={!unlocked}
+                  onClick={() => {
+                    playTapSound();
+                    toggleArtifact3D(art.id);
+                  }}
+                  className={`p-3 rounded-xl border text-left transition ${
+                    !unlocked
+                      ? 'border-[#EAE1CE] dark:border-[#2C3630] opacity-60 cursor-not-allowed'
+                      : equipped
+                      ? 'border-[#2D6A4F] bg-[#EBF5EE] dark:bg-[#172D23] cursor-pointer'
+                      : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#D98A2B] cursor-pointer'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-xs font-bold text-[#24211C] dark:text-[#F3EFE6]">
+                      {art.nameEn}
+                    </span>
+                    {!unlocked ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#6B6153] dark:text-[#A9A093]">
+                        <Lock className="w-3 h-3" /> {art.unlockXp} XP
+                      </span>
+                    ) : equipped ? (
+                      <Check className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#63C598]" />
+                    ) : (
+                      <span className="text-[10px] font-semibold text-[#D98A2B]">Equip</span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#6B6153] dark:text-[#A9A093] leading-snug">
+                    {art.descEn}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </section>
   );
 };

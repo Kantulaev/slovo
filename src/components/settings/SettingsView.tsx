@@ -1,18 +1,20 @@
 import React, {useEffect, useState} from 'react';
 import {
+  Bell,
   CheckCircle2,
   Cloud,
   Copy,
   Download,
   ExternalLink,
   Moon,
+  Music,
   Sparkles,
   Sun,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
-import {BollsTranslationMeta} from '../../types';
+import {AmbientSoundType, BollsTranslationMeta} from '../../types';
 import {FALLBACK_TRANSLATIONS, fetchBollsTranslations} from '../../services/bollsApi';
 import {getRussianVoices, speakRussian} from '../../services/speechService';
 import {getFirebaseCapabilities} from '../../services/firebaseService';
@@ -21,6 +23,12 @@ import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 
 const GEMINI_VOICES = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr'] as const;
 const DAILY_GOALS = [30, 50, 100, 150];
+const AMBIENT_OPTIONS: Array<{id: AmbientSoundType; label: string; desc: string}> = [
+  {id: 'off', label: 'Quiet', desc: 'Silence'},
+  {id: 'harp', label: 'Warm Harp', desc: 'Soft pentatonic plucks'},
+  {id: 'rain', label: 'Soft Rain', desc: 'Calm filtered rainfall'},
+  {id: 'sanctuary', label: 'Sanctuary', desc: 'Peaceful warm drone'},
+];
 
 export const SettingsView: React.FC = () => {
   const {settings, updateSettings, notify} = useApp();
@@ -204,6 +212,76 @@ export const SettingsView: React.FC = () => {
             className="w-5 h-5 accent-[#2D6A4F] cursor-pointer"
           />
         </label>
+
+        <label className="flex items-center justify-between pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] cursor-pointer">
+          <div>
+            <div className="font-semibold text-sm">Show Phonetic Transliteration (A0–A1 Helper)</div>
+            <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+              Displays subtle Latin pronunciation beneath Russian verses (e.g., «Slovo», «lyubovʹ»)
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.showPhonetics}
+            onChange={(e) => updateSettings({showPhonetics: e.target.checked})}
+            className="w-5 h-5 accent-[#2D6A4F] cursor-pointer"
+          />
+        </label>
+      </section>
+
+      {/* Peaceful Sanctuary Ambient Soundscapes */}
+      <section className="surface-card p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <Music className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93]" />
+          <div>
+            <h2 className="font-serif text-lg font-bold">Peaceful Sanctuary Audio</h2>
+            <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+              Procedural background soundscapes for calm reading and reflection
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {AMBIENT_OPTIONS.map((opt) => {
+            const active = settings.ambientSound === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({ambientSound: opt.id});
+                }}
+                className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                  active
+                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1D4835] dark:text-[#9BE2BC]'
+                    : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17]'
+                }`}
+              >
+                <div className="text-xs font-bold">{opt.label}</div>
+                <div className="text-[11px] opacity-75 mt-0.5">{opt.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        {settings.ambientSound !== 'off' && (
+          <label className="block space-y-1.5 text-xs">
+            <div className="flex justify-between">
+              <span className="font-semibold">Ambient Volume</span>
+              <span className="tabular-nums font-mono">{Math.round(settings.ambientVolume * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={0.05}
+              max={0.85}
+              step={0.05}
+              value={settings.ambientVolume}
+              onChange={(e) => updateSettings({ambientVolume: Number(e.target.value)})}
+              className="w-full accent-[#2D6A4F]"
+            />
+          </label>
+        )}
       </section>
 
       {/* Speech & Gemini Audio */}
@@ -377,6 +455,56 @@ export const SettingsView: React.FC = () => {
                 {goal} XP
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Gentle Daily Study Reminder */}
+        <div className="pt-4 border-t border-[#EFE7D4] dark:border-[#25312A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Bell className="w-4 h-4 text-[#D98A2B] mt-0.5 shrink-0" />
+            <div>
+              <div className="font-semibold text-sm">Gentle Daily Study Reminder</div>
+              <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                Shows a calm daily in-app reminder banner when your chosen study hour arrives
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                updateSettings({reminderEnabled: !settings.reminderEnabled});
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+                settings.reminderEnabled
+                  ? 'bg-[#2E6B4E] text-white border-transparent'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34]'
+              }`}
+            >
+              {settings.reminderEnabled ? 'On' : 'Off'}
+            </button>
+            <label className="sr-only" htmlFor="daily-reminder-time">
+              Daily study reminder time
+            </label>
+            <input
+              id="daily-reminder-time"
+              type="time"
+              value={settings.reminderTime}
+              disabled={!settings.reminderEnabled}
+              onChange={(e) => updateSettings({reminderTime: e.target.value})}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-semibold tabular-nums bg-[#FAF7EE] dark:bg-[#19231E] border border-[#DFD4BC] dark:border-[#2E3C34] disabled:opacity-50"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                playCorrectSound();
+                notify(`Daily reminder set for ${settings.reminderTime} — peace be with your study!`);
+              }}
+              className="btn-secondary text-xs py-1.5 px-3"
+            >
+              Preview
+            </button>
           </div>
         </div>
 

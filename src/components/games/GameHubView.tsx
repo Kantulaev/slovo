@@ -12,16 +12,21 @@ import {
   SearchCheck,
   Sparkles,
   ArrowLeft,
+  Languages,
+  Mic,
   Play,
   Trophy,
 } from 'lucide-react';
 import {BibleVerseItem, MiniGameId} from '../../types';
 import {GAMES_CATALOG, getDailyMixGames} from '../../data/gamesCatalog';
 import {SEED_VERSES} from '../../data/seedVerses';
+import {formatVerseRef} from '../../data/books';
 import {parseBollsVerseHtml} from '../../utils/htmlParser';
 import {getTodayKey} from '../../utils/srsAlgorithm';
 import {useApp} from '../../store/AppContext';
 import {MiniGameEngine, MiniGameOutcome} from './MiniGameEngine';
+import {CyrillicSoundLab} from '../course/CyrillicSoundLab';
+import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
 import {playLessonCompleteFanfare, playTapSound} from '../../utils/soundEffects';
 
 const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
@@ -60,6 +65,8 @@ export const GameHubView: React.FC = () => {
   const [mixQueue, setMixQueue] = useState<MiniGameId[] | null>(null);
   const [mixStep, setMixStep] = useState(0);
   const [lastResult, setLastResult] = useState<{title: string; score: number; xp: number} | null>(null);
+  const [showSoundLab, setShowSoundLab] = useState(false);
+  const [shadowVerse, setShadowVerse] = useState<BibleVerseItem | null>(null);
 
   const today = getTodayKey();
   const dailyMixIds = getDailyMixGames(today);
@@ -178,6 +185,53 @@ export const GameHubView: React.FC = () => {
         </button>
       </section>
 
+      {/* Sound & Voice Labs Strip */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <button
+          type="button"
+          onClick={() => {
+            playTapSound();
+            setShowSoundLab(true);
+          }}
+          className="surface-card p-4 flex items-center justify-between gap-4 text-left hover:border-[#2D6A4F] transition cursor-pointer"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-[#EBF5EE] dark:bg-[#172D23] text-[#2D6A4F] dark:text-[#63C598] flex items-center justify-center shrink-0">
+              <Languages className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-semibold text-sm">Cyrillic Sound Lab</div>
+              <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                33 interactive Russian letters + Look-Alike Pair Trainer
+              </div>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-[#2D6A4F] dark:text-[#63C598] shrink-0">Open</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            playTapSound();
+            setShadowVerse(pickSampleVerses()[0]);
+          }}
+          className="surface-card p-4 flex items-center justify-between gap-4 text-left hover:border-[#D98A2B] transition cursor-pointer"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-[#FDF2DF] dark:bg-[#2E2414] text-[#C67B1E] dark:text-[#F2B84B] flex items-center justify-center shrink-0">
+              <Mic className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-semibold text-sm">Shadowing Studio</div>
+              <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                Slow 0.75× phrase echo &amp; gentle pronunciation coach
+              </div>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-[#C67B1E] dark:text-[#F2B84B] shrink-0">Practice</span>
+        </button>
+      </section>
+
       {lastResult && (
         <div className="p-4 rounded-2xl bg-[#E9F5EE] dark:bg-[#142A20] border border-[#2D6A4F]/40 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -230,6 +284,16 @@ export const GameHubView: React.FC = () => {
           );
         })}
       </div>
+
+      {showSoundLab && <CyrillicSoundLab onClose={() => setShowSoundLab(false)} />}
+      {shadowVerse && (
+        <ShadowingStudioModal
+          ruText={shadowVerse.ruText}
+          enText={shadowVerse.parallelText}
+          refLabel={formatVerseRef(shadowVerse.book, shadowVerse.chapter, shadowVerse.verse, 'en')}
+          onClose={() => setShadowVerse(null)}
+        />
+      )}
     </div>
   );
 };

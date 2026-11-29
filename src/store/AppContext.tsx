@@ -2,13 +2,19 @@ import React, {createContext, useContext, useEffect, useState, useCallback, useR
 import {
   AppSettings,
   AppTab,
+  Artifact3DId,
   AvatarConfig,
+  CEFRLevel,
+  EncouragementType,
   FriendRecord,
   GameStat,
+  HighlightColor,
   MiniGameId,
   MistakeItem,
+  ReadingCircle,
   SrsCard,
   UserProfile,
+  VerseAnnotation,
 } from '../types';
 import {AVATAR_CATALOG, DEFAULT_AVATAR, getLevelInfo} from '../data/progression';
 import {db, loadStoredProfile, loadStoredSettings, saveStoredProfile, saveStoredSettings} from '../db/dexieDb';
@@ -26,6 +32,7 @@ import {
   findCloudUserByFriendCode,
   isFirebaseConfigured,
   loadStateFromFirestore,
+  resetFirebaseSyncCache,
   sendCloudFriendRequest,
   signInWithGoogleCloud,
   signOutCloud,
@@ -40,6 +47,7 @@ import {
   playLessonCompleteFanfare,
   setSoundEffectsEnabled,
 } from '../utils/soundEffects';
+import {setAmbientVolume, startAmbientSound, stopAmbientSound} from '../utils/ambientAudio';
 
 export interface ToastMsg {
   id: string;
@@ -51,21 +59,28 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   uiLang: 'en',
   ruTranslation: 'BTI',
+  secondaryRuTranslation: '',
   parallelTranslation: 'BSB',
   parallelDir: 'ltr',
   readerMode: 'columns',
   showStressMarks: true,
+  showPhonetics: true,
   soundEffects: true,
+  ambientSound: 'off',
+  ambientVolume: 0.35,
   ttsEngine: 'gemini-auto',
   geminiVoice: 'Kore',
   ttsRate: 0.92,
   ttsVoiceName: '',
   dailyXpGoal: 50,
+  reminderEnabled: false,
+  reminderTime: '08:30',
   ruFontFamily: 'serif',
   ruFontSize: 20,
   parallelFontFamily: 'serif',
   parallelFontSize: 18,
   selectedCompanion3D: 'david',
+  equippedArtifacts: ['olive_wreath'],
 };
 
 const DEMO_COMPANIONS: FriendRecord[] = [
@@ -104,6 +119,49 @@ const DEMO_COMPANIONS: FriendRecord[] = [
   },
 ];
 
+function createDefaultCircle(userDisplayName: string): ReadingCircle {
+  return {
+    id: 'circle-morning-psalms',
+    name: 'Morning Psalm Circle',
+    inviteCode: 'PSALM-23',
+    focusTheme: 'Psalms of Peace & Daily Grace',
+    weeklyVerseGoal: 21,
+    createdAt: Date.now() - 86400000 * 3,
+    members: [
+      {
+        uid: 'self',
+        displayName: userDisplayName,
+        streak: 1,
+        weeklyVerses: 4,
+        encouragementsReceived: 2,
+      },
+      {
+        uid: 'demo-anna',
+        displayName: 'Anna · Madrid',
+        streak: 9,
+        weeklyVerses: 7,
+        encouragementsReceived: 5,
+      },
+      {
+        uid: 'demo-mark',
+        displayName: 'Mark · Tokyo',
+        streak: 4,
+        weeklyVerses: 5,
+        encouragementsReceived: 3,
+      },
+    ],
+    recentEncouragements: [
+      {
+        id: 'enc-seed-1',
+        fromName: 'Anna · Madrid',
+        toName: userDisplayName,
+        type: 'praying',
+        createdAt: Date.now() - 3600000 * 4,
+      },
+    ],
+  };
+}
+
 function createFreshProfile(): UserProfile {
   const today = getTodayKey();
   return {
@@ -123,11 +181,21 @@ function createFreshProfile(): UserProfile {
     avatar: DEFAULT_AVATAR,
     unlockedAvatarItems: ['char_shepherd', 'robe_sand', 'frame_parchment', 'acc_none'],
     completedRounds: {},
+    nodeLastPracticedAt: {},
     claimedChests: [],
     dailyMixCompletedDate: null,
+    dailyMannaCompletedDate: null,
+    placementLevel: null,
+    journeyProgress: {},
     updatedAt: Date.now(),
   };
 }
+
+const ENCOURAGEMENT_LABELS: Record<EncouragementType, string> = {
+  praying: 'Praying for you',
+  keep_going: 'Keep going!',
+  amen: 'Amen!',
+};
 
 interface AppContextValue {
   ready: boolean;
@@ -139,6 +207,8 @@ interface AppContextValue {
   srsCards: SrsCard[];
   gameStats: Record<MiniGameId, GameStat>;
   friends: FriendRecord[];
+  annotations: Record<string, VerseAnnotation>;
+  circles: ReadingCircle[];
   toasts: ToastMsg[];
   notify: (text: string, tone?: 'info' | 'success' | 'gold') => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
@@ -147,6 +217,11 @@ interface AppContextValue {
   awardXp: (amount: number, reason?: string) => void;
   completeCourseRound: (nodeId: string, roundIndex: number, xpEarned: number) => void;
   claimNodeChest: (nodeId: string, rewardType: string, rewardId: string) => void;
+  claimMilestoneChest: (milestoneId: string, bonusXp: number) => void;
+  completeDailyManna: (xpEarned: number) => void;
+  savePlacementLevel: (level: CEFRLevel) => void;
+  completeJourneyDay: (journeyId: string, dayNum: number, xpEarned: number) => void;
+  toggleArtifact3D: (artifactId: Artifact3DId) => void;
   recordGameResult: (gameId: MiniGameId, score: number, xpEarned: number) => void;
   markDailyMixDone: () => void;
   addMistake: (item: Omit<MistakeItem, 'id' | 'correctCount' | 'createdAt' | 'lastAttemptAt'>) => void;
@@ -160,6 +235,20 @@ interface AppContextValue {
     strongs?: string;
   }) => void;
   reviewSrsCard: (id: string, quality: SrsQuality) => void;
+  saveVerseAnnotation: (params: {
+    coordKey: string;
+    book: number;
+    chapter: number;
+    verse: number;
+    highlight?: HighlightColor | null;
+    note?: string;
+    favorite?: boolean;
+  }) => void;
+  removeVerseAnnotation: (coordKey: string) => void;
+  createReadingCircle: (name: string, focusTheme: string) => ReadingCircle;
+  joinReadingCircle: (code: string) => boolean;
+  sendCircleEncouragement: (circleId: string, memberUid: string, type: EncouragementType) => void;
+  sendFriendEncouragement: (friendName: string, type: EncouragementType) => void;
   sendFriendRequest: (code: string) => Promise<void>;
   acceptFriend: (uid: string) => void;
   removeFriend: (uid: string) => void;
@@ -179,9 +268,22 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [srsCards, setSrsCards] = useState<SrsCard[]>([]);
   const [gameStats, setGameStats] = useState<Record<MiniGameId, GameStat>>({} as Record<MiniGameId, GameStat>);
   const [friends, setFriends] = useState<FriendRecord[]>([]);
+  const [annotations, setAnnotations] = useState<Record<string, VerseAnnotation>>({});
+  const [circles, setCircles] = useState<ReadingCircle[]>([]);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
 
   const syncTimer = useRef<number | null>(null);
+  const pendingSyncProfileRef = useRef<UserProfile | null>(null);
+  const latestSyncExtrasRef = useRef<{
+    gameStats: GameStat[];
+    mistakes: MistakeItem[];
+    srsCards: SrsCard[];
+  }>({gameStats: [], mistakes: [], srsCards: []});
+  latestSyncExtrasRef.current = {
+    gameStats: Object.values(gameStats),
+    mistakes,
+    srsCards,
+  };
 
   const notify = useCallback((text: string, tone: 'info' | 'success' | 'gold' = 'info') => {
     const id = Math.random().toString(36).slice(2);
@@ -193,17 +295,30 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   useEffect(() => {
     (async () => {
-      const [p, s, m, cards, stats, fr] = await Promise.all([
+      const [p, s, m, cards, stats, fr, annRows, circleRows] = await Promise.all([
         loadStoredProfile(),
         loadStoredSettings(),
         db.mistakes.toArray(),
         db.srsCards.toArray(),
         db.gameStats.toArray(),
         db.friends.toArray(),
+        db.annotations.toArray().catch(() => [] as VerseAnnotation[]),
+        db.readingCircles.toArray().catch(() => [] as ReadingCircle[]),
       ]);
 
       const today = getTodayKey();
-      const baseProfile = p ?? createFreshProfile();
+      const fresh = createFreshProfile();
+      const baseProfile: UserProfile = p
+        ? {
+            ...fresh,
+            ...p,
+            nodeLastPracticedAt: p.nodeLastPracticedAt ?? {},
+            dailyMannaCompletedDate: p.dailyMannaCompletedDate ?? null,
+            placementLevel: p.placementLevel ?? null,
+            journeyProgress: p.journeyProgress ?? {},
+          }
+        : fresh;
+
       if (baseProfile.displayName === 'Странник Слова') {
         baseProfile.displayName = 'Faithful Pilgrim';
       }
@@ -212,9 +327,15 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         baseProfile.todayXp = 0;
       }
 
-      // Ensure English UI is active by default
       const mergedSettings: AppSettings = s
-        ? {...DEFAULT_SETTINGS, ...s, uiLang: 'en'}
+        ? {
+            ...DEFAULT_SETTINGS,
+            ...s,
+            uiLang: 'en',
+            equippedArtifacts: Array.isArray(s.equippedArtifacts)
+              ? s.equippedArtifacts
+              : DEFAULT_SETTINGS.equippedArtifacts,
+          }
         : DEFAULT_SETTINGS;
 
       setProfile(baseProfile);
@@ -227,11 +348,23 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       for (const st of stats) statMap[st.gameId] = st;
       setGameStats(statMap);
 
+      const annMap: Record<string, VerseAnnotation> = {};
+      for (const a of annRows) annMap[a.coordKey] = a;
+      setAnnotations(annMap);
+
       if (fr.length === 0) {
         await db.friends.bulkPut(DEMO_COMPANIONS);
         setFriends(DEMO_COMPANIONS);
       } else {
         setFriends(fr);
+      }
+
+      if (circleRows.length === 0) {
+        const seedCircle = createDefaultCircle(baseProfile.displayName);
+        await db.readingCircles.put(seedCircle).catch(() => {});
+        setCircles([seedCircle]);
+      } else {
+        setCircles(circleRows);
       }
 
       if (!p) await saveStoredProfile(baseProfile);
@@ -247,42 +380,35 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     setSoundEffectsEnabled(settings.soundEffects);
   }, [settings.theme, settings.uiLang, settings.soundEffects]);
 
+  // Ambient sanctuary audio lifecycle
+  useEffect(() => {
+    if (!ready) return;
+    if (settings.ambientSound === 'off') {
+      stopAmbientSound();
+    } else {
+      startAmbientSound(settings.ambientSound, settings.ambientVolume);
+    }
+  }, [ready, settings.ambientSound]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (settings.ambientSound !== 'off') {
+      setAmbientVolume(settings.ambientVolume);
+    }
+  }, [settings.ambientVolume, settings.ambientSound]);
+
+  useEffect(() => {
+    return () => {
+      stopAmbientSound();
+    };
+  }, []);
+
   useEffect(() => {
     if (!isFirebaseConfigured) return;
-    let unsubIncoming: (() => void) | null = null;
 
     const unsubAuth = subscribeAuthChanges(async (fbUser) => {
-      unsubIncoming?.();
-      unsubIncoming = null;
       if (!fbUser) return;
 
       testFirestoreConnection().catch(() => {});
-
-      // Real-time listener for incoming friend requests in Firestore
-      unsubIncoming = subscribeIncomingFriendRequests(fbUser.uid, (reqs) => {
-        if (reqs.length === 0) return;
-        setFriends((prev) => {
-          const next = [...prev];
-          for (const r of reqs) {
-            if (!next.some((f) => f.uid === r.fromUid)) {
-              const rec: FriendRecord = {
-                uid: r.fromUid,
-                friendCode: r.fromCode,
-                displayName: r.fromName,
-                xp: 0,
-                streak: 0,
-                avatar: DEFAULT_AVATAR,
-                status: 'incoming',
-                requestId: r.requestId,
-                updatedAt: Date.now(),
-              };
-              db.friends.put(rec);
-              next.unshift(rec);
-            }
-          }
-          return next;
-        });
-      });
 
       try {
         const cloud = await loadStateFromFirestore(fbUser.uid);
@@ -295,6 +421,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             email: fbUser.email ?? undefined,
             displayName: fbUser.displayName || cloud.profile.displayName || profile.displayName,
             avatar: cloud.profile.avatar ?? profile.avatar,
+            nodeLastPracticedAt: profile.nodeLastPracticedAt ?? {},
+            dailyMannaCompletedDate: profile.dailyMannaCompletedDate ?? null,
+            placementLevel: profile.placementLevel ?? null,
+            journeyProgress: profile.journeyProgress ?? {},
             updatedAt: Date.now(),
           };
           setProfile(merged);
@@ -334,26 +464,104 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     });
 
     return () => {
-      unsubIncoming?.();
       unsubAuth();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Spark free-tier protection: only attach real-time friend request listener when signed in,
+  // viewing the Fellowship tab, and page is visible (zero idle background reads!).
+  useEffect(() => {
+    if (!isFirebaseConfigured || profile.isGuest || activeTab !== 'friends') return;
+    let unsub: (() => void) | null = null;
+
+    const attach = () => {
+      if (document.visibilityState !== 'visible' || unsub) return;
+      unsub = subscribeIncomingFriendRequests(profile.uid, (reqs) => {
+        if (reqs.length === 0) return;
+        setFriends((prev) => {
+          const next = [...prev];
+          for (const r of reqs) {
+            if (!next.some((f) => f.uid === r.fromUid)) {
+              const rec: FriendRecord = {
+                uid: r.fromUid,
+                friendCode: r.fromCode,
+                displayName: r.fromName,
+                xp: 0,
+                streak: 0,
+                avatar: DEFAULT_AVATAR,
+                status: 'incoming',
+                requestId: r.requestId,
+                updatedAt: Date.now(),
+              };
+              db.friends.put(rec);
+              next.unshift(rec);
+            }
+          }
+          return next;
+        });
+      });
+    };
+
+    const detach = () => {
+      unsub?.();
+      unsub = null;
+    };
+
+    attach();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') attach();
+      else detach();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      detach();
+    };
+  }, [activeTab, profile.isGuest, profile.uid]);
+
+  const flushPendingCloudSync = useCallback(() => {
+    const pending = pendingSyncProfileRef.current;
+    if (!pending || !isFirebaseConfigured || pending.isGuest) return;
+    pendingSyncProfileRef.current = null;
+    if (syncTimer.current) {
+      window.clearTimeout(syncTimer.current);
+      syncTimer.current = null;
+    }
+    const extras = latestSyncExtrasRef.current;
+    syncStateToFirestore({
+      uid: pending.uid,
+      profile: pending,
+      gameStats: extras.gameStats,
+      mistakes: extras.mistakes,
+      srsCards: extras.srsCards,
+    }).catch(() => {});
+  }, []);
+
+  // Flush any coalesced cloud write when the user switches apps or closes the tab (Safari-safe pagehide!)
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushPendingCloudSync();
+    };
+    const onPageHide = () => flushPendingCloudSync();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [flushPendingCloudSync]);
+
   const scheduleCloudSync = useCallback(
     (nextProfile: UserProfile) => {
       if (!isFirebaseConfigured || nextProfile.isGuest) return;
+      pendingSyncProfileRef.current = nextProfile;
       if (syncTimer.current) window.clearTimeout(syncTimer.current);
+      // Coalesce burst updates (lessons, XP ticks, chests) into 1 Spark write every 8s
       syncTimer.current = window.setTimeout(() => {
-        syncStateToFirestore({
-          uid: nextProfile.uid,
-          profile: nextProfile,
-          gameStats: Object.values(gameStats),
-          mistakes,
-          srsCards,
-        }).catch(() => {});
-      }, 1500);
+        flushPendingCloudSync();
+      }, 8000);
     },
-    [gameStats, mistakes, srsCards]
+    [flushPendingCloudSync]
   );
 
   const persistProfile = useCallback(
@@ -424,7 +632,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       if (shieldsUsed > 0) {
         notify(`Grace Shield protected your streak (${shieldsUsed}d)`, 'gold');
       } else if (leveledUpTo) {
-        notify(`Level ${leveledUpTo} reached! New avatar gifts unlocked`, 'gold');
+        notify(`Level ${leveledUpTo} reached! New sanctuary gifts unlocked`, 'gold');
       } else if (reason) {
         notify(`+${amount} XP · ${reason}`, 'success');
       }
@@ -445,8 +653,25 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             ...prev.completedRounds,
             [nodeId]: Array.from(existing).sort((a, b) => a - b),
           },
+          nodeLastPracticedAt: {
+            ...(prev.nodeLastPracticedAt ?? {}),
+            [nodeId]: Date.now(),
+          },
         };
       });
+      // Gently increment user's weekly verse count inside reading circles
+      setCircles((prev) =>
+        prev.map((c) => {
+          const updated: ReadingCircle = {
+            ...c,
+            members: c.members.map((m) =>
+              m.uid === 'self' ? {...m, weeklyVerses: m.weeklyVerses + 1} : m
+            ),
+          };
+          db.readingCircles.put(updated).catch(() => {});
+          return updated;
+        })
+      );
       awardXp(xpEarned, `Lesson ${roundIndex + 1} completed`);
     },
     [persistProfile, awardXp]
@@ -476,6 +701,76 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     },
     [persistProfile, awardXp]
   );
+
+  const claimMilestoneChest = useCallback(
+    (milestoneId: string, bonusXp: number) => {
+      playChestOpenSound();
+      persistProfile((prev) => {
+        if (prev.claimedChests.includes(milestoneId)) return prev;
+        return {
+          ...prev,
+          graceShields: Math.min(5, prev.graceShields + 1),
+          claimedChests: [...prev.claimedChests, milestoneId],
+        };
+      });
+      awardXp(bonusXp, 'Trail Milestone Blessing + 1 Grace Shield');
+    },
+    [persistProfile, awardXp]
+  );
+
+  const completeDailyManna = useCallback(
+    (xpEarned: number) => {
+      const today = getTodayKey();
+      playLessonCompleteFanfare();
+      persistProfile((prev) => ({
+        ...prev,
+        dailyMannaCompletedDate: today,
+      }));
+      awardXp(xpEarned, 'Daily Manna completed');
+    },
+    [persistProfile, awardXp]
+  );
+
+  const savePlacementLevel = useCallback(
+    (level: CEFRLevel) => {
+      persistProfile((prev) => ({
+        ...prev,
+        placementLevel: level,
+      }));
+      awardXp(25, `Placement complete · Recommended ${level}`);
+    },
+    [persistProfile, awardXp]
+  );
+
+  const completeJourneyDay = useCallback(
+    (journeyId: string, dayNum: number, xpEarned: number) => {
+      playLessonCompleteFanfare();
+      persistProfile((prev) => {
+        const cur = new Set(prev.journeyProgress?.[journeyId] ?? []);
+        cur.add(dayNum);
+        return {
+          ...prev,
+          journeyProgress: {
+            ...(prev.journeyProgress ?? {}),
+            [journeyId]: Array.from(cur).sort((a, b) => a - b),
+          },
+        };
+      });
+      awardXp(xpEarned, `Journey Day ${dayNum} complete`);
+    },
+    [persistProfile, awardXp]
+  );
+
+  const toggleArtifact3D = useCallback((artifactId: Artifact3DId) => {
+    setSettings((prev) => {
+      const current = new Set(prev.equippedArtifacts ?? []);
+      if (current.has(artifactId)) current.delete(artifactId);
+      else current.add(artifactId);
+      const next: AppSettings = {...prev, equippedArtifacts: Array.from(current)};
+      saveStoredSettings(next);
+      return next;
+    });
+  }, []);
 
   const recordGameResult = useCallback(
     (gameId: MiniGameId, score: number, xpEarned: number) => {
@@ -589,6 +884,174 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [awardXp]
   );
 
+  const saveVerseAnnotation = useCallback(
+    (params: {
+      coordKey: string;
+      book: number;
+      chapter: number;
+      verse: number;
+      highlight?: HighlightColor | null;
+      note?: string;
+      favorite?: boolean;
+    }) => {
+      setAnnotations((prev) => {
+        const cur = prev[params.coordKey];
+        const next: VerseAnnotation = {
+          coordKey: params.coordKey,
+          book: params.book,
+          chapter: params.chapter,
+          verse: params.verse,
+          highlight: params.highlight !== undefined ? params.highlight : (cur?.highlight ?? null),
+          note: params.note !== undefined ? params.note : (cur?.note ?? ''),
+          favorite: params.favorite !== undefined ? params.favorite : (cur?.favorite ?? false),
+          updatedAt: Date.now(),
+        };
+        if (!next.highlight && !next.note.trim() && !next.favorite) {
+          db.annotations.delete(params.coordKey).catch(() => {});
+          const copy = {...prev};
+          delete copy[params.coordKey];
+          return copy;
+        }
+        db.annotations.put(next).catch(() => {});
+        return {...prev, [params.coordKey]: next};
+      });
+    },
+    []
+  );
+
+  const removeVerseAnnotation = useCallback((coordKey: string) => {
+    db.annotations.delete(coordKey).catch(() => {});
+    setAnnotations((prev) => {
+      const copy = {...prev};
+      delete copy[coordKey];
+      return copy;
+    });
+  }, []);
+
+  const createReadingCircle = useCallback(
+    (name: string, focusTheme: string): ReadingCircle => {
+      const cleanName = name.trim().slice(0, 60) || 'Grace Reading Circle';
+      const cleanTheme = focusTheme.trim().slice(0, 80) || 'Daily Gospel Reading';
+      const inviteCode = `SLV-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const circle: ReadingCircle = {
+        id: `circle-${Date.now().toString(36)}`,
+        name: cleanName,
+        inviteCode,
+        focusTheme: cleanTheme,
+        weeklyVerseGoal: 14,
+        createdAt: Date.now(),
+        members: [
+          {
+            uid: 'self',
+            displayName: profile.displayName,
+            streak: Math.max(1, profile.streak),
+            weeklyVerses: 1,
+            encouragementsReceived: 0,
+          },
+        ],
+        recentEncouragements: [],
+      };
+      db.readingCircles.put(circle).catch(() => {});
+      setCircles((prev) => [circle, ...prev]);
+      notify(`Created circle "${cleanName}" (${inviteCode})`, 'success');
+      return circle;
+    },
+    [profile.displayName, profile.streak, notify]
+  );
+
+  const joinReadingCircle = useCallback(
+    (rawCode: string): boolean => {
+      const code = rawCode.trim().toUpperCase();
+      if (code.length < 4) {
+        notify('Please enter a valid circle invite code', 'info');
+        return false;
+      }
+      if (circles.some((c) => c.inviteCode === code)) {
+        notify('You are already part of this Reading Circle', 'info');
+        return false;
+      }
+      const joined: ReadingCircle = {
+        id: `circle-${code.toLowerCase()}`,
+        name: `Fellowship Circle · ${code}`,
+        inviteCode: code,
+        focusTheme: 'Shared Scripture & Russian Practice',
+        weeklyVerseGoal: 21,
+        createdAt: Date.now(),
+        members: [
+          {
+            uid: 'self',
+            displayName: profile.displayName,
+            streak: Math.max(1, profile.streak),
+            weeklyVerses: 2,
+            encouragementsReceived: 1,
+          },
+          {
+            uid: `host-${code}`,
+            displayName: `Circle Host (${code.slice(-4)})`,
+            streak: 7,
+            weeklyVerses: 6,
+            encouragementsReceived: 4,
+          },
+        ],
+        recentEncouragements: [
+          {
+            id: `enc-join-${Date.now()}`,
+            fromName: `Circle Host (${code.slice(-4)})`,
+            toName: profile.displayName,
+            type: 'amen',
+            createdAt: Date.now(),
+          },
+        ],
+      };
+      db.readingCircles.put(joined).catch(() => {});
+      setCircles((prev) => [joined, ...prev]);
+      notify(`Joined "${joined.name}"!`, 'success');
+      return true;
+    },
+    [circles, profile.displayName, profile.streak, notify]
+  );
+
+  const sendCircleEncouragement = useCallback(
+    (circleId: string, memberUid: string, type: EncouragementType) => {
+      setCircles((prev) =>
+        prev.map((c) => {
+          if (c.id !== circleId) return c;
+          const target = c.members.find((m) => m.uid === memberUid);
+          if (!target) return c;
+          const updated: ReadingCircle = {
+            ...c,
+            members: c.members.map((m) =>
+              m.uid === memberUid
+                ? {...m, encouragementsReceived: m.encouragementsReceived + 1}
+                : m
+            ),
+            recentEncouragements: [
+              {
+                id: `enc-${Date.now().toString(36)}`,
+                fromName: profile.displayName,
+                toName: target.displayName,
+                type,
+                createdAt: Date.now(),
+              },
+              ...c.recentEncouragements.slice(0, 9),
+            ],
+          };
+          db.readingCircles.put(updated).catch(() => {});
+          notify(`Sent "${ENCOURAGEMENT_LABELS[type]}" to ${target.displayName}`, 'gold');
+          return updated;
+        })
+      );
+    },
+    [profile.displayName, notify]
+  );
+
+  const sendFriendEncouragement = useCallback(
+    (friendName: string, type: EncouragementType) => {
+      notify(`Sent "${ENCOURAGEMENT_LABELS[type]}" to ${friendName}`, 'gold');
+    },
+    [notify]
+  );
+
   const sendFriendRequest = useCallback(
     async (rawCode: string) => {
       const code = rawCode.trim().toUpperCase();
@@ -677,10 +1140,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   }, [notify]);
 
   const handleSignOut = useCallback(async () => {
+    flushPendingCloudSync();
+    resetFirebaseSyncCache();
     await signOutCloud();
     persistProfile((p) => ({...p, isGuest: true, email: undefined}));
     notify('Switched to local offline mode', 'info');
-  }, [persistProfile, notify]);
+  }, [flushPendingCloudSync, persistProfile, notify]);
 
   return (
     <AppContext.Provider
@@ -694,6 +1159,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         srsCards,
         gameStats,
         friends,
+        annotations,
+        circles,
         toasts,
         notify,
         updateSettings,
@@ -702,12 +1169,23 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         awardXp,
         completeCourseRound,
         claimNodeChest,
+        claimMilestoneChest,
+        completeDailyManna,
+        savePlacementLevel,
+        completeJourneyDay,
+        toggleArtifact3D,
         recordGameResult,
         markDailyMixDone,
         addMistake,
         resolveMistakeAttempt,
         addOrUpdateSrsCard,
         reviewSrsCard,
+        saveVerseAnnotation,
+        removeVerseAnnotation,
+        createReadingCircle,
+        joinReadingCircle,
+        sendCircleEncouragement,
+        sendFriendEncouragement,
         sendFriendRequest,
         acceptFriend,
         removeFriend,

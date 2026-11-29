@@ -15,6 +15,11 @@ export type MiniGameId =
   | 'context-detective';
 
 export type Companion3DId = 'david' | 'scribe' | 'dove';
+export type CompanionMood = 'idle' | 'celebrate' | 'encourage';
+export type Artifact3DId = 'olive_wreath' | 'psalm_scroll' | 'golden_menorah' | 'bethlehem_stars';
+export type AmbientSoundType = 'off' | 'harp' | 'rain' | 'sanctuary';
+export type HighlightColor = 'gold' | 'green' | 'sky';
+export type EncouragementType = 'praying' | 'keep_going' | 'amen';
 
 export type VerseCoord = [book: number, chapter: number, verse: number];
 
@@ -123,6 +128,44 @@ export interface GameStat {
   lastPlayedAt: number;
 }
 
+export interface VerseAnnotation {
+  coordKey: string; // e.g. "43:1:1"
+  book: number;
+  chapter: number;
+  verse: number;
+  highlight: HighlightColor | null;
+  note: string;
+  favorite: boolean;
+  updatedAt: number;
+}
+
+export interface ReadingCircleMember {
+  uid: string;
+  displayName: string;
+  streak: number;
+  weeklyVerses: number;
+  encouragementsReceived: number;
+}
+
+export interface ReadingCircleEncouragement {
+  id: string;
+  fromName: string;
+  toName: string;
+  type: EncouragementType;
+  createdAt: number;
+}
+
+export interface ReadingCircle {
+  id: string;
+  name: string;
+  inviteCode: string;
+  focusTheme: string;
+  weeklyVerseGoal: number;
+  members: ReadingCircleMember[];
+  recentEncouragements: ReadingCircleEncouragement[];
+  createdAt: number;
+}
+
 export interface FriendRecord {
   uid: string;
   friendCode: string;
@@ -140,21 +183,28 @@ export interface AppSettings {
   theme: 'light' | 'dark';
   uiLang: UILanguage;
   ruTranslation: string;       // Default 'BTI'
+  secondaryRuTranslation: string; // Optional 2nd Russian translation ('', 'SYNOD', 'NRT')
   parallelTranslation: string; // Default 'BSB'
   parallelDir: 'ltr' | 'rtl';
   readerMode: 'columns' | 'stacked';
   showStressMarks: boolean;
+  showPhonetics: boolean;
   soundEffects: boolean;
+  ambientSound: AmbientSoundType;
+  ambientVolume: number;
   ttsEngine: 'gemini-auto' | 'web-speech';
   geminiVoice: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
   ttsRate: number;
   ttsVoiceName: string;
   dailyXpGoal: number;
+  reminderEnabled: boolean;
+  reminderTime: string; // "08:30"
   ruFontFamily: 'serif' | 'sans';
   ruFontSize: number;
   parallelFontFamily: 'serif' | 'sans' | 'arabic' | 'hebrew' | 'cjk';
   parallelFontSize: number;
   selectedCompanion3D: Companion3DId;
+  equippedArtifacts: Artifact3DId[];
 }
 
 export interface UserProfile {
@@ -175,7 +225,11 @@ export interface UserProfile {
   avatar: AvatarConfig;
   unlockedAvatarItems: string[];
   completedRounds: Record<string, number[]>;
+  nodeLastPracticedAt: Record<string, number>;
   claimedChests: string[];
   dailyMixCompletedDate: string | null;
+  dailyMannaCompletedDate: string | null;
+  placementLevel: CEFRLevel | null;
+  journeyProgress: Record<string, number[]>; // journeyId -> completed day numbers (1..7)
   updatedAt: number;
 }

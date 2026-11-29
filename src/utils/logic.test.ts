@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseBollsVerseHtml, detectTextDirection} from './htmlParser';
-import {addRussianStress, evaluatePronunciation} from './russianLinguistics';
+import {
+  addRussianStress,
+  applyStressToSentence,
+  stressWordInSentence,
+  evaluatePronunciation,
+} from './russianLinguistics';
 import {createSrsCard, scheduleSrsCard, applyStreakActivity} from './srsAlgorithm';
 import {
   COURSE_NODES,
@@ -10,6 +15,15 @@ import {
   LESSON_STEPS_COUNT,
 } from '../data/curriculum365';
 import {DEFAULT_AVATAR} from '../data/progression';
+import {
+  getDailyMannaForDate,
+  evaluatePlacementLevel,
+  isNodeDueForRefresh,
+  computeKaraokeWordEndFractions,
+  getActiveKaraokeWordIndex,
+  findCrossVerseExamples,
+  splitVerseIntoPhrases,
+} from './studyEnhancements';
 import type {UserProfile} from '../types';
 
 test('Bolls HTML parser extracts Strong numbers and detects RTL scripts', () => {
@@ -21,8 +35,42 @@ test('Bolls HTML parser extracts Strong numbers and detects RTL scripts', () => 
   assert.equal(detectTextDirection('In the beginning'), 'ltr');
 });
 
-test('Russian stress helper and pronunciation scoring work accurately', () => {
+test('Russian context-aware stress engine disambiguates homographs and never fabricates wrong accents', () => {
   assert.equal(addRussianStress('любовь'), 'любо́вь');
+  assert.equal(
+    applyStressToSentence('Слезы навернулись на глаза Иисуса.'),
+    'Сле́зы наверну́лись на глаза́ Иису́са.'
+  );
+  assert.equal(
+    stressWordInSentence('слезы', 'Не проронил ни одной слезы.'),
+    'слезы́'
+  );
+  assert.equal(
+    stressWordInSentence('глаза', 'Вынь прежде бревно из глаза твоего.'),
+    'гла́за'
+  );
+  assert.equal(
+    applyStressToSentence('В начале всего было Слово, и Слово было с Богом, и Само Оно было Бог.'),
+    'В нача́ле всего́ бы́ло Сло́во, и Сло́во бы́ло с Бо́гом, и Само́ Оно́ бы́ло Бог.'
+  );
+  assert.equal(
+    applyStressToSentence('Слово от начала уже было с Богом.'),
+    'Сло́во от нача́ла уже́ бы́ло с Бо́гом.'
+  );
+  assert.equal(
+    applyStressToSentence('Через Него всё обрело свое бытие, и без Него ничто из существующего не появилось.'),
+    'Че́рез Него́ всё обрело́ свое́ бытие́, и без Него́ ничто́ из существу́ющего не появи́лось.'
+  );
+  assert.equal(stressWordInSentence('любите', 'Если вы любите Меня, соблюдите Мои заповеди.'), 'лю́бите');
+  assert.equal(stressWordInSentence('Любите', 'Любите врагов ваших.'), 'Люби́те');
+  assert.equal(stressWordInSentence('слова', 'От слова Твоего не отступлю.'), 'сло́ва');
+  assert.equal(stressWordInSentence('слова', 'Мои слова не пройдут.'), 'слова́');
+  assert.equal(stressWordInSentence('руки', 'Никто не похитит их из руки Моей.'), 'руки́');
+  assert.equal(stressWordInSentence('руки', 'В руки Твои предаю дух Мой.'), 'ру́ки');
+  assert.equal(stressWordInSentence('земли', 'Вы — соль земли.'), 'земли́');
+  // Never guess wrong accents on unverified rare words
+  assert.equal(addRussianStress('абракадабра'), 'абракадабра');
+
   const perfect = evaluatePronunciation('Иисус заплакал.', 'иисус заплакал');
   assert.equal(perfect.score, 100);
   const partial = evaluatePronunciation('Всегда радуйтесь', 'всегда');
@@ -78,8 +126,12 @@ test('SM-2+ SRS scheduling and Grace Shields streak protection work without puni
     avatar: DEFAULT_AVATAR,
     unlockedAvatarItems: [],
     completedRounds: {},
+    nodeLastPracticedAt: {},
     claimedChests: [],
     dailyMixCompletedDate: null,
+    dailyMannaCompletedDate: null,
+    placementLevel: null,
+    journeyProgress: {},
     updatedAt: 0,
   };
 
@@ -88,3 +140,31 @@ test('SM-2+ SRS scheduling and Grace Shields streak protection work without puni
   assert.equal(updated.streak, 6);
   assert.equal(updated.graceShields, 0);
 });
+
+test('Study enhancements: Daily Manna, placement, refresh check, karaoke sync, cross-verse & shadowing', () => {
+  const m1 = getDailyMannaForDate('2026-11-29');
+  const m2 = getDailyMannaForDate('2026-11-29');
+  assert.equal(m1.id, m2.id);
+
+  assert.equal(evaluatePlacementLevel(0).level, 'A0');
+  assert.equal(evaluatePlacementLevel(3).level, 'A2');
+  assert.equal(evaluatePlacementLevel(6).level, 'C1');
+
+  const node = COURSE_NODES[0];
+  const allRounds = Array.from({length: node.lessonsCount}, (_, i) => i);
+  const tenDaysAgo = Date.now() - 10 * 24 * 60 * 60 * 1000;
+  assert.equal(isNodeDueForRefresh(node, {[node.id]: allRounds}, {[node.id]: tenDaysAgo}), true);
+  assert.equal(isNodeDueForRefresh(node, {[node.id]: allRounds}, {[node.id]: Date.now()}), false);
+
+  const ends = computeKaraokeWordEndFractions(['В', 'начале', 'было', 'Слово.']);
+  assert.equal(ends.length, 4);
+  assert.equal(getActiveKaraokeWordIndex(0.01, ends), 0);
+  assert.equal(getActiveKaraokeWordIndex(0.95, ends), 3);
+
+  const cross = findCrossVerseExamples('любовь', '1 John 4:8', 2);
+  assert.ok(cross.length >= 1);
+
+  const phrases = splitVerseIntoPhrases('В начале было Слово, и Слово было с Богом.');
+  assert.equal(phrases.length, 2);
+});
+

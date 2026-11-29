@@ -1,10 +1,12 @@
 import React, {useMemo, useState} from 'react';
-import {Award, Check, Cloud, Flame, HardDrive, LogIn, LogOut, Pencil, Shield} from 'lucide-react';
+import {Award, BookOpen, Check, Cloud, Flame, HardDrive, LogIn, LogOut, Pencil, Shield} from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {getLevelInfo, RANKS} from '../../data/progression';
+import {DEVOTIONAL_JOURNEYS} from '../../data/studyData';
 import {getTodayKey} from '../../utils/srsAlgorithm';
 import {BiblicalAvatar} from '../avatar/BiblicalAvatar';
 import {AvatarCustomizer} from '../avatar/AvatarCustomizer';
+import {RootTreeExplorer} from '../course/RootTreeExplorer';
 import {playTapSound} from '../../utils/soundEffects';
 
 function getLast28Days(): string[] {
@@ -229,6 +231,49 @@ export const ProfileView: React.FC = () => {
             );
           })}
         </div>
+      </section>
+
+      {/* 7-Day Reading Journey Badges */}
+      <section className="surface-card p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <BookOpen className="w-5 h-5 text-[#2D6A4F] dark:text-[#66BA93]" />
+          <h2 className="font-serif text-lg font-bold">7-Day Journey Badges</h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {DEVOTIONAL_JOURNEYS.map((j) => {
+            const doneCount = profile.journeyProgress?.[j.id]?.length ?? 0;
+            const complete = doneCount >= 7;
+            return (
+              <div
+                key={j.id}
+                className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                  complete
+                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
+                    : 'bg-[#F7F1E4]/70 dark:bg-[#151C18] border-[#E7DEC9] dark:border-[#2C3A32]'
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold" style={{color: j.accent}}>
+                    {j.badgeTitleEn}
+                  </span>
+                  <span className="tabular-nums text-[#6B766C] dark:text-[#98A69C]">{doneCount}/7</span>
+                </div>
+                <div className="text-xs font-medium text-[#222B24] dark:text-[#F4EFE6]">{j.titleEn}</div>
+                <div className="h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{width: `${Math.round((doneCount / 7) * 100)}%`, backgroundColor: j.accent}}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Living Roots Lexicon */}
+      <section className="surface-card p-5">
+        <RootTreeExplorer embedded />
       </section>
 
       {/* Customizable Biblical SVG Avatar */}

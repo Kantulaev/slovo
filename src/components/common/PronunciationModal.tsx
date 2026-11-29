@@ -5,6 +5,7 @@ import {applyStressToSentence} from '../../utils/russianLinguistics';
 import {
   evaluatePronunciationWithGemini,
   GeminiPronunciationResult,
+  getSupportedRecordingMimeType,
   isMediaRecorderSupported,
   isSpeechRecognitionSupported,
   speakRussian,
@@ -76,8 +77,11 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
       try {
         const stream = await navigator.mediaDevices.getUserMedia({audio: true});
         streamRef.current = stream;
-        const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
-        const recorder = new MediaRecorder(stream, {mimeType: mime});
+        const preferredMime = getSupportedRecordingMimeType();
+        const recorder = preferredMime
+          ? new MediaRecorder(stream, {mimeType: preferredMime})
+          : new MediaRecorder(stream);
+        const activeMime = recorder.mimeType || preferredMime || 'audio/mp4';
         recorderRef.current = recorder;
         chunksRef.current = [];
 
@@ -86,7 +90,7 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
         };
 
         recorder.onstop = async () => {
-          const blob = new Blob(chunksRef.current, {type: mime});
+          const blob = new Blob(chunksRef.current, {type: activeMime});
           if (blob.size < 400) return;
           setEvaluating(true);
           try {
@@ -94,7 +98,7 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
             const evalRes = await evaluatePronunciationWithGemini({
               targetText: ruText,
               audioBase64: base64,
-              mimeType: mime,
+              mimeType: activeMime,
               transcript: liveTranscript || undefined,
             });
             setResult(evalRes);

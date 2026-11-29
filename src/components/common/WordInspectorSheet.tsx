@@ -3,12 +3,13 @@ import {motion} from 'framer-motion';
 import {X, Volume2, BookmarkPlus, BookOpen, Loader2, Sparkles} from 'lucide-react';
 import {BollsDictEntry, ParsedWordToken} from '../../types';
 import {
-  addRussianStress,
   analyzeRussianGrammar,
+  stressWordInSentence,
   transliterateRussian,
 } from '../../utils/russianLinguistics';
 import {fetchDictionaryDefinition} from '../../services/bollsApi';
 import {fetchGeminiWordInsight, GeminiWordInsight, speakRussian} from '../../services/speechService';
+import {findCrossVerseExamples} from '../../utils/studyEnhancements';
 import {useApp} from '../../store/AppContext';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 
@@ -34,9 +35,10 @@ export const WordInspectorSheet: React.FC<Props> = ({
   const [aiInsight, setAiInsight] = useState<GeminiWordInsight | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
 
-  const stressed = addRussianStress(token.clean);
+  const stressed = stressWordInSentence(token.clean, verseRuText);
   const translit = transliterateRussian(token.clean);
   const grammar = analyzeRussianGrammar(token.clean);
+  const crossExamples = findCrossVerseExamples(token.clean, verseRef, 2);
 
   useEffect(() => {
     let active = true;
@@ -240,6 +242,46 @@ export const WordInspectorSheet: React.FC<Props> = ({
             </div>
           )}
         </div>
+
+        {/* Cross-Verse Living Examples */}
+        {crossExamples.length > 0 && (
+          <div className="space-y-2.5 pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32]">
+            <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+              Same Word Across Scripture
+            </div>
+            <div className="space-y-2">
+              {crossExamples.map((ex) => (
+                <div
+                  key={ex.refEn}
+                  className="p-3 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono font-semibold text-[#C7791C] dark:text-[#E7AD56]">
+                      {ex.refEn}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        speakRussian(ex.ru, {
+                          engine: settings.ttsEngine,
+                          geminiVoice: settings.geminiVoice,
+                          rate: settings.ttsRate,
+                        });
+                      }}
+                      className="p-1 rounded-lg hover:bg-[#EAE1CE] dark:hover:bg-[#232B27] text-[#2D6A4F] dark:text-[#66BA93]"
+                      aria-label={`Listen to ${ex.refEn}`}
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <p className="font-serif text-sm text-[#222B24] dark:text-[#F4EFE6]">«{ex.ru}»</p>
+                  <p className="text-xs italic text-[#6B766C] dark:text-[#98A69C]">{ex.en}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </motion.div>
     </div>
   );

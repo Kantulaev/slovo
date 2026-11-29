@@ -161,14 +161,28 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-/** Startup connection check — runs only when signed in so guests never trigger permission warnings */
+/** Startup connection check — runs at most once per session when signed in to conserve Spark free-tier reads */
 export async function testFirestoreConnection(): Promise<void> {
   if (!firestore || !auth?.currentUser) return;
   try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('slovo_fb_conn_ok') === '1') {
+      return;
+    }
     await getDocFromServer(doc(firestore, 'test', 'connection'));
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('slovo_fb_conn_ok', '1');
+    }
   } catch {
     // Safely handled; app operates seamlessly with offline IndexedDB cache
   }
+}
+
+let lastPrivatePayloadHash = '';
+let lastPublicPayloadHash = '';
+
+export function resetFirebaseSyncCache() {
+  lastPrivatePayloadHash = '';
+  lastPublicPayloadHash = '';
 }
 
 export function subscribeAuthChanges(cb: (user: User | null) => void): () => void {
@@ -287,16 +301,30 @@ export async function syncStateToFirestore(params: {
     updatedAt: serverTimestamp(),
   };
 
-  try {
-    await setDoc(doc(firestore, 'users', uid), privatePayload, {merge: true});
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+  // Spark free-tier quota guard: skip redundant writes if data hasn't changed since last sync
+  const {updatedAt: _pTs, ...privateStable} = privatePayload;
+  const {updatedAt: _pubTs, ...publicStable} = publicPayload;
+  void _pTs;
+  void _pubTs;
+  const nextPrivateHash = JSON.stringify(privateStable);
+  const nextPublicHash = JSON.stringify(publicStable);
+
+  if (nextPrivateHash !== lastPrivatePayloadHash) {
+    try {
+      await setDoc(doc(firestore, 'users', uid), privatePayload, {merge: true});
+      lastPrivatePayloadHash = nextPrivateHash;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+    }
   }
 
-  try {
-    await setDoc(doc(firestore, 'publicProfiles', uid), publicPayload, {merge: true});
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `publicProfiles/${uid}`);
+  if (nextPublicHash !== lastPublicPayloadHash) {
+    try {
+      await setDoc(doc(firestore, 'publicProfiles', uid), publicPayload, {merge: true});
+      lastPublicPayloadHash = nextPublicHash;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `publicProfiles/${uid}`);
+    }
   }
 }
 

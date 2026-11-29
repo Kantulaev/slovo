@@ -16,6 +16,8 @@ import {
   Volume2,
   VolumeX,
   BookHeart,
+  Bell,
+  X,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {AppTab} from '../../types';
@@ -40,6 +42,17 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
   const isOnline = useOnlineStatus();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [dismissedReminder, setDismissedReminder] = useState(false);
+
+  const showDailyReminder = (() => {
+    if (!settings.reminderEnabled || dismissedReminder) return false;
+    if (profile.todayXp >= settings.dailyXpGoal) return false;
+    const [hh, mm] = (settings.reminderTime || '08:30').split(':').map(Number);
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const targetMins = (hh || 0) * 60 + (mm || 0);
+    return nowMins >= targetMins;
+  })();
 
   const switchTab = (tab: AppTab) => {
     playTapSound();
@@ -47,9 +60,9 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
+    <div className="min-h-[100dvh] flex flex-col lg:flex-row bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 shrink-0 border-r border-[#E7DEC9] dark:border-[#27332C] bg-[#FFFDF8] dark:bg-[#171E1A] p-5 sticky top-0 h-screen">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 shrink-0 border-r border-[#E7DEC9] dark:border-[#27332C] bg-[#FFFDF8] dark:bg-[#171E1A] p-5 sticky top-0 h-[100dvh]">
         <div className="flex items-center gap-3 px-2 mb-7">
           <div className="w-10 h-10 rounded-2xl bg-[#2D6A4F] dark:bg-[#3A8A67] text-[#FFFDF8] flex items-center justify-center shadow-sm shrink-0 border-b-2 border-[#1E4B37]">
             <BookHeart className="w-5 h-5" />
@@ -130,9 +143,9 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-16 lg:pb-0">
+      <div className="flex-1 flex flex-col min-w-0 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
         {/* Clean Single-Row Top Bar */}
-        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 backdrop-blur-xs border-b border-[#E7DEC9] dark:border-[#27332C] px-4 lg:px-8 h-14 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-4 lg:px-8 min-h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 lg:hidden">
             <div className="w-8 h-8 rounded-xl bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
               <BookHeart className="w-4 h-4" />
@@ -212,13 +225,43 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
           </div>
         </header>
 
+        {showDailyReminder && (
+          <div className="bg-[#FDF4E2] dark:bg-[#2A2213] border-b border-[#E7C675]/70 dark:border-[#5C471E] px-4 lg:px-8 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-[#6B4411] dark:text-[#F8DDA6]">
+              <Bell className="w-4 h-4 shrink-0" />
+              <span>
+                <strong>Time for your daily Russian verse!</strong> Just 2 peaceful minutes keeps your faith &amp; language growing.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {activeTab !== 'course' && (
+                <button
+                  type="button"
+                  onClick={() => switchTab('course')}
+                  className="px-2.5 py-1 rounded-lg bg-[#D98A2B] text-white font-semibold cursor-pointer"
+                >
+                  Open Path
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDismissedReminder(true)}
+                className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-[#6B4411] dark:text-[#F8DDA6] cursor-pointer"
+                aria-label="Dismiss daily reminder"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 lg:px-8 py-6">{children}</main>
       </div>
 
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-[58px] bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 backdrop-blur-xs border-t border-[#E7DEC9] dark:border-[#27332C] px-1 flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 min-h-[58px] bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-1 pt-1 flex items-center justify-around"
       >
         {NAV_ITEMS.map(({id, label, icon: Icon}) => {
           const active = activeTab === id;

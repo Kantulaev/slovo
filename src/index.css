@@ -2,23 +2,55 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-serif: "Literata", Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --font-arabic: "Noto Naskh Arabic", serif;
   --font-hebrew: "Frank Ruhl Libre", serif;
   --font-cjk: "Noto Serif SC", serif;
 }
 
 @layer base {
+  :root {
+    --slovo-bg: #FCF9F2;
+    --slovo-card: #FFFDF8;
+    --slovo-surface: #F5EFE2;
+    --slovo-border: #EAE1CE;
+    --slovo-ink: #24211C;
+    --slovo-muted: #6B6153;
+    --slovo-primary: #2D6A4F;
+    --slovo-accent: #D98A2B;
+    color-scheme: light;
+  }
+
+  .dark,
+  html.dark {
+    --slovo-bg: #121614;
+    --slovo-card: #1A201D;
+    --slovo-surface: #141A17;
+    --slovo-border: #2C3630;
+    --slovo-ink: #F3EFE6;
+    --slovo-muted: #A9A093;
+    --slovo-primary: #49A078;
+    --slovo-accent: #E7A645;
+    color-scheme: dark;
+  }
+
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
   }
 
   body {
     background-color: #FCF9F2;
     color: #24211C;
+    min-height: 100dvh;
+    touch-action: manipulation;
+    -webkit-font-smoothing: antialiased;
   }
 
   .dark body,
@@ -31,6 +63,40 @@
   h1, h2, h3 {
     text-wrap: balance;
   }
+
+  button, a, [role="button"], [role="tab"] {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari forced viewport auto-zoom when tapping form controls */
+  @media (max-width: 768px) {
+    input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+}
+
+/* Safari-prefixed frosted glass for header & mobile dock */
+.safari-glass {
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+}
+
+/* 144Hz offscreen paint culling for long trail & scripture lists */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 360px;
+}
+
+/* iPhone notch / Dynamic Island & Home Indicator safe areas */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .scripture-word {
@@ -42,37 +108,42 @@
 }
 
 .btn-primary {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#2D6A4F] hover:bg-[#245740] dark:bg-[#388663] dark:hover:bg-[#2F7354] border-b-[3px] border-[#1D4835] dark:border-[#21523C] active:border-b-0 active:translate-y-[2px] text-[#FFFDF8] font-semibold px-4 py-2.5 text-sm transition duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#2D6A4F] hover:bg-[#245740] dark:bg-[#388663] dark:hover:bg-[#2F7354] border-b-[3px] border-[#1D4835] dark:border-[#21523C] active:border-b-0 active:translate-y-[2px] text-[#FFFDF8] font-semibold px-4 py-2.5 text-sm transition-[background-color,transform] duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
 }
 
 .btn-gold {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#D98A2B] hover:bg-[#C27820] dark:bg-[#E7A645] dark:hover:bg-[#D59332] border-b-[3px] border-[#9E5F15] dark:border-[#A8721D] active:border-b-0 active:translate-y-[2px] text-white dark:text-[#1D1508] font-semibold px-4 py-2.5 text-sm transition duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#D98A2B] hover:bg-[#C27820] dark:bg-[#E7A645] dark:hover:bg-[#D59332] border-b-[3px] border-[#9E5F15] dark:border-[#A8721D] active:border-b-0 active:translate-y-[2px] text-white dark:text-[#1D1508] font-semibold px-4 py-2.5 text-sm transition-[background-color,transform] duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
 }
 
 .btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#F3ECE0] hover:bg-[#EAE0CE] dark:bg-[#232B27] dark:hover:bg-[#2D3832] border border-[#E4D9C4] dark:border-[#34403A] active:scale-[0.98] text-[#2B2620] dark:text-[#F3EFE6] font-medium px-4 py-2.5 text-sm transition duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#F3ECE0] hover:bg-[#EAE0CE] dark:bg-[#232B27] dark:hover:bg-[#2D3832] border border-[#E4D9C4] dark:border-[#34403A] active:scale-[0.98] text-[#2B2620] dark:text-[#F3EFE6] font-medium px-4 py-2.5 text-sm transition-[background-color,transform] duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
 }
 
 .btn-ghost {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl hover:bg-[#F3ECE0]/80 dark:hover:bg-[#232B27] text-[#5C5449] dark:text-[#B4ACA0] font-medium px-3 py-2 text-sm transition duration-150 cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl hover:bg-[#F3ECE0]/80 dark:hover:bg-[#232B27] text-[#5C5449] dark:text-[#B4ACA0] font-medium px-3 py-2 text-sm transition-colors duration-150 cursor-pointer;
 }
 
 @keyframes gentle-bob {
   0%, 100% {
-    transform: translateY(0px);
+    transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translateY(-5px);
+    transform: translate3d(0, -5px, 0);
   }
 }
 
 .animate-gentle-bob {
   animation: gentle-bob 2.2s ease-in-out infinite;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .animate-gentle-bob {
     animation: none;
+    will-change: auto;
   }
 }
 

@@ -5,8 +5,10 @@ import {
   FriendRecord,
   GameStat,
   MistakeItem,
+  ReadingCircle,
   SrsCard,
   UserProfile,
+  VerseAnnotation,
 } from '../types';
 
 export interface OfflineTranslationMeta {
@@ -54,6 +56,8 @@ class SlovoDatabase extends Dexie {
   mistakes!: Table<MistakeItem, string>;
   gameStats!: Table<GameStat, string>;
   friends!: Table<FriendRecord, string>;
+  annotations!: Table<VerseAnnotation, string>;
+  readingCircles!: Table<ReadingCircle, string>;
 
   constructor() {
     super('SlovoBibleRussianDB');
@@ -67,6 +71,19 @@ class SlovoDatabase extends Dexie {
       mistakes: 'id, coordKey, lastAttemptAt',
       gameStats: 'gameId',
       friends: 'uid, friendCode, status',
+    });
+    this.version(2).stores({
+      kv: 'key',
+      offlineTranslations: 'shortName',
+      offlineVerses: 'key, [translation+book+chapter], translation',
+      offlineDicts: 'dict',
+      offlineDictEntries: 'key, dict, topic',
+      srsCards: 'id, type, nextReviewAt',
+      mistakes: 'id, coordKey, lastAttemptAt',
+      gameStats: 'gameId',
+      friends: 'uid, friendCode, status',
+      annotations: 'coordKey, book, highlight, favorite',
+      readingCircles: 'id, inviteCode',
     });
   }
 }
