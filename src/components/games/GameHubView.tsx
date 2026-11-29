@@ -22,6 +22,7 @@ import {parseBollsVerseHtml} from '../../utils/htmlParser';
 import {getTodayKey} from '../../utils/srsAlgorithm';
 import {useApp} from '../../store/AppContext';
 import {MiniGameEngine, MiniGameOutcome} from './MiniGameEngine';
+import {playLessonCompleteFanfare, playTapSound} from '../../utils/soundEffects';
 
 const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
   Puzzle,
@@ -37,7 +38,7 @@ const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
 };
 
 function pickSampleVerses(): BibleVerseItem[] {
-  const shuffled = [...SEED_VERSES].sort(() => Math.random() - 0.5).slice(0, 4);
+  const shuffled = [...SEED_VERSES].sort(() => Math.random() - 0.5).slice(0, 5);
   return shuffled.map((s) => {
     const parsed = parseBollsVerseHtml(s.ru);
     return {
@@ -65,6 +66,7 @@ export const GameHubView: React.FC = () => {
   const mixAlreadyDone = profile.dailyMixCompletedDate === today;
 
   const launchSingle = (id: MiniGameId) => {
+    playTapSound();
     setMixQueue(null);
     setLastResult(null);
     setActiveVerses(pickSampleVerses());
@@ -72,6 +74,7 @@ export const GameHubView: React.FC = () => {
   };
 
   const launchDailyMix = () => {
+    playTapSound();
     setLastResult(null);
     setMixQueue([...dailyMixIds]);
     setMixStep(0);
@@ -95,14 +98,16 @@ export const GameHubView: React.FC = () => {
         return;
       }
       if (!mixAlreadyDone) markDailyMixDone();
-      setLastResult({title: 'Ежедневный микс (3 игры)', score: outcome.score, xp: earnedXp + 60});
+      playLessonCompleteFanfare();
+      setLastResult({title: 'Daily Mix (3 Games)', score: outcome.score, xp: earnedXp + 60});
       setMixQueue(null);
       setActiveGame(null);
       return;
     }
 
+    playLessonCompleteFanfare();
     const meta = GAMES_CATALOG.find((g) => g.id === activeGame)!;
-    setLastResult({title: meta.titleRu, score: outcome.score, xp: earnedXp});
+    setLastResult({title: meta.titleEn, score: outcome.score, xp: earnedXp});
     setActiveGame(null);
   };
 
@@ -113,16 +118,17 @@ export const GameHubView: React.FC = () => {
           <button
             type="button"
             onClick={() => {
+              playTapSound();
               setActiveGame(null);
               setMixQueue(null);
             }}
             className="btn-ghost text-sm"
           >
-            <ArrowLeft className="w-4 h-4" /> К списку игр
+            <ArrowLeft className="w-4 h-4" /> Back to Games
           </button>
           {mixQueue && (
-            <span className="text-xs font-medium text-[#B87A24] dark:text-[#E3AD54] tabular-nums">
-              Ежедневный микс · Игра {mixStep + 1} из {mixQueue.length}
+            <span className="text-xs font-semibold text-[#C7791C] dark:text-[#E7AD56] tabular-nums">
+              Daily Mix · Game {mixStep + 1} of {mixQueue.length}
             </span>
           )}
         </div>
@@ -143,45 +149,45 @@ export const GameHubView: React.FC = () => {
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-serif text-3xl font-bold">Игровой хаб</h1>
-          <p className="text-sm text-[#596460] dark:text-[#98A6A1] mt-1">
-            10 тренировок для памяти, аудирования, корней слов и орфографии
+          <h1 className="font-serif text-3xl font-bold">Scripture Games</h1>
+          <p className="text-sm text-[#6B766C] dark:text-[#98A69C] mt-1">
+            10 joyful brain workouts for Russian Bible vocabulary, listening, roots, and spelling
           </p>
         </div>
       </div>
 
-      {/* Daily Mix Featured Banner (Single Primary Anchor) */}
+      {/* Daily Mix Featured Banner */}
       <section className="surface-card p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
         <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#B87A24] dark:text-[#E3AD54]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#C7791C] dark:text-[#E7AD56]">
             <Sparkles className="w-4 h-4" />
-            <span>Подборка дня · +50% XP</span>
+            <span>Today&apos;s Blessing Challenge · +50% XP</span>
           </div>
-          <h2 className="font-serif text-2xl font-bold">Ежедневный микс</h2>
-          <p className="text-sm text-[#4C5652] dark:text-[#A9B5B0]">
-            Сегодня:{' '}
+          <h2 className="font-serif text-2xl font-bold">Daily Mix</h2>
+          <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]">
+            Today:{' '}
             {dailyMixIds
-              .map((id) => GAMES_CATALOG.find((g) => g.id === id)?.titleRu)
+              .map((id) => GAMES_CATALOG.find((g) => g.id === id)?.titleEn)
               .join(' · ')}
           </p>
         </div>
 
-        <button type="button" onClick={launchDailyMix} className="btn-primary px-6 py-3">
+        <button type="button" onClick={launchDailyMix} className="btn-gold px-6 py-3">
           <Play className="w-4 h-4" />
-          <span>{mixAlreadyDone ? 'Сыграть снова' : 'Запустить микс'}</span>
+          <span>{mixAlreadyDone ? 'Play Again' : 'Start Daily Mix'}</span>
         </button>
       </section>
 
       {lastResult && (
-        <div className="p-4 rounded-xl bg-[#EAF5F2] dark:bg-[#122925] border border-[#145F57]/40 flex items-center justify-between">
+        <div className="p-4 rounded-2xl bg-[#E9F5EE] dark:bg-[#142A20] border border-[#2D6A4F]/40 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Trophy className="w-5 h-5 text-[#B87A24]" />
-            <span className="text-sm font-medium">
-              {lastResult.title} завершена · Счёт {lastResult.score} · +{lastResult.xp} XP
+            <Trophy className="w-5 h-5 text-[#D98A2B]" />
+            <span className="text-sm font-semibold">
+              {lastResult.title} complete · Score {lastResult.score} · +{lastResult.xp} XP
             </span>
           </div>
           <button type="button" onClick={() => setLastResult(null)} className="text-xs underline cursor-pointer">
-            Скрыть
+            Dismiss
           </button>
         </div>
       )}
@@ -196,28 +202,28 @@ export const GameHubView: React.FC = () => {
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+                    className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs"
                     style={{backgroundColor: game.accent}}
                   >
                     <Icon className="w-5 h-5" />
                   </div>
-                  <span className="text-xs text-[#596460] dark:text-[#98A6A1]">{game.skillRu}</span>
+                  <span className="text-xs font-medium text-[#6B766C] dark:text-[#98A69C]">{game.skillEn}</span>
                 </div>
-                <h3 className="font-serif text-lg font-bold">{game.titleRu}</h3>
-                <p className="text-sm text-[#4C5652] dark:text-[#A9B5B0] leading-relaxed">{game.descRu}</p>
+                <h3 className="font-serif text-lg font-bold">{game.titleEn}</h3>
+                <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed">{game.descEn}</p>
               </div>
 
-              <div className="pt-3 border-t border-[#E5E2DA] dark:border-[#26323A] flex items-center justify-between gap-2">
-                <div className="text-xs text-[#596460] dark:text-[#98A6A1] tabular-nums">
-                  Рекорд: <strong className="text-[#1A201E] dark:text-[#EEF1EE]">{stat?.bestScore ?? 0}</strong> ·
-                  Партий: {stat?.plays ?? 0}
+              <div className="pt-3 border-t border-[#E7DEC9] dark:border-[#27332C] flex items-center justify-between gap-2">
+                <div className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+                  Best: <strong className="text-[#222B24] dark:text-[#F4EFE6]">{stat?.bestScore ?? 0}</strong> · Plays:{' '}
+                  {stat?.plays ?? 0}
                 </div>
                 <button
                   type="button"
                   onClick={() => launchSingle(game.id)}
                   className="btn-secondary text-xs py-1.5 px-3.5"
                 >
-                  Играть
+                  Play
                 </button>
               </div>
             </article>

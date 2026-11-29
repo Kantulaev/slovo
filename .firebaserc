@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "gen-lang-client-0649527270"
+  },
+  "targets": {
+    "gen-lang-client-0649527270": {
+      "hosting": {
+        "slovo-bible": [
+          "gen-lang-client-0649527270"
+        ]
+      }
+    }
+  }
+}

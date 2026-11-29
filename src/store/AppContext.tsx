@@ -30,9 +30,16 @@ import {
   signInWithGoogleCloud,
   signOutCloud,
   subscribeAuthChanges,
+  subscribeIncomingFriendRequests,
   syncStateToFirestore,
   testFirestoreConnection,
+  trackLearningEvent,
 } from '../services/firebaseService';
+import {
+  playChestOpenSound,
+  playLessonCompleteFanfare,
+  setSoundEffectsEnabled,
+} from '../utils/soundEffects';
 
 export interface ToastMsg {
   id: string;
@@ -42,12 +49,13 @@ export interface ToastMsg {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
-  uiLang: 'ru',
+  uiLang: 'en',
   ruTranslation: 'BTI',
   parallelTranslation: 'BSB',
   parallelDir: 'ltr',
   readerMode: 'columns',
   showStressMarks: true,
+  soundEffects: true,
   ttsEngine: 'gemini-auto',
   geminiVoice: 'Kore',
   ttsRate: 0.92,
@@ -64,7 +72,7 @@ const DEMO_COMPANIONS: FriendRecord[] = [
   {
     uid: 'demo-anna',
     friendCode: 'SLOVO-DEMO-ANNA',
-    displayName: 'Анна · Мадрид',
+    displayName: 'Anna · Madrid',
     xp: 640,
     streak: 9,
     avatar: {character: 'char_pilgrim', robe: 'robe_linen', frame: 'frame_olive', accessory: 'acc_lamp'},
@@ -75,7 +83,7 @@ const DEMO_COMPANIONS: FriendRecord[] = [
   {
     uid: 'demo-mark',
     friendCode: 'SLOVO-DEMO-MARK',
-    displayName: 'Марк · Токио',
+    displayName: 'Mark · Tokyo',
     xp: 310,
     streak: 4,
     avatar: {character: 'char_scribe', robe: 'robe_shepherd', frame: 'frame_scroll', accessory: 'acc_scroll'},
@@ -86,7 +94,7 @@ const DEMO_COMPANIONS: FriendRecord[] = [
   {
     uid: 'demo-luka',
     friendCode: 'SLOVO-DEMO-LUKA',
-    displayName: 'Лука · Каир',
+    displayName: 'Luke · Cairo',
     xp: 980,
     streak: 14,
     avatar: {character: 'char_fisherman', robe: 'robe_crimson', frame: 'frame_gold', accessory: 'acc_lyre'},
@@ -101,7 +109,7 @@ function createFreshProfile(): UserProfile {
   return {
     uid: `guest-${Math.random().toString(36).slice(2, 10)}`,
     isGuest: true,
-    displayName: 'Странник Слова',
+    displayName: 'Faithful Pilgrim',
     friendCode: generateFriendCode(),
     xp: 0,
     todayXp: 0,
@@ -180,7 +188,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     setToasts((prev) => [...prev.slice(-2), {id, text, tone}]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 3800);
+    }, 3600);
   }, []);
 
   useEffect(() => {
@@ -196,13 +204,22 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
       const today = getTodayKey();
       const baseProfile = p ?? createFreshProfile();
+      if (baseProfile.displayName === 'Странник Слова') {
+        baseProfile.displayName = 'Faithful Pilgrim';
+      }
       if (baseProfile.todayDate !== today) {
         baseProfile.todayDate = today;
         baseProfile.todayXp = 0;
       }
 
+      // Ensure English UI is active by default
+      const mergedSettings: AppSettings = s
+        ? {...DEFAULT_SETTINGS, ...s, uiLang: 'en'}
+        : DEFAULT_SETTINGS;
+
       setProfile(baseProfile);
-      setSettings(s ? {...DEFAULT_SETTINGS, ...s} : DEFAULT_SETTINGS);
+      setSettings(mergedSettings);
+      setSoundEffectsEnabled(mergedSettings.soundEffects);
       setMistakes(m);
       setSrsCards(cards);
 
@@ -218,11 +235,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       }
 
       if (!p) await saveStoredProfile(baseProfile);
+      await saveStoredSettings(mergedSettings);
       setReady(true);
-
-      if (isFirebaseConfigured) {
-        testFirestoreConnection().catch(() => {});
-      }
     })();
   }, []);
 
@@ -230,12 +244,46 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     const root = document.documentElement;
     root.classList.toggle('dark', settings.theme === 'dark');
     root.dir = settings.uiLang === 'ar' ? 'rtl' : 'ltr';
-  }, [settings.theme, settings.uiLang]);
+    setSoundEffectsEnabled(settings.soundEffects);
+  }, [settings.theme, settings.uiLang, settings.soundEffects]);
 
   useEffect(() => {
     if (!isFirebaseConfigured) return;
-    return subscribeAuthChanges(async (fbUser) => {
+    let unsubIncoming: (() => void) | null = null;
+
+    const unsubAuth = subscribeAuthChanges(async (fbUser) => {
+      unsubIncoming?.();
+      unsubIncoming = null;
       if (!fbUser) return;
+
+      testFirestoreConnection().catch(() => {});
+
+      // Real-time listener for incoming friend requests in Firestore
+      unsubIncoming = subscribeIncomingFriendRequests(fbUser.uid, (reqs) => {
+        if (reqs.length === 0) return;
+        setFriends((prev) => {
+          const next = [...prev];
+          for (const r of reqs) {
+            if (!next.some((f) => f.uid === r.fromUid)) {
+              const rec: FriendRecord = {
+                uid: r.fromUid,
+                friendCode: r.fromCode,
+                displayName: r.fromName,
+                xp: 0,
+                streak: 0,
+                avatar: DEFAULT_AVATAR,
+                status: 'incoming',
+                requestId: r.requestId,
+                updatedAt: Date.now(),
+              };
+              db.friends.put(rec);
+              next.unshift(rec);
+            }
+          }
+          return next;
+        });
+      });
+
       try {
         const cloud = await loadStateFromFirestore(fbUser.uid);
         if (cloud?.profile && (cloud.profile.xp ?? 0) >= profile.xp) {
@@ -259,7 +307,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             await db.mistakes.bulkPut(cloud.mistakes);
             setMistakes(cloud.mistakes);
           }
-          notify('Облачный прогресс синхронизирован', 'success');
+          notify('Cloud progress synced seamlessly', 'success');
         } else {
           setProfile((prev) => {
             const upgraded: UserProfile = {
@@ -281,9 +329,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           });
         }
       } catch {
-        // Keep working locally if cloud fetch fails
+        // Keep working smoothly with local IndexedDB cache
       }
     });
+
+    return () => {
+      unsubIncoming?.();
+      unsubAuth();
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scheduleCloudSync = useCallback(
@@ -369,9 +422,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       });
 
       if (shieldsUsed > 0) {
-        notify(`Щит благодати защитил вашу серию (${shieldsUsed} дн.)`, 'gold');
+        notify(`Grace Shield protected your streak (${shieldsUsed}d)`, 'gold');
       } else if (leveledUpTo) {
-        notify(`Новый уровень ${leveledUpTo} — открыты элементы аватара`, 'gold');
+        notify(`Level ${leveledUpTo} reached! New avatar gifts unlocked`, 'gold');
       } else if (reason) {
         notify(`+${amount} XP · ${reason}`, 'success');
       }
@@ -381,6 +434,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const completeCourseRound = useCallback(
     (nodeId: string, roundIndex: number, xpEarned: number) => {
+      playLessonCompleteFanfare();
+      trackLearningEvent('lesson_complete', {nodeId, lessonIndex: roundIndex + 1, xpEarned});
       persistProfile((prev) => {
         const existing = new Set(prev.completedRounds[nodeId] ?? []);
         existing.add(roundIndex);
@@ -392,13 +447,15 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           },
         };
       });
-      awardXp(xpEarned, `Раунд ${roundIndex + 1} завершён`);
+      awardXp(xpEarned, `Lesson ${roundIndex + 1} completed`);
     },
     [persistProfile, awardXp]
   );
 
   const claimNodeChest = useCallback(
     (nodeId: string, rewardType: string, rewardId: string) => {
+      playChestOpenSound();
+      trackLearningEvent('chest_claimed', {nodeId, rewardType});
       persistProfile((prev) => {
         if (prev.claimedChests.includes(nodeId)) return prev;
         const unlocked = new Set(prev.unlockedAvatarItems);
@@ -415,13 +472,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           claimedChests: [...prev.claimedChests, nodeId],
         };
       });
-      awardXp(45, 'Сундук наград открыт');
+      awardXp(45, 'Blessing Chest opened');
     },
     [persistProfile, awardXp]
   );
 
   const recordGameResult = useCallback(
     (gameId: MiniGameId, score: number, xpEarned: number) => {
+      trackLearningEvent('mini_game_complete', {gameId, score});
       setGameStats((prev) => {
         const cur = prev[gameId] ?? {gameId, bestScore: 0, plays: 0, lastPlayedAt: 0};
         const updated: GameStat = {
@@ -433,15 +491,16 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         db.gameStats.put(updated);
         return {...prev, [gameId]: updated};
       });
-      if (xpEarned > 0) awardXp(xpEarned, 'Мини-игра');
+      if (xpEarned > 0) awardXp(xpEarned, 'Mini-game complete');
     },
     [awardXp]
   );
 
   const markDailyMixDone = useCallback(() => {
+    playLessonCompleteFanfare();
     const today = getTodayKey();
     persistProfile((p) => ({...p, dailyMixCompletedDate: today}));
-    awardXp(60, 'Бонус «Ежедневный микс»');
+    awardXp(60, 'Daily Mix Bonus');
   }, [persistProfile, awardXp]);
 
   const addMistake = useCallback(
@@ -478,7 +537,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             });
             db.srsCards.put(card);
             setSrsCards((cards) => [card, ...cards.filter((c) => c.id !== card.id)]);
-            notify('Сложное место освоено и перенесено в SRS', 'success');
+            notify('Mastered! Moved gently into your SRS deck', 'success');
             awardXp(15);
             return prev.filter((m) => m.id !== id);
           }
@@ -511,7 +570,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         db.srsCards.put(card);
         return [card, ...prev];
       });
-      notify('Добавлено в интервальное повторение (SRS)', 'info');
+      notify('Saved to Spaced Repetition (SRS)', 'info');
     },
     [notify]
   );
@@ -534,15 +593,15 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     async (rawCode: string) => {
       const code = rawCode.trim().toUpperCase();
       if (!code || code.length < 6) {
-        notify('Введите корректный код дружбы (минимум 6 символов)', 'info');
+        notify('Please enter a valid friend code (at least 6 characters)', 'info');
         return;
       }
       if (code === profile.friendCode) {
-        notify('Это ваш собственный код дружбы', 'info');
+        notify('That is your own friend code!', 'info');
         return;
       }
       if (friends.some((f) => f.friendCode === code)) {
-        notify('Этот участник уже есть в списке друзей или заявок', 'info');
+        notify('This learner is already in your friends or requests list', 'info');
         return;
       }
 
@@ -562,7 +621,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       const record: FriendRecord = cloudMatch ?? {
         uid: `local-${code}`,
         friendCode: code,
-        displayName: `Друг (${code.slice(-4)})`,
+        displayName: `Friend (${code.slice(-4)})`,
         xp: Math.floor(150 + Math.random() * 500),
         streak: Math.floor(2 + Math.random() * 10),
         avatar: {character: 'char_shepherd', robe: 'robe_linen', frame: 'frame_olive', accessory: 'acc_lamp'},
@@ -573,7 +632,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
       await db.friends.put(record);
       setFriends((prev) => [record, ...prev]);
-      notify(`Заявка отправлена: ${record.displayName}`, 'success');
+      notify(`Invitation sent to ${record.displayName}`, 'success');
     },
     [friends, profile, notify]
   );
@@ -591,7 +650,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           return next;
         })
       );
-      notify('Друг добавлен в таблицу лидеров', 'success');
+      notify('Friend added to your leaderboard!', 'success');
     },
     [notify, profile.isGuest]
   );
@@ -611,16 +670,16 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const handleGoogleSignIn = useCallback(async () => {
     try {
       await signInWithGoogleCloud();
-      notify('Вы вошли через Google', 'success');
+      notify('Signed in with Google', 'success');
     } catch (e) {
-      notify(e instanceof Error ? e.message : 'Не удалось войти через Google', 'info');
+      notify(e instanceof Error ? e.message : 'Could not sign in with Google', 'info');
     }
   }, [notify]);
 
   const handleSignOut = useCallback(async () => {
     await signOutCloud();
     persistProfile((p) => ({...p, isGuest: true, email: undefined}));
-    notify('Вы перешли в локальный режим', 'info');
+    notify('Switched to local offline mode', 'info');
   }, [persistProfile, notify]);
 
   return (

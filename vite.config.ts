@@ -15,12 +15,12 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'СЛОВО — Русский язык через Библию',
-          short_name: 'СЛОВО',
+          name: 'SLOVO — Learn Russian through the Bible',
+          short_name: 'SLOVO',
           description:
-            'Интерактивное изучение русского языка через чтение, прослушивание и запоминание Библии (BTI и BSB).',
-          theme_color: '#145F57',
-          background_color: '#F8F7F4',
+            'Warm, interactive Russian language learning through living Scripture (BTI Russian & BSB English) with 3D companions, 10-step lessons, and offline PWA support.',
+          theme_color: '#2D6A4F',
+          background_color: '#FCF9F2',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -68,8 +68,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

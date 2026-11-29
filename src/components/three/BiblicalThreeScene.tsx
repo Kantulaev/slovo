@@ -7,10 +7,12 @@ import {Companion3DId} from '../../types';
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
 
+import {playTapSound} from '../../utils/soundEffects';
+
 export interface Companion3DInfo {
   id: Companion3DId;
-  nameRu: string;
-  roleRu: string;
+  nameEn: string;
+  roleEn: string;
   verseRef: string;
   greetingRu: string;
   greetingEn: string;
@@ -19,25 +21,25 @@ export interface Companion3DInfo {
 export const COMPANIONS_3D: Companion3DInfo[] = [
   {
     id: 'david',
-    nameRu: 'Давид-Пастух',
-    roleRu: 'Лира и Псалтирь',
-    verseRef: 'Пс 150:6',
+    nameEn: 'David the Shepherd',
+    roleEn: 'Golden Lyre & Psalms',
+    verseRef: 'Ps 150:6',
     greetingRu: 'Всё дышащее да хвалит Господа!',
     greetingEn: 'Let everything that has breath praise the LORD!',
   },
   {
     id: 'scribe',
-    nameRu: 'Книжник Ездра',
-    roleRu: 'Древний свиток Слова',
-    verseRef: 'Ин 1:1',
+    nameEn: 'Ezra the Scribe',
+    roleEn: 'Ancient Scroll of the Word',
+    verseRef: 'John 1:1',
     greetingRu: 'В начале было Слово, и Слово было с Богом.',
     greetingEn: 'In the beginning was the Word, and the Word was with God.',
   },
   {
     id: 'dove',
-    nameRu: 'Голубь Мира',
-    roleRu: 'Светильник и оливковая ветвь',
-    verseRef: 'Ин 8:12',
+    nameEn: 'Dove of Peace',
+    roleEn: 'Sanctuary Lamp & Olive Branch',
+    verseRef: 'John 8:12',
     greetingRu: 'Я — свет миру. Кто идёт за Мной, не будет ходить во тьме.',
     greetingEn: 'I am the light of the world. Whoever follows Me will never walk in darkness.',
   },
@@ -465,7 +467,7 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
     const height = Math.max(220, container.clientHeight);
 
     const scene = new THREE.Scene();
-    const bgHex = themeRef.current === 'dark' ? 0x131b20 : 0xf2efe8;
+    const bgHex = themeRef.current === 'dark' ? 0x161d19 : 0xf7f1e4;
     scene.background = new THREE.Color(bgHex);
     scene.fog = new THREE.Fog(bgHex, 9, 22);
 
@@ -520,7 +522,7 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(5.6, 6.0, 0.2, 48),
       new THREE.MeshStandardMaterial({
-        color: themeRef.current === 'dark' ? 0x222d33 : 0xe9e4d9,
+        color: themeRef.current === 'dark' ? 0x222c26 : 0xefe6d4,
         roughness: 0.9,
         metalness: 0.04,
       })
@@ -638,13 +640,13 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
     }
 
     function applyThemeAndSelection(dt: number): boolean {
-      const targetHex = themeRef.current === 'dark' ? 0x131b20 : 0xf2efe8;
+      const targetHex = themeRef.current === 'dark' ? 0x161d19 : 0xf7f1e4;
       const curBg = scene.background as THREE.Color;
       if (curBg.getHex() !== targetHex) {
         curBg.setHex(targetHex);
         if (scene.fog instanceof THREE.Fog) scene.fog.color.setHex(targetHex);
         (floor.material as THREE.MeshStandardMaterial).color.setHex(
-          themeRef.current === 'dark' ? 0x222d33 : 0xe9e4d9
+          themeRef.current === 'dark' ? 0x222c26 : 0xefe6d4
         );
       }
 
@@ -767,7 +769,7 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
 
   return (
     <section
-      aria-label="Интерактивная 3D-галерея библейских персонажей"
+      aria-label="Interactive 3D Biblical Companions Gallery"
       className="w-full surface-card overflow-hidden"
       data-testid="biblical-three-scene"
       data-companion={settings.selectedCompanion3D}
@@ -776,35 +778,41 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
       <div className="relative w-full">
         <div
           ref={mountRef}
-          className={`w-full ${compact ? 'h-[240px]' : 'h-[250px] sm:h-[320px]'} cursor-grab active:cursor-grabbing`}
+          className={`w-full ${compact ? 'h-[240px]' : 'h-[250px] sm:h-[310px]'} cursor-grab active:cursor-grabbing`}
         />
         <button
           type="button"
-          onClick={() => resetCamRef.current?.()}
-          aria-label="Сбросить ракурс 3D-сцены"
-          className="absolute top-3 right-3 p-2 rounded-xl bg-white/95 dark:bg-[#171F24]/95 border border-[#E5E2DA] dark:border-[#26323A] text-[#4C5652] dark:text-[#A9B5B0] hover:text-[#145F57] transition cursor-pointer"
+          onClick={() => {
+            playTapSound();
+            resetCamRef.current?.();
+          }}
+          aria-label="Reset 3D camera view"
+          className="absolute top-3 right-3 p-2 rounded-xl bg-[#FFFDF8]/95 dark:bg-[#1A231E]/95 border border-[#E7DEC9] dark:border-[#2C3A32] text-[#4F5B52] dark:text-[#B1BDB4] hover:text-[#2D6A4F] transition cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Unified Footer Dock Below Canvas (Zero Overlap on Mobile & Desktop) */}
-      <div className="p-3.5 sm:px-5 sm:py-3.5 border-t border-[#E5E2DA] dark:border-[#26323A] bg-white dark:bg-[#171F24] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      {/* Unified Footer Dock Below Canvas */}
+      <div className="p-3.5 sm:px-5 sm:py-4 border-t border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A231E] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#596460] dark:text-[#98A6A1]">
-            <span className="font-semibold text-[#145F57] dark:text-[#34B3A0]">{activeInfo.nameRu}</span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6B766C] dark:text-[#98A69C]">
+            <span className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">{activeInfo.nameEn}</span>
             <span aria-hidden="true">·</span>
-            <span>{activeInfo.roleRu}</span>
+            <span>{activeInfo.roleEn}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono">{activeInfo.verseRef}</span>
+            <span className="font-mono font-medium">{activeInfo.verseRef}</span>
           </div>
-          <p className="font-serif text-sm sm:text-[15px] text-[#1A201E] dark:text-[#EEF1EE] mt-0.5 leading-snug">
-            «{activeInfo.greetingRu}»
+          <p className="font-serif text-sm sm:text-[15px] text-[#222B24] dark:text-[#F4EFE6] mt-0.5 leading-snug">
+            “{activeInfo.greetingRu}”
+          </p>
+          <p className="text-xs italic text-[#6B766C] dark:text-[#98A69C] mt-0.5">
+            “{activeInfo.greetingEn}”
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1 flex-wrap" role="tablist" aria-label="Выбор 3D-персонажа">
+          <div className="flex items-center gap-1 flex-wrap" role="tablist" aria-label="Choose 3D companion">
             {COMPANIONS_3D.map((c) => {
               const active = settings.selectedCompanion3D === c.id;
               return (
@@ -813,14 +821,17 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => updateSettings({selectedCompanion3D: c.id})}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
+                  onClick={() => {
+                    playTapSound();
+                    updateSettings({selectedCompanion3D: c.id});
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
                     active
-                      ? 'bg-[#145F57] text-white dark:bg-[#238D7E]'
-                      : 'text-[#4C5652] dark:text-[#A9B5B0] bg-[#F8F7F4] dark:bg-[#131A1E] hover:bg-[#EFECE5] dark:hover:bg-[#202B31]'
+                      ? 'bg-[#2D6A4F] text-white dark:bg-[#3A8A67]'
+                      : 'text-[#4F5B52] dark:text-[#B1BDB4] bg-[#F7F1E4] dark:bg-[#151C18] hover:bg-[#EFE6D4] dark:hover:bg-[#222C26]'
                   }`}
                 >
-                  {c.nameRu}
+                  {c.nameEn}
                 </button>
               );
             })}
@@ -828,11 +839,14 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false}) => {
 
           <button
             type="button"
-            onClick={handleSpeakGreeting}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#EFECE5] hover:bg-[#E4DFD4] dark:bg-[#202B31] dark:hover:bg-[#29373F] text-[#1A201E] dark:text-[#EEF1EE] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => {
+              playTapSound();
+              handleSpeakGreeting();
+            }}
+            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#F3ECD9] hover:bg-[#E7DEC9] dark:bg-[#222C26] dark:hover:bg-[#2D3A32] text-[#222B24] dark:text-[#F4EFE6] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Volume2 className="w-3.5 h-3.5 text-[#145F57] dark:text-[#34B3A0]" />
-            <span>{speaking ? 'Звучит...' : 'Озвучить стих'}</span>
+            <Volume2 className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
+            <span>{speaking ? 'Speaking...' : 'Listen in Russian'}</span>
           </button>
         </div>
       </div>

@@ -384,7 +384,7 @@ export async function downloadTranslationOffline(
   fullName: string,
   onProgress?: (pct: number, label: string) => void
 ): Promise<number> {
-  onProgress?.(5, `Загрузка архива ${shortName}...`);
+  onProgress?.(5, `Downloading ${shortName} archive...`);
 
   let jsonText = '';
   let sizeBytes = 0;
@@ -394,23 +394,23 @@ export async function downloadTranslationOffline(
     if (!zipRes.ok) throw new Error('ZIP unavailable');
     const buf = new Uint8Array(await zipRes.arrayBuffer());
     sizeBytes = buf.byteLength;
-    onProgress?.(35, 'Распаковка ZIP...');
+    onProgress?.(35, 'Unpacking ZIP archive...');
     const files = unzipSync(buf);
     const jsonKey = Object.keys(files).find((k) => k.endsWith('.json')) ?? Object.keys(files)[0];
     if (!jsonKey) throw new Error('Empty ZIP');
     jsonText = strFromU8(files[jsonKey]);
   } catch {
-    onProgress?.(20, `Загрузка JSON ${shortName}...`);
+    onProgress?.(20, `Downloading ${shortName} JSON...`);
     const jsonRes = await fetch(`${BOLLS_BASE}/static/translations/${encodeURIComponent(shortName)}.json`);
-    if (!jsonRes.ok) throw new Error(`Не удалось скачать ${shortName}`);
+    if (!jsonRes.ok) throw new Error(`Could not download ${shortName}`);
     jsonText = await jsonRes.text();
     sizeBytes = new Blob([jsonText]).size;
   }
 
-  onProgress?.(55, 'Подготовка стихов...');
+  onProgress?.(55, 'Preparing verses...');
   const verses: RawBollsVerse[] = JSON.parse(jsonText);
   if (!Array.isArray(verses) || verses.length === 0) {
-    throw new Error('Пустой файл перевода');
+    throw new Error('Translation archive was empty');
   }
 
   await db.offlineVerses.where('translation').equals(shortName).delete();
@@ -426,7 +426,7 @@ export async function downloadTranslationOffline(
     }));
     await db.offlineVerses.bulkPut(slice);
     const pct = 55 + Math.round(((i + slice.length) / verses.length) * 43);
-    onProgress?.(pct, `Сохранено ${Math.min(i + slice.length, verses.length)} / ${verses.length}`);
+    onProgress?.(pct, `Saved ${Math.min(i + slice.length, verses.length)} / ${verses.length} verses`);
   }
 
   await db.offlineTranslations.put({
@@ -437,7 +437,7 @@ export async function downloadTranslationOffline(
     sizeBytes,
   });
 
-  onProgress?.(100, 'Готово!');
+  onProgress?.(100, 'Ready offline!');
   return verses.length;
 }
 
@@ -451,20 +451,20 @@ export async function downloadDictionaryOffline(
   dict: 'RUSD' | 'BDBT',
   onProgress?: (pct: number, label: string) => void
 ): Promise<number> {
-  onProgress?.(10, `Загрузка словаря ${dict}...`);
+  onProgress?.(10, `Downloading ${dict} dictionary...`);
   let jsonText = '';
 
   try {
     const zipRes = await fetch(`${BOLLS_BASE}/static/dictionaries/${dict}.zip`);
     if (!zipRes.ok) throw new Error('Dict ZIP unavailable');
     const buf = new Uint8Array(await zipRes.arrayBuffer());
-    onProgress?.(40, 'Распаковка словаря...');
+    onProgress?.(40, 'Unpacking dictionary...');
     const files = unzipSync(buf);
     const jsonKey = Object.keys(files).find((k) => k.endsWith('.json')) ?? Object.keys(files)[0];
     jsonText = strFromU8(files[jsonKey]);
   } catch {
     const res = await fetch(`${BOLLS_BASE}/static/dictionaries/${dict}.json`);
-    if (!res.ok) throw new Error(`Не удалось скачать словарь ${dict}`);
+    if (!res.ok) throw new Error(`Could not download ${dict} dictionary`);
     jsonText = await res.text();
   }
 
@@ -492,7 +492,7 @@ export async function downloadDictionaryOffline(
     await db.offlineDictEntries.bulkPut(slice);
     onProgress?.(
       50 + Math.round(((i + slice.length) / entries.length) * 48),
-      `Индексация ${i + slice.length}/${entries.length}`
+      `Indexing ${i + slice.length}/${entries.length} entries`
     );
   }
 
@@ -502,6 +502,6 @@ export async function downloadDictionaryOffline(
     downloadedAt: Date.now(),
   });
 
-  onProgress?.(100, 'Словарь сохранён офлайн!');
+  onProgress?.(100, 'Dictionary saved offline!');
   return entries.length;
 }

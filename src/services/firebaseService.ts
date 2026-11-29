@@ -10,6 +10,9 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   doc,
   setDoc,
   getDoc,
@@ -20,9 +23,12 @@ import {
   getDocs,
   deleteDoc,
   updateDoc,
+  onSnapshot,
   serverTimestamp,
   Firestore,
 } from 'firebase/firestore';
+import {getAnalytics, isSupported as isAnalyticsSupported, logEvent, Analytics} from 'firebase/analytics';
+import {getPerformance} from 'firebase/performance';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {FriendRecord, GameStat, MistakeItem, SrsCard, UserProfile} from '../types';
 
@@ -58,14 +64,76 @@ export const isFirebaseConfigured = Boolean(
     firebaseConfig.projectId !== 'remixed-project-id'
 );
 
+export const FIREBASE_HOSTING_URL = isFirebaseConfigured
+  ? `https://${firebaseConfig.projectId}.web.app`
+  : '';
+
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let firestore: Firestore | null = null;
+let analytics: Analytics | null = null;
+let perfActive = false;
 
 if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
-  firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+  // Enable free Firestore offline persistent multi-tab cache
+  try {
+    firestore = initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+
+  // Free Firebase Analytics (only activates when measurementId is present & browser supports it)
+  if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
+    isAnalyticsSupported()
+      .then((ok) => {
+        if (ok && app) {
+          analytics = getAnalytics(app);
+        }
+      })
+      .catch(() => {});
+  }
+
+  // Free Firebase Performance Monitoring (silently skipped in local/non-HTTPS dev to prevent warnings)
+  if (typeof window !== 'undefined' && window.location.protocol === 'https:' && firebaseConfig.measurementId) {
+    try {
+      getPerformance(app);
+      perfActive = true;
+    } catch {
+      perfActive = false;
+    }
+  }
+}
+
+export function getFirebaseCapabilities() {
+  return {
+    configured: isFirebaseConfigured,
+    projectId: firebaseConfig.projectId,
+    hostingUrl: FIREBASE_HOSTING_URL,
+    authEnabled: Boolean(auth),
+    firestoreOfflineCache: Boolean(firestore),
+    analyticsEnabled: Boolean(analytics),
+    performanceEnabled: perfActive,
+  };
+}
+
+export function trackLearningEvent(name: string, params?: Record<string, string | number>) {
+  if (!analytics) return;
+  try {
+    logEvent(analytics, name, params);
+  } catch {
+    // Non-blocking analytics
+  }
 }
 
 export function handleFirestoreError(
@@ -90,19 +158,16 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error:', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
 
-/** Startup connection check per Firebase integration guidelines */
+/** Startup connection check — runs only when signed in so guests never trigger permission warnings */
 export async function testFirestoreConnection(): Promise<void> {
-  if (!firestore) return;
+  if (!firestore || !auth?.currentUser) return;
   try {
     await getDocFromServer(doc(firestore, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration (Firestore offline).');
-    }
+  } catch {
+    // Safely handled; app operates seamlessly with offline IndexedDB cache
   }
 }
 
@@ -115,9 +180,10 @@ export function subscribeAuthChanges(cb: (user: User | null) => void): () => voi
 }
 
 export async function signInWithGoogleCloud(): Promise<User | null> {
-  if (!auth) throw new Error('Firebase не настроен — используется локальный режим.');
+  if (!auth) throw new Error('Firebase is not configured — using local mode.');
   const provider = new GoogleAuthProvider();
   const res = await signInWithPopup(auth, provider);
+  trackLearningEvent('login', {method: 'google'});
   return res.user;
 }
 
@@ -127,8 +193,40 @@ export async function signOutCloud(): Promise<void> {
 }
 
 /**
+ * Real-time Cloud Firestore listener for incoming friend requests (free Spark tier).
+ */
+export function subscribeIncomingFriendRequests(
+  uid: string,
+  onIncoming: (reqs: Array<{requestId: string; fromUid: string; fromName: string; fromCode: string}>) => void
+): () => void {
+  if (!firestore || !auth?.currentUser) return () => {};
+  const q = query(
+    collection(firestore, 'friendRequests'),
+    where('toUid', '==', uid),
+    where('status', '==', 'pending')
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          requestId: d.id,
+          fromUid: String(data.fromUid ?? ''),
+          fromName: String(data.fromName ?? 'Friend'),
+          fromCode: String(data.fromCode ?? ''),
+        };
+      });
+      onIncoming(items);
+    },
+    () => {
+      // Quietly handle snapshot errors without noisy console spam
+    }
+  );
+}
+
+/**
  * Syncs private learning data to /users/{uid} and PII-free leaderboard card to /publicProfiles/{uid}.
- * Enforces blueprint payload boundaries before writing.
  */
 export async function syncStateToFirestore(params: {
   uid: string;
@@ -140,8 +238,11 @@ export async function syncStateToFirestore(params: {
   if (!firestore || params.profile.isGuest) return;
   const {uid, profile} = params;
 
-  const safeDisplayName = (profile.displayName || 'Странник').slice(0, 80);
-  const safeCode = (profile.friendCode || 'SLOVO-0000-0000').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32);
+  const safeDisplayName = (profile.displayName || 'Pilgrim').slice(0, 80);
+  const safeCode = (profile.friendCode || 'SLOVO-0000-0000')
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '')
+    .slice(0, 32);
 
   const privatePayload: Record<string, unknown> = {
     uid,

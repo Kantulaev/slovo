@@ -11,6 +11,7 @@ import {
   startRussianRecognition,
 } from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
+import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 
 interface Props {
   ruText: string;
@@ -61,6 +62,7 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
     });
 
   const handleToggleMic = async () => {
+    playTapSound();
     if (recording) {
       stopAllCapture();
       return;
@@ -70,7 +72,6 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
     setLiveTranscript('');
     setResult(null);
 
-    // Prefer MediaRecorder + Gemini Audio Transcription & Evaluation when online
     if (mediaSupported && navigator.onLine) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({audio: true});
@@ -98,17 +99,17 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
             });
             setResult(evalRes);
             if (evalRes.score >= 70) {
-              awardXp(15, 'Отличное произношение');
+              playCorrectSound();
+              awardXp(15, 'Clear Russian pronunciation');
               onSuccess?.();
             }
           } catch {
-            setErrorMsg('Не удалось проверить запись — попробуйте ещё раз спокойно.');
+            setErrorMsg('Could not evaluate the recording — please try again gently.');
           } finally {
             setEvaluating(false);
           }
         };
 
-        // Also run Web Speech Recognition in parallel if supported for instant live captions
         if (sttSupported) {
           stopSttRef.current = startRussianRecognition({
             onTranscript: (txt) => setLiveTranscript(txt),
@@ -121,12 +122,11 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
         setRecording(true);
         return;
       } catch {
-        setErrorMsg('Нет доступа к микрофону. Вы можете воспользоваться практикой повторения ниже.');
+        setErrorMsg('Microphone permission was unavailable. You can still practice below.');
         return;
       }
     }
 
-    // Fallback: Web Speech Recognition only
     if (sttSupported) {
       setRecording(true);
       let latestText = '';
@@ -139,8 +139,8 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
           setRecording(false);
           setErrorMsg(
             err === 'not-allowed'
-              ? 'Разрешите доступ к микрофону в браузере.'
-              : 'Не удалось расслышать — попробуйте ещё раз.'
+              ? 'Please allow microphone access in your browser.'
+              : 'Could not hear clearly — try speaking a little closer.'
           );
         },
         onEnd: async () => {
@@ -153,7 +153,8 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
             });
             setResult(evalRes);
             if (evalRes.score >= 70) {
-              awardXp(15, 'Произношение');
+              playCorrectSound();
+              awardXp(15, 'Russian speaking practice');
               onSuccess?.();
             }
             setEvaluating(false);
@@ -173,7 +174,8 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
     });
     setResult(evalRes);
     if (evalRes.score >= 70) {
-      awardXp(12, 'Практика речи');
+      playCorrectSound();
+      awardXp(12, 'Dictation practice');
       onSuccess?.();
     }
     setEvaluating(false);
@@ -188,7 +190,7 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="Тренажёр произношения"
+      aria-label="Russian pronunciation trainer"
     >
       <motion.div
         initial={{scale: 0.96, opacity: 0}}
@@ -199,9 +201,9 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="font-serif text-xl font-bold">Тренажёр произношения</h3>
-            <p className="text-xs text-[#596460] dark:text-[#98A6A1] mt-0.5">
-              {verseRef} · Проверка речи через Gemini и Web Speech
+            <h3 className="font-serif text-xl font-bold">Pronunciation Trainer</h3>
+            <p className="text-xs text-[#6B766C] dark:text-[#98A69C] mt-0.5">
+              {verseRef} · Evaluated with Gemini Speech &amp; Web Speech
             </p>
           </div>
           <button
@@ -210,15 +212,15 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               stopAllCapture();
               onClose();
             }}
-            aria-label="Закрыть тренажёр произношения"
-            className="p-2 rounded-xl hover:bg-[#EFECE5] dark:hover:bg-[#202B31] cursor-pointer"
+            aria-label="Close pronunciation trainer"
+            className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Target Verse Card */}
-        <div className="p-4 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] space-y-3">
+        <div className="p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-3">
           <p className="font-serif text-xl leading-relaxed">
             {settings.showStressMarks ? applyStressToSentence(ruText) : ruText}
           </p>
@@ -235,7 +237,7 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               }
               className="btn-secondary text-xs py-1.5 px-3"
             >
-              <Volume2 className="w-3.5 h-3.5" /> Образец
+              <Volume2 className="w-3.5 h-3.5" /> Play Sample
             </button>
             <button
               type="button"
@@ -249,7 +251,7 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               }
               className="btn-secondary text-xs py-1.5 px-3"
             >
-              0.7× Медленно
+              0.7× Slow
             </button>
           </div>
         </div>
@@ -261,11 +263,11 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               type="button"
               onClick={handleToggleMic}
               disabled={evaluating}
-              aria-label={recording ? 'Остановить запись голоса' : 'Начать запись голоса'}
+              aria-label={recording ? 'Stop voice recording' : 'Start voice recording'}
               className={`w-16 h-16 rounded-full flex items-center justify-center transition cursor-pointer ${
                 recording
-                  ? 'bg-[#B8463B] text-white shadow-md scale-105'
-                  : 'bg-[#145F57] hover:bg-[#0F4C45] dark:bg-[#238D7E] text-white shadow-sm'
+                  ? 'bg-[#C44536] text-white shadow-md scale-105'
+                  : 'bg-[#2D6A4F] hover:bg-[#23543E] dark:bg-[#3A8A67] text-white shadow-sm'
               }`}
             >
               {evaluating ? (
@@ -276,40 +278,36 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
                 <Mic className="w-7 h-7" />
               )}
             </button>
-            <p className="text-xs text-[#596460] dark:text-[#98A6A1] text-center">
+            <p className="text-xs text-[#6B766C] dark:text-[#98A69C] text-center">
               {evaluating
-                ? 'Анализируем произношение...'
+                ? 'Analyzing your pronunciation...'
                 : recording
-                ? 'Идёт запись · прочитайте стих и нажмите снова, чтобы проверить'
-                : 'Нажмите на микрофон и прочитайте стих вслух'}
+                ? 'Recording · read the Russian verse aloud, then tap again to check'
+                : 'Tap the microphone and read the Russian verse aloud'}
             </p>
             {liveTranscript && !result && (
-              <p className="text-sm italic text-[#4C5652] dark:text-[#A9B5B0]">«{liveTranscript}»</p>
+              <p className="text-sm italic text-[#4F5B52] dark:text-[#B1BDB4]">“{liveTranscript}”</p>
             )}
           </div>
         )}
 
-        {errorMsg && (
-          <p className="text-xs text-[#A6443A] dark:text-[#F09A90] text-center">{errorMsg}</p>
-        )}
+        {errorMsg && <p className="text-xs text-[#A6443A] dark:text-[#F09A90] text-center">{errorMsg}</p>}
 
         {/* Result Breakdown */}
         {result && (
-          <div className="p-4 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] space-y-3">
+          <div className="p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-[#145F57] dark:text-[#34B3A0]" />
-                <span className="font-semibold text-sm">Точность произношения</span>
+                <CheckCircle2 className="w-5 h-5 text-[#2D6A4F] dark:text-[#66BA93]" />
+                <span className="font-semibold text-sm">Pronunciation Accuracy</span>
               </div>
-              <span className="font-mono text-lg font-bold tabular-nums text-[#145F57] dark:text-[#34B3A0]">
+              <span className="font-mono text-lg font-bold tabular-nums text-[#2D6A4F] dark:text-[#66BA93]">
                 {result.score}%
               </span>
             </div>
 
             {result.transcript && (
-              <p className="text-xs text-[#596460] dark:text-[#98A6A1]">
-                Распознано: «{result.transcript}»
-              </p>
+              <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">Heard: “{result.transcript}”</p>
             )}
 
             <div className="flex flex-wrap gap-1.5">
@@ -329,17 +327,21 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               ))}
             </div>
 
-            <p className="text-sm text-[#353E3B] dark:text-[#CBD3CF] leading-relaxed">
-              {result.feedbackRu}
+            <p className="text-sm text-[#3F4A41] dark:text-[#D1DACF] leading-relaxed">
+              {result.score >= 85
+                ? 'Clear, confident Russian pronunciation! Keep building rhythm with the next verse.'
+                : result.score >= 65
+                ? 'Good effort! Listen to the slow 0.7× sample once more to refine the highlighted syllables.'
+                : 'No rush — listen to the slow audio sample and read aloud phrase by phrase.'}
             </p>
 
             {result.stressTips.length > 0 && (
-              <div className="pt-2 border-t border-[#E5E2DA] dark:border-[#26323A] space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B87A24] dark:text-[#E3AD54]">
-                  <Sparkles className="w-3.5 h-3.5" /> Советы по ударениям
+              <div className="pt-2 border-t border-[#E7DEC9] dark:border-[#2C3A32] space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#C7791C] dark:text-[#E7AD56]">
+                  <Sparkles className="w-3.5 h-3.5" /> Stress &amp; Rhythm Notes
                 </div>
                 {result.stressTips.map((tip, i) => (
-                  <p key={i} className="text-xs text-[#596460] dark:text-[#98A6A1]">
+                  <p key={i} className="text-xs text-[#6B766C] dark:text-[#98A69C]">
                     · {tip}
                   </p>
                 ))}
@@ -349,9 +351,9 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
         )}
 
         {/* Graceful Fallback: Shadowing / Dictation Input */}
-        <form onSubmit={handleManualCheck} className="pt-3 border-t border-[#E5E2DA] dark:border-[#26323A] space-y-2.5">
-          <label htmlFor="manual-pron-input" className="block text-xs font-medium text-[#596460] dark:text-[#98A6A1]">
-            Без микрофона? Повторите стих вслух или проверьте запись текстом:
+        <form onSubmit={handleManualCheck} className="pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32] space-y-2.5">
+          <label htmlFor="manual-pron-input" className="block text-xs font-medium text-[#6B766C] dark:text-[#98A69C]">
+            No microphone? Shadow aloud or test yourself by typing what you heard:
           </label>
           <div className="flex gap-2">
             <input
@@ -359,23 +361,24 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               type="text"
               value={manualInput}
               onChange={(e) => setManualInput(e.target.value)}
-              placeholder="Введите прослушанный стих..."
-              className="flex-1 rounded-xl border border-[#E5E2DA] dark:border-[#26323A] bg-white dark:bg-[#11181C] px-3 py-2 text-sm focus:outline-none focus:border-[#145F57]"
+              placeholder="Type the Russian verse..."
+              className="flex-1 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#151C18] px-3 py-2 text-sm focus:outline-none focus:border-[#2D6A4F]"
             />
             <button type="submit" disabled={evaluating || !manualInput.trim()} className="btn-secondary text-xs">
-              Проверить
+              Check
             </button>
           </div>
           <button
             type="button"
             onClick={() => {
-              awardXp(10, 'Практика повторения вслух');
+              playCorrectSound();
+              awardXp(10, 'Read aloud practice');
               onSuccess?.();
               onClose();
             }}
-            className="w-full btn-ghost text-xs text-[#145F57] dark:text-[#34B3A0]"
+            className="w-full btn-ghost text-xs text-[#2D6A4F] dark:text-[#66BA93]"
           >
-            Я проговорил(а) стих вслух вслед за диктором (+10 XP)
+            I spoke this Russian verse aloud with the audio (+10 XP)
           </button>
         </form>
       </motion.div>

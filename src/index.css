@@ -17,14 +17,14 @@
   }
 
   body {
-    background-color: #F8F7F4;
-    color: #1A201E;
+    background-color: #FCF9F2;
+    color: #24211C;
   }
 
   .dark body,
   html.dark body {
-    background-color: #0F1417;
-    color: #EEF1EE;
+    background-color: #121614;
+    color: #F3EFE6;
     letter-spacing: 0.005em;
   }
 
@@ -34,23 +34,46 @@
 }
 
 .scripture-word {
-  @apply inline-block rounded px-0.5 transition-colors duration-150 cursor-pointer hover:bg-[#B87A24]/15 dark:hover:bg-[#E3AD54]/20 focus-visible:outline-2 focus-visible:outline-[#145F57];
+  @apply inline-block rounded-md px-0.5 transition-colors duration-150 cursor-pointer hover:bg-[#D98A2B]/15 dark:hover:bg-[#F2B84B]/20 focus-visible:outline-2 focus-visible:outline-[#2D6A4F];
 }
 
 .surface-card {
-  @apply bg-white dark:bg-[#171F24] border border-[#E5E2DA] dark:border-[#26323A] rounded-2xl;
+  @apply bg-[#FFFDF8] dark:bg-[#1A201D] border border-[#EAE1CE] dark:border-[#2C3630] rounded-2xl shadow-[0_2px_10px_rgba(92,74,45,0.04)] dark:shadow-none;
 }
 
 .btn-primary {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#145F57] hover:bg-[#0F4C45] dark:bg-[#238D7E] dark:hover:bg-[#1C776A] active:scale-[0.99] text-[#F8F7F4] font-medium px-4 py-2.5 text-sm transition duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#2D6A4F] hover:bg-[#245740] dark:bg-[#388663] dark:hover:bg-[#2F7354] border-b-[3px] border-[#1D4835] dark:border-[#21523C] active:border-b-0 active:translate-y-[2px] text-[#FFFDF8] font-semibold px-4 py-2.5 text-sm transition duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+}
+
+.btn-gold {
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#D98A2B] hover:bg-[#C27820] dark:bg-[#E7A645] dark:hover:bg-[#D59332] border-b-[3px] border-[#9E5F15] dark:border-[#A8721D] active:border-b-0 active:translate-y-[2px] text-white dark:text-[#1D1508] font-semibold px-4 py-2.5 text-sm transition duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
 }
 
 .btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#EFECE5] hover:bg-[#E4DFD4] dark:bg-[#202B31] dark:hover:bg-[#29373F] text-[#1A201E] dark:text-[#EEF1EE] font-medium px-4 py-2.5 text-sm transition duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#F3ECE0] hover:bg-[#EAE0CE] dark:bg-[#232B27] dark:hover:bg-[#2D3832] border border-[#E4D9C4] dark:border-[#34403A] active:scale-[0.98] text-[#2B2620] dark:text-[#F3EFE6] font-medium px-4 py-2.5 text-sm transition duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
 }
 
 .btn-ghost {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl hover:bg-[#EFECE5]/80 dark:hover:bg-[#202B31] text-[#4C5652] dark:text-[#A9B5B0] font-medium px-3 py-2 text-sm transition duration-150 cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl hover:bg-[#F3ECE0]/80 dark:hover:bg-[#232B27] text-[#5C5449] dark:text-[#B4ACA0] font-medium px-3 py-2 text-sm transition duration-150 cursor-pointer;
+}
+
+@keyframes gentle-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.animate-gentle-bob {
+  animation: gentle-bob 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-bob {
+    animation: none;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -59,6 +82,6 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(120, 128, 124, 0.35);
+  background: rgba(138, 121, 95, 0.35);
   border-radius: 999px;
 }

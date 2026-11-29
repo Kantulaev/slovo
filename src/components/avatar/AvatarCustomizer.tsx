@@ -3,6 +3,7 @@ import {Lock, Check} from 'lucide-react';
 import {AvatarConfig} from '../../types';
 import {AVATAR_CATALOG} from '../../data/progression';
 import {BiblicalAvatar} from './BiblicalAvatar';
+import {playTapSound} from '../../utils/soundEffects';
 
 interface Props {
   avatar: AvatarConfig;
@@ -11,10 +12,10 @@ interface Props {
 }
 
 const CATEGORIES: Array<{key: 'character' | 'robe' | 'frame' | 'accessory'; label: string}> = [
-  {key: 'character', label: 'Персонаж'},
-  {key: 'robe', label: 'Одежда'},
-  {key: 'frame', label: 'Рамка'},
-  {key: 'accessory', label: 'Предмет'},
+  {key: 'character', label: 'Character'},
+  {key: 'robe', label: 'Attire'},
+  {key: 'frame', label: 'Frame'},
+  {key: 'accessory', label: 'Symbol'},
 ];
 
 export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange}) => {
@@ -24,6 +25,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
 
   const selectItem = (id: string) => {
     if (!unlockedSet.has(id)) return;
+    playTapSound();
     onChange({...avatar, [cat]: id});
   };
 
@@ -32,22 +34,25 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
       <div className="flex flex-col sm:flex-row items-center gap-6">
         <div className="flex flex-col items-center gap-2">
           <BiblicalAvatar config={avatar} size={112} />
-          <span className="text-xs text-[#596460] dark:text-[#98A6A1] tabular-nums">
-            Открыто {unlockedIds.length} / {AVATAR_CATALOG.length}
+          <span className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+            Unlocked {unlockedIds.length} / {AVATAR_CATALOG.length}
           </span>
         </div>
 
         <div className="flex-1 w-full">
-          <div className="inline-flex gap-1 p-1 rounded-xl bg-[#EFECE5] dark:bg-[#202B31] mb-4 overflow-x-auto max-w-full">
+          <div className="inline-flex gap-1 p-1 rounded-xl bg-[#F3ECD9] dark:bg-[#222C26] mb-4 overflow-x-auto max-w-full">
             {CATEGORIES.map((c) => (
               <button
                 key={c.key}
                 type="button"
-                onClick={() => setCat(c.key)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
+                onClick={() => {
+                  playTapSound();
+                  setCat(c.key);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
                   cat === c.key
-                    ? 'bg-white dark:bg-[#171F24] text-[#145F57] dark:text-[#34B3A0] shadow-xs'
-                    : 'text-[#596460] dark:text-[#98A6A1]'
+                    ? 'bg-[#FFFDF8] dark:bg-[#1A231E] text-[#2D6A4F] dark:text-[#66BA93] shadow-xs'
+                    : 'text-[#6B766C] dark:text-[#98A69C]'
                 }`}
               >
                 {c.label}
@@ -65,12 +70,12 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
                   type="button"
                   onClick={() => selectItem(item.id)}
                   disabled={!isUnlocked}
-                  className={`relative p-3 rounded-xl border text-left transition ${
+                  className={`relative p-3 rounded-2xl border text-left transition ${
                     isSelected
-                      ? 'border-[#145F57] dark:border-[#34B3A0] bg-[#145F57]/8 dark:bg-[#34B3A0]/12 cursor-pointer'
+                      ? 'border-[#2D6A4F] dark:border-[#66BA93] bg-[#E9F5EE]/70 dark:bg-[#142A20] cursor-pointer'
                       : isUnlocked
-                      ? 'border-[#E5E2DA] dark:border-[#26323A] hover:border-[#B87A24] cursor-pointer'
-                      : 'border-[#E5E2DA]/70 dark:border-[#26323A]/70 opacity-55 cursor-not-allowed'
+                      ? 'border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#D98A2B] cursor-pointer'
+                      : 'border-[#E7DEC9]/70 dark:border-[#2C3A32]/70 opacity-55 cursor-not-allowed'
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-1 pr-5">
@@ -78,13 +83,13 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
                       className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
                       style={{background: item.colorPrimary}}
                     />
-                    <span className="text-sm font-medium truncate">{item.nameRu}</span>
+                    <span className="text-sm font-semibold truncate">{item.nameEn}</span>
                   </div>
-                  <p className="text-xs text-[#596460] dark:text-[#98A6A1] leading-tight">
-                    {isUnlocked ? (isSelected ? 'Выбрано' : 'Доступно') : item.unlockHintRu}
+                  <p className="text-xs text-[#6B766C] dark:text-[#98A69C] leading-tight">
+                    {isUnlocked ? (isSelected ? 'Selected' : 'Unlocked') : `Reach Level ${item.unlockLevel} or Chest`}
                   </p>
-                  {isSelected && <Check className="w-4 h-4 text-[#145F57] dark:text-[#34B3A0] absolute top-3 right-3" />}
-                  {!isUnlocked && <Lock className="w-3.5 h-3.5 text-[#8E9794] absolute top-3 right-3" />}
+                  {isSelected && <Check className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93] absolute top-3 right-3" />}
+                  {!isUnlocked && <Lock className="w-3.5 h-3.5 text-[#8E9790] absolute top-3 right-3" />}
                 </button>
               );
             })}

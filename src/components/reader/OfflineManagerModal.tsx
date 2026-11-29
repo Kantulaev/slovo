@@ -9,6 +9,7 @@ import {
 } from '../../services/bollsApi';
 import {BollsTranslationMeta} from '../../types';
 import {useApp} from '../../store/AppContext';
+import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 
 interface Props {
   translations: BollsTranslationMeta[];
@@ -52,66 +53,68 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
     .slice(0, 24);
 
   const handleDownloadTr = async (tr: BollsTranslationMeta) => {
+    playTapSound();
     setBusyKey(tr.short_name);
-    setProgress({pct: 2, label: `Подготовка ${tr.short_name}...`});
+    setProgress({pct: 2, label: `Preparing ${tr.short_name}...`});
     try {
       const count = await downloadTranslationOffline(tr.short_name, tr.full_name, (pct, label) =>
         setProgress({pct, label})
       );
       await refreshLocal();
-      notify(`Перевод ${tr.short_name} сохранён офлайн (${count} стихов)`, 'success');
+      playCorrectSound();
+      notify(`${tr.short_name} saved offline (${count} verses)`, 'success');
     } catch (e) {
-      notify(e instanceof Error ? e.message : 'Ошибка загрузки перевода', 'info');
+      notify(e instanceof Error ? e.message : 'Download failed', 'info');
     } finally {
       setBusyKey(null);
     }
   };
 
   const handleRemoveTr = async (shortName: string) => {
+    playTapSound();
     await removeOfflineTranslation(shortName);
     await refreshLocal();
-    notify(`Офлайн-пакет ${shortName} удалён`, 'info');
+    notify(`Removed ${shortName} offline pack`, 'info');
   };
 
   const handleDownloadDict = async (dict: 'RUSD' | 'BDBT') => {
+    playTapSound();
     setBusyKey(`dict:${dict}`);
-    setProgress({pct: 5, label: `Загрузка словаря ${dict}...`});
+    setProgress({pct: 5, label: `Downloading ${dict} lexicon...`});
     try {
       const count = await downloadDictionaryOffline(dict, (pct, label) => setProgress({pct, label}));
       await refreshLocal();
-      notify(`Словарь ${dict} сохранён офлайн (${count} статей)`, 'success');
+      playCorrectSound();
+      notify(`${dict} dictionary saved offline (${count} entries)`, 'success');
     } catch (e) {
-      notify(e instanceof Error ? e.message : 'Ошибка загрузки словаря', 'info');
+      notify(e instanceof Error ? e.message : 'Dictionary download failed', 'info');
     } finally {
       setBusyKey(null);
     }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
       <div
         className="w-full max-w-2xl max-h-[88vh] flex flex-col surface-card overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-5 border-b border-[#E5E2DA] dark:border-[#26323A] flex items-center justify-between gap-3">
+        <div className="p-5 border-b border-[#E7DEC9] dark:border-[#2C3A32] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <HardDrive className="w-5 h-5 text-[#145F57] dark:text-[#34B3A0]" />
+            <HardDrive className="w-5 h-5 text-[#2D6A4F] dark:text-[#66BA93]" />
             <div>
-              <h2 className="font-serif text-lg font-bold">Офлайн-пакеты Библии и словарей</h2>
-              <p className="text-xs text-[#596460] dark:text-[#98A6A1]">
-                Загрузка целиком одним архивом (ZIP/JSON) в IndexedDB · работает без интернета
+              <h2 className="font-serif text-lg font-bold">Offline Bible &amp; Lexicon Packs</h2>
+              <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                Download complete translations as one archive into IndexedDB for seamless offline study
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl hover:bg-[#EFECE5] dark:hover:bg-[#1D272D] cursor-pointer"
-            aria-label="Закрыть"
+            className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+            aria-label="Close offline packs"
           >
             <X className="w-4 h-4" />
           </button>
@@ -119,17 +122,17 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
 
         {/* Active Download Progress */}
         {busyKey && (
-          <div className="px-5 py-3 bg-[#EAF5F2] dark:bg-[#122925] border-b border-[#145F57]/30 space-y-1.5">
-            <div className="flex items-center justify-between text-xs font-medium text-[#0E453F] dark:text-[#9BE2D6]">
+          <div className="px-5 py-3 bg-[#E9F5EE] dark:bg-[#142A20] border-b border-[#2D6A4F]/30 space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#1A4B36] dark:text-[#9BE2BC]">
               <span className="flex items-center gap-2">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 {progress.label}
               </span>
               <span className="tabular-nums">{progress.pct}%</span>
             </div>
-            <div className="h-1.5 rounded-full bg-white/60 dark:bg-[#0F1417] overflow-hidden">
+            <div className="h-2 rounded-full bg-white/70 dark:bg-[#121614] overflow-hidden">
               <div
-                className="h-full bg-[#145F57] dark:bg-[#34B3A0] transition-all duration-200"
+                className="h-full bg-[#2D6A4F] dark:bg-[#66BA93] transition-all duration-200"
                 style={{width: `${progress.pct}%`}}
               />
             </div>
@@ -139,24 +142,26 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
         <div className="flex-1 overflow-y-auto p-5 space-y-6">
           {/* Biblical Dictionaries Section */}
           <section className="space-y-2.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#596460] dark:text-[#98A6A1]">
-              Библейские словари корней (Bolls API)
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B766C] dark:text-[#98A69C]">
+              Biblical Root Lexicons (Bolls API)
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {([
-                {id: 'RUSD', title: 'RUSD · Стронг и Дворецкий (Русский)'},
-                {id: 'BDBT', title: 'BDBT · Brown-Driver-Briggs & Thayer'},
-              ] as const).map((item) => {
+              {(
+                [
+                  {id: 'RUSD', title: 'RUSD · Russian Strong & Dvoretsky'},
+                  {id: 'BDBT', title: 'BDBT · Brown-Driver-Briggs & Thayer'},
+                ] as const
+              ).map((item) => {
                 const saved = dictMap.get(item.id);
                 return (
                   <div
                     key={item.id}
-                    className="p-3.5 rounded-xl border border-[#E5E2DA] dark:border-[#26323A] bg-[#F8F7F4] dark:bg-[#131A1E] flex items-center justify-between gap-2"
+                    className="p-3.5 rounded-2xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#F7F1E4] dark:bg-[#151C18] flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
                       <div className="text-sm font-semibold truncate">{item.title}</div>
-                      <div className="text-xs text-[#596460] dark:text-[#98A6A1] tabular-nums">
-                        {saved ? `Сохранено: ${saved.entryCount} статей` : 'Онлайн-режим'}
+                      <div className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+                        {saved ? `Saved: ${saved.entryCount} entries` : 'Online lookup'}
                       </div>
                     </div>
                     <button
@@ -165,8 +170,8 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
                       onClick={() => handleDownloadDict(item.id)}
                       className="btn-secondary text-xs py-1.5 px-3 shrink-0"
                     >
-                      {saved ? <CheckCircle2 className="w-3.5 h-3.5 text-[#145F57]" /> : <Download className="w-3.5 h-3.5" />}
-                      <span>{saved ? 'Обновить' : 'Скачать'}</span>
+                      {saved ? <CheckCircle2 className="w-3.5 h-3.5 text-[#2D6A4F]" /> : <Download className="w-3.5 h-3.5" />}
+                      <span>{saved ? 'Update' : 'Download'}</span>
                     </button>
                   </div>
                 );
@@ -177,15 +182,15 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
           {/* Bible Translations Section */}
           <section className="space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#596460] dark:text-[#98A6A1]">
-                Переводы Библии ({cachedTr.length} скачано)
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B766C] dark:text-[#98A69C]">
+                Bible Translations ({cachedTr.length} downloaded)
               </h3>
               <input
                 type="text"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                placeholder="Найти перевод (BTI, BSB, SYNOD, Arabic...)"
-                className="px-3 py-1.5 rounded-lg border border-[#D8D4C9] dark:border-[#2D3B44] bg-white dark:bg-[#131A1E] text-xs w-full sm:w-64 focus:outline-none focus:border-[#145F57]"
+                placeholder="Filter (BTI, BSB, SYNOD, Arabic...)"
+                className="px-3 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs w-full sm:w-64 focus:outline-none focus:border-[#2D6A4F]"
               />
             </div>
 
@@ -195,17 +200,17 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
                 return (
                   <div
                     key={tr.short_name}
-                    className="p-3 rounded-xl border border-[#E5E2DA] dark:border-[#26323A] flex items-center justify-between gap-3"
+                    className="p-3 rounded-2xl border border-[#E7DEC9] dark:border-[#2C3A32] flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
                       <div className="text-sm font-semibold flex items-center gap-2">
-                        <span className="font-mono text-[#145F57] dark:text-[#34B3A0]">{tr.short_name}</span>
+                        <span className="font-mono text-[#2D6A4F] dark:text-[#66BA93]">{tr.short_name}</span>
                         <span className="truncate">{tr.full_name}</span>
                       </div>
-                      <div className="text-xs text-[#596460] dark:text-[#98A6A1] tabular-nums">
+                      <div className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
                         {tr.language}
                         {cached
-                          ? ` · Офлайн: ${cached.verseCount} стихов (${(cached.sizeBytes / 1024 / 1024).toFixed(1)} МБ)`
+                          ? ` · Offline: ${cached.verseCount} verses (${(cached.sizeBytes / 1024 / 1024).toFixed(1)} MB)`
                           : ''}
                       </div>
                     </div>
@@ -217,10 +222,10 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
                           disabled={Boolean(busyKey)}
                           onClick={() => handleRemoveTr(tr.short_name)}
                           className="btn-secondary text-xs py-1.5 px-2.5 text-[#9A382E] dark:text-[#F09A91]"
-                          title="Удалить из кэша"
+                          title="Remove from offline storage"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Удалить</span>
+                          <span>Remove</span>
                         </button>
                       ) : (
                         <button
@@ -230,7 +235,7 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
                           className="btn-secondary text-xs py-1.5 px-3"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          <span>Скачать</span>
+                          <span>Download</span>
                         </button>
                       )}
                     </div>

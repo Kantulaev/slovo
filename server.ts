@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {GoogleGenAI, Type, ThinkingLevel} from '@google/genai';
@@ -9,11 +10,12 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 
-function getAiClient(): GoogleGenAI | null {
+function getAiClient(apiVersion: 'v1beta' | 'v1alpha' = 'v1beta'): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
   return new GoogleGenAI({
     apiKey,
+    apiVersion,
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',
@@ -28,6 +30,7 @@ const MAX_TTS_CACHE = 80;
 
 async function createServer() {
   const app = express();
+  const httpServer = http.createServer(app);
   app.use(express.json({limit: '12mb'}));
 
   app.get('/api/health', (_req, res) => {
@@ -97,14 +100,14 @@ async function createServer() {
           : 'Kore';
 
       if (!text || text.length > 700) {
-        return res.status(400).json({error: 'Текст должен содержать от 1 до 700 символов.'});
+        return res.status(400).json({error: 'Text must be between 1 and 700 characters.'});
       }
 
-      const ai = getAiClient();
+      const ai = getAiClient('v1beta');
       if (!ai) {
         return res.status(503).json({
           error: 'GEMINI_UNAVAILABLE',
-          message: 'Gemini TTS не активен — используется встроенная озвучка браузера.',
+          message: 'Gemini TTS is unavailable — using browser speech synthesis.',
         });
       }
 
@@ -129,7 +132,7 @@ async function createServer() {
                 speechMetadata: {
                   style: stylePrompt,
                 },
-              } as Record<string, unknown>,
+              },
             ],
           },
         ],
@@ -143,9 +146,11 @@ async function createServer() {
         },
       });
 
-      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      const inlineData = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      const base64Audio = inlineData?.data;
+      const mimeType = inlineData?.mimeType || 'audio/wav';
       if (!base64Audio) {
-        return res.status(502).json({error: 'Gemini не вернул аудиоданные.'});
+        return res.status(502).json({error: 'Gemini did not return audio data.'});
       }
 
       if (ttsCache.size >= MAX_TTS_CACHE) {
@@ -154,7 +159,7 @@ async function createServer() {
       }
       ttsCache.set(cacheKey, base64Audio);
 
-      return res.json({audioBase64: base64Audio, mimeType: 'audio/wav', cached: false});
+      return res.json({audioBase64: base64Audio, mimeType, cached: false});
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'TTS generation failed';
       console.error('Gemini TTS error:', msg);
@@ -176,14 +181,14 @@ async function createServer() {
       let transcript = typeof req.body?.transcript === 'string' ? req.body.transcript.trim() : '';
 
       if (!targetText || targetText.length > 700) {
-        return res.status(400).json({error: 'Некорректный целевой стих.'});
+        return res.status(400).json({error: 'Invalid target verse.'});
       }
 
-      const ai = getAiClient();
+      const ai = getAiClient('v1beta');
       if (!ai) {
         return res.status(503).json({
           error: 'GEMINI_UNAVAILABLE',
-          message: 'Gemini API недоступен — используется локальная проверка произношения.',
+          message: 'Gemini API is unavailable — using local pronunciation scoring.',
         });
       }
 
@@ -208,16 +213,16 @@ async function createServer() {
       }
 
       if (!transcript) {
-        return res.status(400).json({error: 'Не удалось распознать речь. Попробуйте записать ещё раз.'});
+        return res.status(400).json({error: 'Could not recognize speech. Please try recording again.'});
       }
 
       const evalResp = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
-        contents: `Целевой русский стих: "${targetText}"\nПроизнесено учеником: "${transcript}"\nОцени точность произношения и совпадение слов мягко и поддерживающе (как заботливый преподаватель русского языка).`,
+        contents: `Target Russian verse: "${targetText}"\nLearner spoke: "${transcript}"\nEvaluate pronunciation accuracy and word match warmly and encouragingly like a caring Russian tutor.`,
         config: {
           thinkingConfig: {thinkingLevel: ThinkingLevel.LOW},
           systemInstruction:
-            'Ты мягкий преподаватель русского языка. Верни JSON: score (0-100), feedbackRu (1-2 ободряющих предложения на русском), stressTips (1-2 конкретных совета по ударению или трудным звукам), words (массив по каждому слову целевого стиха со статусом match | close | miss).',
+            'You are a warm, encouraging Russian language tutor. Return JSON: score (0-100), feedbackRu (1-2 encouraging sentences in clear English), stressTips (1-2 concise tips in English highlighting Russian stress or tricky Cyrillic sounds), words (array for each word in the target verse with status match | close | miss).',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -247,7 +252,7 @@ async function createServer() {
       return res.json({
         transcript,
         score: typeof parsed.score === 'number' ? Math.max(0, Math.min(100, parsed.score)) : 75,
-        feedbackRu: parsed.feedbackRu || 'Хорошая попытка! Продолжайте спокойно практиковать ударения.',
+        feedbackRu: parsed.feedbackRu || 'Wonderful effort! Keep practicing Russian word stress gently.',
         stressTips: Array.isArray(parsed.stressTips) ? parsed.stressTips.slice(0, 3) : [],
         words: Array.isArray(parsed.words) ? parsed.words : [],
       });
@@ -266,24 +271,24 @@ async function createServer() {
     try {
       const word = typeof req.body?.word === 'string' ? req.body.word.trim() : '';
       const verseText = typeof req.body?.verseText === 'string' ? req.body.verseText.trim() : '';
-      const uiLang = typeof req.body?.uiLang === 'string' ? req.body.uiLang : 'ru';
+      const uiLang = typeof req.body?.uiLang === 'string' ? req.body.uiLang : 'en';
 
       if (!word || word.length > 60) {
-        return res.status(400).json({error: 'Некорректное слово.'});
+        return res.status(400).json({error: 'Invalid word.'});
       }
 
-      const ai = getAiClient();
+      const ai = getAiClient('v1beta');
       if (!ai) {
         return res.status(503).json({error: 'GEMINI_UNAVAILABLE'});
       }
 
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
-        contents: `Слово: "${word}"\nКонтекст стиха: "${verseText}"\nЯзык пояснения: ${uiLang}`,
+        contents: `Russian word: "${word}"\nVerse context: "${verseText}"\nExplanation language: ${uiLang}`,
         config: {
           thinkingConfig: {thinkingLevel: ThinkingLevel.LOW},
           systemInstruction:
-            'Дай очень краткий и точный разбор русского слова из библейского стиха. Верни JSON: lemma (начальная форма с ударением знаком ударения), root (корень слова), grammarCase (падеж/время/форма), shortExplanation (1-2 предложения), relatedWords (3 однокоренных слова).',
+            'Provide a concise, warm, accurate breakdown of a Russian word from a Bible verse, written in English. Return JSON: lemma (Russian dictionary form with acute stress mark), root (Slavic/Russian root), grammarCase (case/tense/form in English), shortExplanation (1-2 warm sentences in English), relatedWords (3 related Russian words with brief English glosses).',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -302,6 +307,7 @@ async function createServer() {
       return res.json(parsed);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Word insight failed';
+      console.error('Gemini word-insight error:', msg);
       return res.status(500).json({error: msg});
     }
   });
@@ -311,7 +317,12 @@ async function createServer() {
   if (!isProd) {
     const {createServer: createViteServer} = await import('vite');
     const vite = await createViteServer({
-      server: {middlewareMode: true},
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
+        ws: {server: httpServer},
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -323,7 +334,7 @@ async function createServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`SLOVO server listening on http://0.0.0.0:${PORT}`);
   });
 }

@@ -13,21 +13,24 @@ import {
   Moon,
   Download,
   WifiOff,
+  Volume2,
+  VolumeX,
+  BookHeart,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {AppTab} from '../../types';
-import {t} from '../../i18n/translations';
 import {getLevelInfo} from '../../data/progression';
 import {BiblicalAvatar} from '../avatar/BiblicalAvatar';
 import {useOnlineStatus, usePWAInstall} from '../../hooks/usePWAInstall';
+import {playTapSound} from '../../utils/soundEffects';
 
-const NAV_ITEMS: Array<{id: AppTab; labelKey: string; icon: React.FC<{className?: string}>}> = [
-  {id: 'course', labelKey: 'navCourse', icon: Compass},
-  {id: 'reader', labelKey: 'navReader', icon: BookOpen},
-  {id: 'games', labelKey: 'navGames', icon: Gamepad2},
-  {id: 'friends', labelKey: 'navFriends', icon: Users},
-  {id: 'profile', labelKey: 'navProfile', icon: User},
-  {id: 'settings', labelKey: 'navSettings', icon: Settings},
+const NAV_ITEMS: Array<{id: AppTab; label: string; icon: React.FC<{className?: string}>}> = [
+  {id: 'course', label: 'Learn', icon: Compass},
+  {id: 'reader', label: 'Bible', icon: BookOpen},
+  {id: 'games', label: 'Games', icon: Gamepad2},
+  {id: 'friends', label: 'Fellowship', icon: Users},
+  {id: 'profile', label: 'Profile', icon: User},
+  {id: 'settings', label: 'Settings', icon: Settings},
 ];
 
 export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
@@ -38,35 +41,45 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
   const isOnline = useOnlineStatus();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
+  const switchTab = (tab: AppTab) => {
+    playTapSound();
+    setActiveTab(tab);
+  };
+
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8F7F4] dark:bg-[#0F1417] text-[#1A201E] dark:text-[#EEF1EE]">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 shrink-0 border-r border-[#E5E2DA] dark:border-[#26323A] bg-white dark:bg-[#131A1E] p-5 sticky top-0 h-screen">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 shrink-0 border-r border-[#E7DEC9] dark:border-[#27332C] bg-[#FFFDF8] dark:bg-[#171E1A] p-5 sticky top-0 h-screen">
         <div className="flex items-center gap-3 px-2 mb-7">
-          <div className="w-9 h-9 rounded-xl bg-[#145F57] text-[#F8F7F4] flex items-center justify-center font-serif font-bold text-lg shrink-0">
-            С
+          <div className="w-10 h-10 rounded-2xl bg-[#2D6A4F] dark:bg-[#3A8A67] text-[#FFFDF8] flex items-center justify-center shadow-sm shrink-0 border-b-2 border-[#1E4B37]">
+            <BookHeart className="w-5 h-5" />
           </div>
-          <span className="font-serif font-bold text-xl tracking-tight whitespace-nowrap shrink-0">
-            {t(settings.uiLang, 'appName')}
-          </span>
+          <div className="min-w-0">
+            <span className="font-serif font-bold text-xl tracking-tight whitespace-nowrap block leading-tight">
+              SLOVO
+            </span>
+            <span className="text-[11px] text-[#6B766C] dark:text-[#98A69C] block">
+              Russian via Scripture
+            </span>
+          </div>
         </div>
 
-        <nav className="space-y-1 flex-1" aria-label="Основная навигация">
-          {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {
+        <nav className="space-y-1.5 flex-1" aria-label="Main navigation">
+          {NAV_ITEMS.map(({id, label, icon: Icon}) => {
             const active = activeTab === id;
             return (
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveTab(id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm whitespace-nowrap transition cursor-pointer ${
+                onClick={() => switchTab(id)}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl font-semibold text-sm whitespace-nowrap transition cursor-pointer ${
                   active
-                    ? 'bg-[#145F57] text-[#F8F7F4] dark:bg-[#238D7E]'
-                    : 'text-[#4C5652] dark:text-[#A9B5B0] hover:bg-[#EFECE5] dark:hover:bg-[#1D272D]'
+                    ? 'bg-[#2D6A4F] text-[#FFFDF8] dark:bg-[#3A8A67] shadow-sm border-b-2 border-[#1E4B37]'
+                    : 'text-[#4F5B52] dark:text-[#B1BDB4] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
                 }`}
               >
                 <Icon className="w-5 h-5 shrink-0" />
-                <span>{t(settings.uiLang, labelKey)}</span>
+                <span>{label}</span>
               </button>
             );
           })}
@@ -76,35 +89,39 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
         {!isInstalled && (isInstallable || isIOS) && (
           <button
             type="button"
-            onClick={() => (isInstallable ? install() : setShowIOSGuide(true))}
+            onClick={() => {
+              playTapSound();
+              if (isInstallable) install();
+              else setShowIOSGuide(true);
+            }}
             className="mb-3 w-full btn-secondary text-xs py-2"
           >
             <Download className="w-4 h-4" />
-            <span>Установить приложение</span>
+            <span>Install App</span>
           </button>
         )}
 
         {/* Compact Learner Summary */}
-        <div className="pt-4 border-t border-[#E5E2DA] dark:border-[#26323A] space-y-3">
+        <div className="pt-4 border-t border-[#E7DEC9] dark:border-[#27332C] space-y-3">
           <div className="flex items-center gap-2.5">
-            <BiblicalAvatar config={profile.avatar} size={40} />
+            <BiblicalAvatar config={profile.avatar} size={42} />
             <div className="min-w-0">
               <div className="text-sm font-semibold truncate">{profile.displayName}</div>
-              <div className="text-xs text-[#145F57] dark:text-[#34B3A0] font-medium truncate">
-                Ур. {level} · {rank.titleRu}
+              <div className="text-xs text-[#2D6A4F] dark:text-[#66BA93] font-semibold truncate">
+                Lvl {level} · {rank.titleEn}
               </div>
             </div>
           </div>
           <div>
-            <div className="text-xs flex justify-between text-[#596460] dark:text-[#98A6A1] mb-1.5 tabular-nums">
-              <span>{t(settings.uiLang, 'dailyGoal')}</span>
+            <div className="text-xs flex justify-between text-[#6B766C] dark:text-[#98A69C] mb-1.5 tabular-nums">
+              <span>Daily Goal</span>
               <span>
                 {profile.todayXp} / {settings.dailyXpGoal} XP
               </span>
             </div>
-            <div className="h-1.5 rounded-full bg-[#EFECE5] dark:bg-[#222E35] overflow-hidden">
+            <div className="h-2 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
               <div
-                className="h-full bg-[#B87A24] dark:bg-[#E3AD54] rounded-full transition-all duration-300"
+                className="h-full bg-[#D98A2B] dark:bg-[#E7AD56] rounded-full transition-all duration-300"
                 style={{width: `${dailyPct}%`}}
               />
             </div>
@@ -115,80 +132,107 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 pb-16 lg:pb-0">
         {/* Clean Single-Row Top Bar */}
-        <header className="sticky top-0 z-30 bg-[#F8F7F4]/95 dark:bg-[#0F1417]/95 border-b border-[#E5E2DA] dark:border-[#26323A] px-4 lg:px-8 h-14 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 backdrop-blur-xs border-b border-[#E7DEC9] dark:border-[#27332C] px-4 lg:px-8 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 lg:hidden">
-            <div className="w-7 h-7 rounded-lg bg-[#145F57] text-[#F8F7F4] font-serif font-bold text-sm flex items-center justify-center shrink-0">
-              С
+            <div className="w-8 h-8 rounded-xl bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
+              <BookHeart className="w-4 h-4" />
             </div>
-            <span className="font-serif font-bold text-base whitespace-nowrap shrink-0">
-              {t(settings.uiLang, 'appName')}
-            </span>
+            <span className="font-serif font-bold text-base whitespace-nowrap shrink-0">SLOVO</span>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2 text-xs text-[#596460] dark:text-[#98A6A1] whitespace-nowrap">
-            <span className="font-mono font-medium text-[#1A201E] dark:text-[#EEF1EE]">
+          <div className="hidden lg:flex items-center gap-2 text-xs text-[#6B766C] dark:text-[#98A69C] whitespace-nowrap">
+            <span className="font-mono font-semibold text-[#222B24] dark:text-[#F4EFE6]">
               {settings.ruTranslation}
             </span>
             <span aria-hidden="true">/</span>
-            <span className="font-mono font-medium text-[#1A201E] dark:text-[#EEF1EE]">
+            <span className="font-mono font-semibold text-[#222B24] dark:text-[#F4EFE6]">
               {settings.parallelTranslation}
             </span>
           </div>
 
-          {/* Unboxed Clean Numeric Metrics + Theme Switch */}
-          <div className="flex items-center gap-4 text-xs font-semibold tabular-nums">
-            <div className="flex items-center gap-1.5 text-[#B87A24] dark:text-[#E3AD54]" title={t(settings.uiLang, 'streak')}>
+          {/* Unboxed Clean Numeric Metrics + Sound + Theme Switch */}
+          <div className="flex items-center gap-3.5 text-xs font-semibold tabular-nums">
+            <div
+              className="flex items-center gap-1.5 text-[#C7791C] dark:text-[#E7AD56]"
+              title="Daily Study Streak"
+            >
               <Flame className="w-4 h-4" />
               <span>{profile.streak}</span>
             </div>
-            <span aria-hidden="true" className="text-[#D2CEC4] dark:text-[#2E3C45]">·</span>
-            <div className="flex items-center gap-1.5 text-[#145F57] dark:text-[#34B3A0]" title={t(settings.uiLang, 'graceShields')}>
+            <span aria-hidden="true" className="text-[#DDD2B8] dark:text-[#334239]">
+              ·
+            </span>
+            <div
+              className="flex items-center gap-1.5 text-[#2D6A4F] dark:text-[#66BA93]"
+              title="Grace Shields"
+            >
               <Shield className="w-4 h-4" />
               <span>{profile.graceShields}</span>
             </div>
-            <span aria-hidden="true" className="hidden sm:inline text-[#D2CEC4] dark:text-[#2E3C45]">·</span>
-            <div className="hidden sm:block text-[#1A201E] dark:text-[#EEF1EE]">
+            <span aria-hidden="true" className="hidden sm:inline text-[#DDD2B8] dark:text-[#334239]">
+              ·
+            </span>
+            <div className="hidden sm:block text-[#222B24] dark:text-[#F4EFE6]">
               {profile.xp} XP
             </div>
 
             <button
               type="button"
-              onClick={() => updateSettings({theme: settings.theme === 'dark' ? 'light' : 'dark'})}
-              className="p-2 rounded-xl hover:bg-[#EFECE5] dark:hover:bg-[#1D272D] transition cursor-pointer"
-              aria-label={settings.theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}
+              onClick={() => {
+                const next = !settings.soundEffects;
+                updateSettings({soundEffects: next});
+                if (next) playTapSound();
+              }}
+              className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+              aria-label={settings.soundEffects ? 'Mute sound effects' : 'Enable sound effects'}
+              title={settings.soundEffects ? 'Sound effects on' : 'Sound effects muted'}
+            >
+              {settings.soundEffects ? (
+                <Volume2 className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93]" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-[#8C968E]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                updateSettings({theme: settings.theme === 'dark' ? 'light' : 'dark'});
+              }}
+              className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+              aria-label={settings.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             >
               {settings.theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-[#E3AD54]" />
+                <Sun className="w-4 h-4 text-[#E7AD56]" />
               ) : (
-                <Moon className="w-4 h-4 text-[#4C5652]" />
+                <Moon className="w-4 h-4 text-[#556157]" />
               )}
             </button>
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 lg:px-8 py-6">
-          {children}
-        </main>
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 lg:px-8 py-6">{children}</main>
       </div>
 
-      {/* Mobile Bottom Navigation (compact 58px height <= 15% cap) */}
+      {/* Mobile Bottom Navigation */}
       <nav
-        aria-label="Мобильная навигация"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-[58px] bg-white/95 dark:bg-[#131A1E]/95 border-t border-[#E5E2DA] dark:border-[#26323A] px-1 flex items-center justify-around"
+        aria-label="Mobile navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-[58px] bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 backdrop-blur-xs border-t border-[#E7DEC9] dark:border-[#27332C] px-1 flex items-center justify-around"
       >
-        {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {
+        {NAV_ITEMS.map(({id, label, icon: Icon}) => {
           const active = activeTab === id;
           return (
             <button
               key={id}
               type="button"
-              onClick={() => setActiveTab(id)}
-              className={`flex flex-col items-center justify-center min-w-[48px] h-11 rounded-lg text-[11px] font-medium transition cursor-pointer ${
-                active ? 'text-[#145F57] dark:text-[#34B3A0]' : 'text-[#596460] dark:text-[#98A6A1]'
+              onClick={() => switchTab(id)}
+              className={`flex flex-col items-center justify-center min-w-[48px] h-11 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
+                active ? 'text-[#2D6A4F] dark:text-[#66BA93]' : 'text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
               <Icon className="w-5 h-5 mb-0.5" />
-              <span className="whitespace-nowrap">{t(settings.uiLang, labelKey)}</span>
+              <span className="whitespace-nowrap">{label}</span>
             </button>
           );
         })}
@@ -198,10 +242,10 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       {!isOnline && (
         <div
           role="status"
-          className="fixed bottom-16 lg:bottom-5 left-4 z-50 flex items-center gap-2 rounded-xl bg-[#B87A24] text-white px-3.5 py-2 text-xs font-medium shadow-md"
+          className="fixed bottom-16 lg:bottom-5 left-4 z-50 flex items-center gap-2 rounded-xl bg-[#D98A2B] text-white px-3.5 py-2 text-xs font-semibold shadow-md"
         >
           <WifiOff className="w-4 h-4" />
-          <span>Офлайн-режим · используются сохранённые данные</span>
+          <span>Offline Mode · Using locally cached Scripture</span>
         </div>
       )}
 
@@ -212,14 +256,14 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
           onClick={() => setShowIOSGuide(false)}
         >
           <div className="w-full max-w-sm surface-card p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-serif text-lg font-bold">Установка на iPhone / iPad</h3>
-            <p className="text-sm text-[#4C5652] dark:text-[#A9B5B0] leading-relaxed">
-              1. Нажмите кнопку <strong>Поделиться</strong> на панели Safari.
+            <h3 className="font-serif text-lg font-bold">Install on iPhone or iPad</h3>
+            <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed">
+              1. Tap the <strong>Share</strong> button in Safari.
               <br />
-              2. Выберите <strong>На экран «Домой»</strong>.
+              2. Choose <strong>Add to Home Screen</strong>.
             </p>
             <button type="button" onClick={() => setShowIOSGuide(false)} className="btn-primary w-full">
-              Понятно
+              Got It
             </button>
           </div>
         </div>
@@ -234,13 +278,13 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               initial={{opacity: 0, y: 14, scale: 0.96}}
               animate={{opacity: 1, y: 0, scale: 1}}
               exit={{opacity: 0, y: 8, scale: 0.96}}
-              transition={{duration: 0.18}}
-              className={`pointer-events-auto px-4 py-3 rounded-xl shadow-md text-sm font-medium border ${
+              transition={{type: 'spring', stiffness: 360, damping: 26}}
+              className={`pointer-events-auto px-4 py-3 rounded-2xl shadow-lg text-sm font-semibold border ${
                 toast.tone === 'gold'
-                  ? 'bg-[#FDF6E7] dark:bg-[#2A2213] border-[#E3AD54] text-[#5C3D0C] dark:text-[#F5D698]'
+                  ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#E7AD56] text-[#6B4411] dark:text-[#F8DDA6]'
                   : toast.tone === 'success'
-                  ? 'bg-[#EAF5F2] dark:bg-[#122925] border-[#145F57] text-[#0E453F] dark:text-[#9BE2D6]'
-                  : 'bg-white dark:bg-[#171F24] border-[#E5E2DA] dark:border-[#26323A]'
+                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                  : 'bg-[#FFFDF8] dark:bg-[#1A231E] border-[#E7DEC9] dark:border-[#2C3A32]'
               }`}
             >
               {toast.text}

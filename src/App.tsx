@@ -24,10 +24,10 @@ export default function App() {
 
   if (!ready) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F7F4] dark:bg-[#0F1417] text-[#1A201E] dark:text-[#EEF1EE]">
+      <div className="min-h-screen flex items-center justify-center bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-7 h-7 animate-spin text-[#145F57] dark:text-[#34B3A0]" />
-          <p className="text-sm text-[#596460] dark:text-[#98A6A1]">Открываем «СЛОВО»...</p>
+          <Loader2 className="w-7 h-7 animate-spin text-[#2D6A4F] dark:text-[#66BA93]" />
+          <p className="text-sm text-[#6B766C] dark:text-[#98A69C]">Opening SLOVO...</p>
         </div>
       </div>
     );

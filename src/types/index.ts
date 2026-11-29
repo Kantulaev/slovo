@@ -77,6 +77,9 @@ export interface CourseNodeDef {
   level: CEFRLevel;
   titleRu: string;
   titleEn: string;
+  subtitleEn: string;
+  keyWordsRu: string[];
+  lessonsCount: 3 | 4 | 5;
   themeIcon: string;
   rewardType: 'grace_shield' | 'avatar_accessory' | 'avatar_frame' | 'avatar_robe' | 'avatar_char';
   rewardId: string;
@@ -141,6 +144,7 @@ export interface AppSettings {
   parallelDir: 'ltr' | 'rtl';
   readerMode: 'columns' | 'stacked';
   showStressMarks: boolean;
+  soundEffects: boolean;
   ttsEngine: 'gemini-auto' | 'web-speech';
   geminiVoice: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
   ttsRate: number;

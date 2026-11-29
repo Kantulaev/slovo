@@ -10,6 +10,7 @@ import {
 import {fetchDictionaryDefinition} from '../../services/bollsApi';
 import {fetchGeminiWordInsight, GeminiWordInsight, speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
+import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 
 interface Props {
   token: ParsedWordToken;
@@ -57,13 +58,15 @@ export const WordInspectorSheet: React.FC<Props> = ({
   }, [token.clean, token.strongs]);
 
   const handleFetchAiInsight = async () => {
+    playTapSound();
     setAiLoading(true);
-    const res = await fetchGeminiWordInsight(token.clean, verseRuText, settings.uiLang);
+    const res = await fetchGeminiWordInsight(token.clean, verseRuText, 'en');
     setAiInsight(res);
     setAiLoading(false);
   };
 
   const handleSave = () => {
+    playCorrectSound();
     const meaning =
       aiInsight?.shortExplanation ||
       dictEntries[0]?.short_definition ||
@@ -86,7 +89,7 @@ export const WordInspectorSheet: React.FC<Props> = ({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label={`Разбор слова ${token.clean}`}
+      aria-label={`Word breakdown for ${token.clean}`}
     >
       <motion.div
         initial={{y: 30, opacity: 0}}
@@ -94,29 +97,30 @@ export const WordInspectorSheet: React.FC<Props> = ({
         exit={{y: 30, opacity: 0}}
         transition={{duration: 0.18}}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-lg bg-white dark:bg-[#171F24] rounded-t-3xl sm:rounded-2xl border border-[#E5E2DA] dark:border-[#26323A] p-6 shadow-2xl max-h-[86vh] overflow-y-auto space-y-5"
+        className="w-full sm:max-w-lg bg-[#FFFDF8] dark:bg-[#1A231E] rounded-t-3xl sm:rounded-2xl border border-[#E7DEC9] dark:border-[#2C3A32] p-6 shadow-2xl max-h-[86vh] overflow-y-auto space-y-5"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="flex items-baseline gap-3 flex-wrap">
-              <h3 className="font-serif text-3xl font-bold text-[#145F57] dark:text-[#34B3A0]">
+              <h3 className="font-serif text-3xl font-bold text-[#2D6A4F] dark:text-[#66BA93]">
                 {stressed}
               </h3>
               {token.strongs && (
-                <span className="text-xs font-mono font-semibold text-[#B87A24] dark:text-[#E3AD54]">
+                <span className="text-xs font-mono font-semibold text-[#C7791C] dark:text-[#E7AD56]">
                   Strong {token.strongs}
                 </span>
               )}
             </div>
-            <p className="text-xs text-[#596460] dark:text-[#98A6A1] mt-1">
-              /{translit}/ · {verseRef} · <span className={`font-semibold ${grammar.accentText}`}>{grammar.posRu}</span>
+            <p className="text-xs text-[#6B766C] dark:text-[#98A69C] mt-1">
+              /{translit}/ · {verseRef} ·{' '}
+              <span className={`font-semibold ${grammar.accentText}`}>{grammar.posEn}</span>
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть разбор слова"
-            className="p-2 rounded-xl hover:bg-[#EFECE5] dark:hover:bg-[#202B31] cursor-pointer"
+            aria-label="Close word inspector"
+            className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -126,34 +130,36 @@ export const WordInspectorSheet: React.FC<Props> = ({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              playTapSound();
               speakRussian(token.clean, {
                 engine: settings.ttsEngine,
                 geminiVoice: settings.geminiVoice,
                 rate: settings.ttsRate,
                 voiceName: settings.ttsVoiceName,
-              })
-            }
+              });
+            }}
             className="btn-primary text-xs py-2"
           >
-            <Volume2 className="w-4 h-4" /> Озвучить
+            <Volume2 className="w-4 h-4" /> Listen
           </button>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              playTapSound();
               speakRussian(token.clean, {
                 engine: settings.ttsEngine,
                 geminiVoice: settings.geminiVoice,
                 slow: true,
                 voiceName: settings.ttsVoiceName,
-              })
-            }
+              });
+            }}
             className="btn-secondary text-xs py-2"
           >
-            0.7× Медленно
+            0.7× Slow
           </button>
           <button type="button" onClick={handleSave} disabled={saved} className="btn-secondary text-xs py-2">
-            <BookmarkPlus className="w-4 h-4" /> {saved ? 'В словаре SRS' : 'В повторение'}
+            <BookmarkPlus className="w-4 h-4" /> {saved ? 'Saved in Deck' : 'Save to Review'}
           </button>
           {!aiInsight && (
             <button
@@ -163,71 +169,74 @@ export const WordInspectorSheet: React.FC<Props> = ({
               className="btn-secondary text-xs py-2"
             >
               {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              <span>Грамматика (ИИ)</span>
+              <span>Grammar Insight</span>
             </button>
           )}
         </div>
 
         {/* Grammar Hint */}
-        <div className="pt-3 border-t border-[#E5E2DA] dark:border-[#26323A] text-sm space-y-1">
-          <div className="text-xs font-medium text-[#596460] dark:text-[#98A6A1]">
-            Морфология · {grammar.posRu} ({grammar.posEn})
+        <div className="pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32] text-sm space-y-1">
+          <div className="text-xs font-semibold text-[#6B766C] dark:text-[#98A69C]">
+            Morphology · {grammar.posEn}
           </div>
-          <p className="text-sm text-[#353E3B] dark:text-[#CBD3CF]">{grammar.noteRu}</p>
+          <p className="text-sm text-[#3F4A41] dark:text-[#D1DACF]">
+            Transliteration: <span className="font-mono">{translit}</span> · Part of speech:{' '}
+            <strong>{grammar.posEn}</strong>.
+          </p>
         </div>
 
         {/* Optional Gemini Contextual Insight */}
         {aiInsight && (
-          <div className="p-4 rounded-xl bg-[#F2F7F6] dark:bg-[#132524] border border-[#CBE0DC] dark:border-[#234844] text-sm space-y-2">
-            <div className="text-xs font-semibold text-[#145F57] dark:text-[#34B3A0]">
-              Контекстный разбор · {aiInsight.lemma} · корень {aiInsight.root}
+          <div className="p-4 rounded-2xl bg-[#E9F5EE] dark:bg-[#142A20] border border-[#C6E2D1] dark:border-[#254E3A] text-sm space-y-2">
+            <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+              Contextual Breakdown · {aiInsight.lemma} · root {aiInsight.root}
             </div>
-            <p className="text-xs text-[#4C5652] dark:text-[#B4C1BC]">{aiInsight.grammarCase}</p>
+            <p className="text-xs text-[#4F5B52] dark:text-[#B1BDB4]">{aiInsight.grammarCase}</p>
             <p className="text-sm leading-relaxed">{aiInsight.shortExplanation}</p>
             {aiInsight.relatedWords?.length > 0 && (
-              <div className="text-xs text-[#596460] dark:text-[#98A6A1]">
-                Однокоренные: {aiInsight.relatedWords.join(' · ')}
+              <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                Related words: {aiInsight.relatedWords.join(' · ')}
               </div>
             )}
           </div>
         )}
 
         {/* Bolls Lexicon (RUSD / BDBT) */}
-        <div className="space-y-3 pt-2 border-t border-[#E5E2DA] dark:border-[#26323A]">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#596460] dark:text-[#98A6A1]">
+        <div className="space-y-3 pt-2 border-t border-[#E7DEC9] dark:border-[#2C3A32]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#6B766C] dark:text-[#98A69C]">
             <BookOpen className="w-4 h-4" />
-            <span>Библейский лексикон (Bolls API · RUSD / BDBT)</span>
+            <span>Biblical Lexicon (Bolls API · RUSD / BDBT)</span>
           </div>
 
           {loading ? (
-            <div className="flex items-center gap-2 text-sm text-[#596460] py-3">
-              <Loader2 className="w-4 h-4 animate-spin" /> Поиск корня и статьи в словаре...
+            <div className="flex items-center gap-2 text-sm text-[#6B766C] py-3">
+              <Loader2 className="w-4 h-4 animate-spin" /> Looking up word roots and lexicon entry...
             </div>
           ) : dictEntries.length > 0 ? (
             dictEntries.map((entry, idx) => (
               <div
                 key={idx}
-                className="p-3.5 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] text-sm space-y-1"
+                className="p-3.5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] text-sm space-y-1"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#145F57] dark:text-[#34B3A0]">
+                  <span className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
                     {entry.lexeme || entry.topic}
                   </span>
                   {entry.transliteration && (
-                    <span className="text-xs text-[#596460] italic">{entry.transliteration}</span>
+                    <span className="text-xs text-[#6B766C] italic">{entry.transliteration}</span>
                   )}
                 </div>
                 {entry.short_definition && <p className="font-medium">{entry.short_definition}</p>}
-                <p className="text-xs text-[#4C5652] dark:text-[#B4C1BC] leading-relaxed whitespace-pre-line">
+                <p className="text-xs text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed whitespace-pre-line">
                   {entry.definition.slice(0, 420)}
                   {entry.definition.length > 420 ? '…' : ''}
                 </p>
               </div>
             ))
           ) : (
-            <div className="p-3.5 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] text-xs text-[#596460] dark:text-[#98A6A1] space-y-1">
-              <p>В контексте стиха ({verseRef}) параллельный перевод передаёт смысл:</p>
-              <p className="font-serif italic text-sm text-[#1A201E] dark:text-[#EEF1EE]">«{parallelHint}»</p>
+            <div className="p-3.5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] text-xs text-[#6B766C] dark:text-[#98A69C] space-y-1">
+              <p>In the context of {verseRef}, the English parallel verse reads:</p>
+              <p className="font-serif italic text-sm text-[#222B24] dark:text-[#F4EFE6]">“{parallelHint}”</p>
             </div>
           )}
         </div>

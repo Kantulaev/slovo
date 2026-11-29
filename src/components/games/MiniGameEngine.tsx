@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {motion} from 'framer-motion';
 import {Volume2, CheckCircle2, RotateCcw, ArrowRight, Sparkles} from 'lucide-react';
 import {BibleVerseItem, MiniGameId} from '../../types';
@@ -13,6 +13,7 @@ import {
 } from '../../utils/russianLinguistics';
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
+import {playCorrectSound, playGentleWrongSound, playTapSound} from '../../utils/soundEffects';
 
 export interface MiniGameOutcome {
   score: number;
@@ -37,7 +38,18 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 const DECOY_RU_WORDS = [
-  'камень', 'пустыня', 'море', 'гора', 'облако', 'зерно', 'сосуд', 'ветер', 'дорога', 'шатер', 'огонь', 'колодец',
+  'камень',
+  'пустыня',
+  'море',
+  'гора',
+  'облако',
+  'зерно',
+  'сосуд',
+  'ветер',
+  'дорога',
+  'шатёр',
+  'огонь',
+  'колодец',
 ];
 
 export const MiniGameEngine: React.FC<Props> = ({
@@ -66,13 +78,13 @@ export const MiniGameEngine: React.FC<Props> = ({
       voiceName: settings.ttsVoiceName,
     });
 
-  const recordGentleMistake = (promptRu: string, expectedAnswer: string, parallelHint: string) => {
+  const recordGentleMistake = (promptEn: string, expectedAnswer: string, parallelHint: string) => {
     addMistake({
       coordKey: `${primaryVerse.book}:${primaryVerse.chapter}:${primaryVerse.verse}`,
       book: primaryVerse.book,
       chapter: primaryVerse.chapter,
       verse: primaryVerse.verse,
-      promptRu,
+      promptRu: promptEn,
       expectedAnswer,
       parallelHint,
       gameId,
@@ -83,20 +95,22 @@ export const MiniGameEngine: React.FC<Props> = ({
   if (gameId === 'verse-mosaic') {
     const words = useMemo(() => {
       const raw = primaryVerse.ruText.split(/\s+/).filter(Boolean);
-      return raw.slice(0, 10);
-    }, [primaryVerse.ruText]);
+      return raw.slice(0, compactInLesson ? 8 : 10);
+    }, [primaryVerse.ruText, compactInLesson]);
     const [pool, setPool] = useState(() => shuffle(words.map((w, i) => ({id: `${i}-${w}`, word: w}))));
     const [picked, setPicked] = useState<Array<{id: string; word: string}>>([]);
     const [status, setStatus] = useState<'idle' | 'ok' | 'gentle'>('idle');
 
     const handlePick = (item: {id: string; word: string}) => {
       if (status !== 'idle') return;
+      playTapSound();
       setPool((p) => p.filter((x) => x.id !== item.id));
       setPicked((p) => [...p, item]);
     };
 
     const handleUnpick = (item: {id: string; word: string}) => {
       if (status !== 'idle') return;
+      playTapSound();
       setPicked((p) => p.filter((x) => x.id !== item.id));
       setPool((p) => [...p, item]);
     };
@@ -106,93 +120,102 @@ export const MiniGameEngine: React.FC<Props> = ({
       const target = normalizeRussianForCompare(words.join(' '));
       if (built === target) {
         setStatus('ok');
+        playCorrectSound();
         speak(words.join(' '));
       } else {
         setStatus('gentle');
-        recordGentleMistake('Соберите стих из слов', words.join(' '), primaryVerse.parallelText);
+        playGentleWrongSound();
+        recordGentleMistake('Rebuild the Russian verse in order', words.join(' '), primaryVerse.parallelText);
       }
     };
 
     return (
       <div className="space-y-5">
         <div className="space-y-1">
-          <div className="text-xs font-medium text-[#596460] dark:text-[#98A6A1]">
-            {meta.titleRu} · {meta.skillRu}
+          <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+            {meta.titleEn} · {meta.skillEn}
           </div>
-          <p className="font-serif italic text-base text-[#353E3B] dark:text-[#CBD3CF]">
-            «{primaryVerse.parallelText}»
+          <p className="font-serif italic text-base text-[#3F4A41] dark:text-[#D1DACF]">
+            “{primaryVerse.parallelText}”
           </p>
         </div>
 
-        <div className="min-h-[68px] p-3.5 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] border border-dashed border-[#CFC9BC] dark:border-[#2E3C45] flex flex-wrap gap-2 items-center">
+        <div className="min-h-[68px] p-3.5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border-2 border-dashed border-[#D8CBB1] dark:border-[#2E3C34] flex flex-wrap gap-2 items-center">
           {picked.length === 0 && (
-            <span className="text-xs text-[#7A8480]">Нажимайте на русские слова ниже по порядку...</span>
+            <span className="text-xs text-[#7D877E]">Tap the Russian words below in the right order...</span>
           )}
           {picked.map((item) => (
-            <button
+            <motion.button
               key={item.id}
               type="button"
+              layout
+              whileTap={{scale: 0.94}}
               onClick={() => handleUnpick(item)}
-              className="px-3 py-1.5 rounded-lg bg-[#145F57] text-white text-sm font-serif cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#2D6A4F] text-white text-sm font-serif border-b-2 border-[#1E4B37] cursor-pointer"
             >
               {item.word}
-            </button>
+            </motion.button>
           ))}
         </div>
 
         <div className="flex flex-wrap gap-2">
           {pool.map((item) => (
-            <button
+            <motion.button
               key={item.id}
               type="button"
+              layout
+              whileTap={{scale: 0.94}}
               onClick={() => handlePick(item)}
-              className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#1C262C] border border-[#E5E2DA] dark:border-[#2C3A43] hover:border-[#145F57] text-sm font-serif transition cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-[#FFFDF8] dark:bg-[#1D2722] border border-[#E7DEC9] border-b-2 border-b-[#D5C9B0] dark:border-[#2C3A32] hover:border-[#2D6A4F] text-sm font-serif transition cursor-pointer"
             >
               {item.word}
-            </button>
+            </motion.button>
           ))}
         </div>
 
         {status !== 'idle' && (
-          <div
-            className={`p-3.5 rounded-xl text-sm ${
+          <motion.div
+            initial={{opacity: 0, y: 6}}
+            animate={{opacity: 1, y: 0}}
+            className={`p-3.5 rounded-2xl text-sm font-medium ${
               status === 'ok'
-                ? 'bg-[#EAF5F2] dark:bg-[#122925] text-[#0E453F] dark:text-[#9BE2D6]'
-                : 'bg-[#FDF6E7] dark:bg-[#2A2213] text-[#6B4710] dark:text-[#F5D698]'
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] text-[#1A4B36] dark:text-[#9BE2BC]'
+                : 'bg-[#FDF4E2] dark:bg-[#2C2212] text-[#6B4411] dark:text-[#F8DDA6]'
             }`}
           >
             {status === 'ok'
-              ? 'Верно! Стих собран точно.'
-              : `Верный порядок: «${words.join(' ')}». Стих бережно сохранён в Банк ошибок.`}
-          </div>
+              ? 'Well done! You arranged the Russian Scripture beautifully.'
+              : `Correct order: “${words.join(' ')}”. Saved gently to your Mistake Bank for calm review.`}
+          </motion.div>
         )}
 
         <div className="flex items-center justify-between gap-2 pt-2">
           <button
             type="button"
             onClick={() => {
+              playTapSound();
               setPool(shuffle(words.map((w, i) => ({id: `${i}-${w}`, word: w}))));
               setPicked([]);
               setStatus('idle');
             }}
             className="btn-ghost text-xs"
           >
-            <RotateCcw className="w-4 h-4" /> Сбросить
+            <RotateCcw className="w-4 h-4" /> Reset
           </button>
 
           {status === 'idle' ? (
             <button type="button" onClick={handleCheck} disabled={picked.length === 0} className="btn-primary">
-              Проверить
+              Check Answer
             </button>
           ) : (
             <button
               type="button"
               onClick={() =>
-                onComplete({score: status === 'ok' ? 100 : 40, correctCount: status === 'ok' ? 1 : 0, totalQuestions: 1})
+                onComplete({score: status === 'ok' ? 100 : 45, correctCount: status === 'ok' ? 1 : 0, totalQuestions: 1})
               }
               className="btn-primary"
             >
-              Продолжить <ArrowRight className="w-4 h-4" />
+              Continue <ArrowRight className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -218,23 +241,40 @@ export const MiniGameEngine: React.FC<Props> = ({
     const handleChoose = (opt: string) => {
       if (selected) return;
       setSelected(opt);
-      if (opt !== primaryVerse.ruText) {
-        recordGentleMistake('Узнайте стих на слух', primaryVerse.ruText, primaryVerse.parallelText);
+      if (opt === primaryVerse.ruText) {
+        playCorrectSound();
+      } else {
+        playGentleWrongSound();
+        recordGentleMistake('Identify the spoken Russian verse', primaryVerse.ruText, primaryVerse.parallelText);
       }
     };
 
     return (
       <div className="space-y-5">
-        <div className="text-xs font-medium text-[#596460] dark:text-[#98A6A1]">
-          {meta.titleRu} · Прослушайте русскую речь и выберите точную фразу
+        <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+          {meta.titleEn} · Listen to the Russian voice and pick the exact matching verse
         </div>
 
-        <div className="p-5 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] flex flex-wrap items-center justify-center gap-3">
-          <button type="button" onClick={() => speak(primaryVerse.ruText, false)} className="btn-primary">
-            <Volume2 className="w-4 h-4" /> Прослушать стих
+        <div className="p-5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              speak(primaryVerse.ruText, false);
+            }}
+            className="btn-primary"
+          >
+            <Volume2 className="w-4 h-4" /> Listen to Verse
           </button>
-          <button type="button" onClick={() => speak(primaryVerse.ruText, true)} className="btn-secondary">
-            0.7× Медленно
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              speak(primaryVerse.ruText, true);
+            }}
+            className="btn-secondary"
+          >
+            0.7× Slow
           </button>
         </div>
 
@@ -243,30 +283,31 @@ export const MiniGameEngine: React.FC<Props> = ({
             const picked = selected === opt;
             const correctOpt = opt === primaryVerse.ruText;
             return (
-              <button
+              <motion.button
                 key={opt}
                 type="button"
+                whileTap={!selected ? {scale: 0.99} : undefined}
                 onClick={() => handleChoose(opt)}
-                className={`w-full text-left p-4 rounded-xl border font-serif text-base transition cursor-pointer ${
+                className={`w-full text-left p-4 rounded-2xl border font-serif text-base transition cursor-pointer ${
                   !selected
-                    ? 'bg-white dark:bg-[#1C262C] border-[#E5E2DA] dark:border-[#2C3A43] hover:border-[#145F57]'
+                    ? 'bg-[#FFFDF8] dark:bg-[#1D2722] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
                     : correctOpt
-                    ? 'bg-[#EAF5F2] dark:bg-[#122925] border-[#145F57]'
+                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
                     : picked
-                    ? 'bg-[#FDF6E7] dark:bg-[#2A2213] border-[#B87A24]'
-                    : 'opacity-50 border-[#E5E2DA] dark:border-[#26323A]'
+                    ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#D98A2B]'
+                    : 'opacity-50 border-[#E7DEC9] dark:border-[#2C3A32]'
                 }`}
               >
                 {opt}
-              </button>
+              </motion.button>
             );
           })}
         </div>
 
         {selected && (
-          <div className="flex items-center justify-between pt-2">
-            <span className="text-sm text-[#4C5652] dark:text-[#A9B5B0]">
-              {isCorrect ? 'Отличный слух! Точное совпадение.' : 'Перевод: «' + primaryVerse.parallelText + '»'}
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <span className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]">
+              {isCorrect ? 'Great ear! Exact match.' : `Meaning: “${primaryVerse.parallelText}”`}
             </span>
             <button
               type="button"
@@ -275,7 +316,7 @@ export const MiniGameEngine: React.FC<Props> = ({
               }
               className="btn-primary"
             >
-              Далее <ArrowRight className="w-4 h-4" />
+              Continue <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         )}
@@ -285,7 +326,7 @@ export const MiniGameEngine: React.FC<Props> = ({
 
   // ==================== 3. MEANING FLASH ====================
   if (gameId === 'meaning-flash') {
-    const roundsTotal = compactInLesson ? 4 : 6;
+    const roundsTotal = compactInLesson ? 3 : 6;
     const questions = useMemo(() => {
       const sample = shuffle(CORE_WORD_PAIRS).slice(0, roundsTotal);
       return sample.map((item) => {
@@ -311,56 +352,58 @@ export const MiniGameEngine: React.FC<Props> = ({
       if (feedback) return;
       const ok = choice === current.isTrue;
       if (ok) {
+        playCorrectSound();
         const nextCombo = combo + 1;
         setCombo(nextCombo);
         setCorrect((c) => c + 1);
-        setScore((s) => s + 20 + nextCombo * 5);
-        setFeedback('Верно!');
+        setScore((s) => s + 25 + nextCombo * 5);
+        setFeedback('Correct!');
       } else {
+        playGentleWrongSound();
         setCombo(0);
-        setFeedback(`${current.ru} — это «${current.trueMeaning}»`);
-        recordGentleMistake(`Значение слова ${current.ru}`, `${current.ru} — ${current.trueMeaning}`, current.trueMeaning);
+        setFeedback(`${current.ru} means “${current.trueMeaning}”`);
+        recordGentleMistake(`Meaning of ${current.ru}`, `${current.ru} — ${current.trueMeaning}`, current.trueMeaning);
       }
       window.setTimeout(() => {
         setFeedback(null);
         if (idx + 1 >= questions.length) {
           onComplete({
-            score: score + (ok ? 20 + (combo + 1) * 5 : 0),
+            score: score + (ok ? 25 + (combo + 1) * 5 : 0),
             correctCount: correct + (ok ? 1 : 0),
             totalQuestions: questions.length,
           });
         } else {
           setIdx((i) => i + 1);
         }
-      }, 700);
+      }, 650);
     };
 
     return (
       <div className="space-y-5">
-        <div className="flex items-center justify-between text-xs text-[#596460] dark:text-[#98A6A1] tabular-nums">
-          <span>
-            {meta.titleRu} · {idx + 1} / {questions.length}
+        <div className="flex items-center justify-between text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+          <span className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+            {meta.titleEn} · {idx + 1} / {questions.length}
           </span>
           <span>
-            Счёт: <strong className="text-[#145F57] dark:text-[#34B3A0]">{score}</strong> · Комбо ×{combo}
+            Score: <strong className="text-[#2D6A4F] dark:text-[#66BA93]">{score}</strong> · Combo ×{combo}
           </span>
         </div>
 
-        <div className="p-8 rounded-2xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] text-center space-y-2">
-          <div className="font-serif text-3xl font-bold text-[#145F57] dark:text-[#34B3A0]">{current.ru}</div>
-          <div className="text-sm text-[#596460] dark:text-[#98A6A1]">означает</div>
-          <div className="text-xl font-semibold">«{current.shownMeaning}»</div>
+        <div className="p-8 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] text-center space-y-2">
+          <div className="font-serif text-3xl font-bold text-[#2D6A4F] dark:text-[#66BA93]">{current.ru}</div>
+          <div className="text-sm text-[#6B766C] dark:text-[#98A69C]">means</div>
+          <div className="text-xl font-semibold">“{current.shownMeaning}”</div>
         </div>
 
         {feedback ? (
-          <div className="text-center text-sm font-medium text-[#145F57] dark:text-[#34B3A0] py-2">{feedback}</div>
+          <div className="text-center text-sm font-semibold text-[#2D6A4F] dark:text-[#66BA93] py-2">{feedback}</div>
         ) : (
           <div className="grid grid-cols-2 gap-3">
             <button type="button" onClick={() => answer(true)} className="btn-primary py-3">
-              Верно
+              True
             </button>
             <button type="button" onClick={() => answer(false)} className="btn-secondary py-3">
-              Неверно
+              False
             </button>
           </div>
         )}
@@ -370,7 +413,7 @@ export const MiniGameEngine: React.FC<Props> = ({
 
   // ==================== 4. MEMORY PAIRS ====================
   if (gameId === 'memory-pairs') {
-    const pairCount = compactInLesson ? 4 : 6;
+    const pairCount = compactInLesson ? 3 : 6;
     const cards = useMemo(() => {
       const subset = shuffle(CORE_WORD_PAIRS).slice(0, pairCount);
       return shuffle(
@@ -387,62 +430,67 @@ export const MiniGameEngine: React.FC<Props> = ({
 
     const handleCardClick = (uid: string, pairId: number) => {
       if (matched.includes(pairId) || flipped.includes(uid) || flipped.length === 2) return;
+      playTapSound();
       const next = [...flipped, uid];
       setFlipped(next);
       if (next.length === 2) {
         setMoves((m) => m + 1);
         const first = cards.find((c) => c.uid === next[0])!;
         if (first.pairId === pairId) {
+          playCorrectSound();
           const nextMatched = [...matched, pairId];
           setMatched(nextMatched);
           setFlipped([]);
           if (nextMatched.length === pairCount) {
-            const finalScore = Math.max(40, 140 - moves * 6);
+            const finalScore = Math.max(50, 140 - moves * 6);
             window.setTimeout(
               () => onComplete({score: finalScore, correctCount: pairCount, totalQuestions: pairCount}),
-              550
+              500
             );
           }
         } else {
-          window.setTimeout(() => setFlipped([]), 680);
+          window.setTimeout(() => setFlipped([]), 620);
         }
       }
     };
 
     return (
       <div className="space-y-4">
-        <div className="flex justify-between text-xs text-[#596460] dark:text-[#98A6A1] tabular-nums">
-          <span>{meta.titleRu} · Соедините русские слова со значением</span>
+        <div className="flex justify-between text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+          <span className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+            {meta.titleEn} · Match each Russian word with its English meaning
+          </span>
           <span>
-            Пары: {matched.length}/{pairCount} · Ходов: {moves}
+            Pairs: {matched.length}/{pairCount} · Moves: {moves}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className={`grid gap-2.5 ${pairCount === 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
           {cards.map((c) => {
             const isOpen = flipped.includes(c.uid) || matched.includes(c.pairId);
             const isDone = matched.includes(c.pairId);
             return (
-              <button
+              <motion.button
                 key={c.uid}
                 type="button"
+                whileTap={{scale: 0.96}}
                 onClick={() => handleCardClick(c.uid, c.pairId)}
-                className={`h-20 rounded-xl border p-2 text-sm font-medium transition cursor-pointer ${
+                className={`h-20 rounded-2xl border p-2 text-sm font-medium transition cursor-pointer ${
                   isDone
-                    ? 'bg-[#EAF5F2] dark:bg-[#122925] border-[#145F57] text-[#0E453F] dark:text-[#9BE2D6]'
+                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
                     : isOpen
-                    ? 'bg-white dark:bg-[#1C262C] border-[#B87A24]'
-                    : 'bg-[#EFECE5] dark:bg-[#202B31] border-[#E5E2DA] dark:border-[#2C3A43] hover:border-[#145F57]'
+                    ? 'bg-[#FFFDF8] dark:bg-[#1D2722] border-[#D98A2B]'
+                    : 'bg-[#F3ECD9] dark:bg-[#222C26] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
                 }`}
               >
                 {isOpen ? (
-                  <span className={c.kind === 'ru' ? 'font-serif text-base font-semibold' : 'text-xs'}>
+                  <span className={c.kind === 'ru' ? 'font-serif text-base font-semibold' : 'text-xs font-medium'}>
                     {c.label}
                   </span>
                 ) : (
-                  <span className="font-serif text-lg text-[#8E9794]">С</span>
+                  <span className="font-serif text-lg text-[#9D8F74]">✦</span>
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </div>
@@ -474,24 +522,27 @@ export const MiniGameEngine: React.FC<Props> = ({
     const pick = (opt: string) => {
       if (choice) return;
       setChoice(opt);
-      if (opt !== cleanMissing) {
-        recordGentleMistake('Пробел в свитке', primaryVerse.ruText, primaryVerse.parallelText);
+      if (opt === cleanMissing) {
+        playCorrectSound();
+      } else {
+        playGentleWrongSound();
+        recordGentleMistake('Fill the missing word on the scroll', primaryVerse.ruText, primaryVerse.parallelText);
       }
     };
 
     return (
       <div className="space-y-5">
-        <div className="text-xs text-[#596460] dark:text-[#98A6A1]">
-          {meta.titleRu} · Восстановите стёршееся слово по смыслу стиха
+        <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+          {meta.titleEn} · Restore the faded Russian word on the scroll using context
         </div>
 
-        <div className="p-5 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] space-y-2">
+        <div className="p-5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-2">
           <p className="font-serif text-xl leading-relaxed">
             {tokens.map((tok, i) =>
               i === targetIndex ? (
                 <span
                   key={i}
-                  className="inline-block mx-1 px-3 py-0.5 rounded-lg border-b-2 border-[#145F57] bg-[#145F57]/10 font-semibold"
+                  className="inline-block mx-1 px-3 py-0.5 rounded-lg border-b-2 border-[#2D6A4F] bg-[#2D6A4F]/10 font-semibold"
                 >
                   {choice ?? '______'}
                 </span>
@@ -500,39 +551,42 @@ export const MiniGameEngine: React.FC<Props> = ({
               )
             )}
           </p>
-          <p className="text-xs italic text-[#596460] dark:text-[#98A6A1]">«{primaryVerse.parallelText}»</p>
+          <p className="text-xs italic text-[#6B766C] dark:text-[#98A69C]">“{primaryVerse.parallelText}”</p>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
           {options.map((opt) => (
-            <button
+            <motion.button
               key={opt}
               type="button"
+              whileTap={!choice ? {scale: 0.97} : undefined}
               onClick={() => pick(opt)}
-              className={`p-3 rounded-xl border font-serif text-base transition cursor-pointer ${
+              className={`p-3.5 rounded-2xl border font-serif text-base transition cursor-pointer ${
                 !choice
-                  ? 'bg-white dark:bg-[#1C262C] border-[#E5E2DA] dark:border-[#2C3A43] hover:border-[#145F57]'
+                  ? 'bg-[#FFFDF8] dark:bg-[#1D2722] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
                   : opt === cleanMissing
-                  ? 'bg-[#EAF5F2] dark:bg-[#122925] border-[#145F57]'
+                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
                   : choice === opt
-                  ? 'bg-[#FDF6E7] dark:bg-[#2A2213] border-[#B87A24]'
-                  : 'opacity-50 border-[#E5E2DA] dark:border-[#26323A]'
+                  ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#D98A2B]'
+                  : 'opacity-50 border-[#E7DEC9] dark:border-[#2C3A32]'
               }`}
             >
               {opt}
-            </button>
+            </motion.button>
           ))}
         </div>
 
         {choice && (
           <div className="flex items-center justify-between pt-1">
-            <span className="text-sm">{ok ? 'Точно восстановлено!' : `Верное слово: «${cleanMissing}»`}</span>
+            <span className="text-sm font-medium">
+              {ok ? 'Restored accurately!' : `Correct word: “${cleanMissing}”`}
+            </span>
             <button
               type="button"
               onClick={() => onComplete({score: ok ? 100 : 45, correctCount: ok ? 1 : 0, totalQuestions: 1})}
               className="btn-primary"
             >
-              Далее <ArrowRight className="w-4 h-4" />
+              Continue <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         )}
@@ -553,44 +607,51 @@ export const MiniGameEngine: React.FC<Props> = ({
     const handlePick = (w: string) => {
       if (picked) return;
       setPicked(w);
-      if (w !== family.intruder) {
-        recordGentleMistake(`Корень ${family.root}`, `Лишнее слово: ${family.intruder}`, family.insightRu);
+      if (w === family.intruder) {
+        playCorrectSound();
+      } else {
+        playGentleWrongSound();
+        recordGentleMistake(`Root family ${family.root}`, `Odd one out: ${family.intruder}`, family.meaningEn);
       }
     };
 
     return (
       <div className="space-y-5">
         <div className="space-y-1">
-          <div className="text-xs text-[#596460] dark:text-[#98A6A1]">
-            {meta.titleRu} · Найдите лишнее слово вне семьи корня <strong className="font-mono text-[#145F57] dark:text-[#34B3A0]">{family.root}</strong> ({family.meaningRu})
+          <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+            {meta.titleEn} · Spot the word that does NOT share the Slavic root{' '}
+            <strong className="font-mono text-[#C7791C] dark:text-[#E7AD56]">{family.root}</strong> ({family.meaningEn})
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           {words.map((w) => (
-            <button
+            <motion.button
               key={w}
               type="button"
+              whileTap={!picked ? {scale: 0.97} : undefined}
               onClick={() => handlePick(w)}
-              className={`p-4 rounded-xl border font-serif text-lg transition cursor-pointer ${
+              className={`p-4 rounded-2xl border font-serif text-lg transition cursor-pointer ${
                 !picked
-                  ? 'bg-white dark:bg-[#1C262C] border-[#E5E2DA] dark:border-[#2C3A43] hover:border-[#145F57]'
+                  ? 'bg-[#FFFDF8] dark:bg-[#1D2722] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
                   : w === family.intruder
-                  ? 'bg-[#EAF5F2] dark:bg-[#122925] border-[#145F57]'
+                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
                   : picked === w
-                  ? 'bg-[#FDF6E7] dark:bg-[#2A2213] border-[#B87A24]'
-                  : 'opacity-55 border-[#E5E2DA] dark:border-[#26323A]'
+                  ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#D98A2B]'
+                  : 'opacity-55 border-[#E7DEC9] dark:border-[#2C3A32]'
               }`}
             >
               {addRussianStress(w)}
-            </button>
+            </motion.button>
           ))}
         </div>
 
         {picked && (
           <div className="space-y-3">
-            <div className="p-3.5 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] text-sm">
-              <strong>{ok ? 'Верно!' : `Лишнее слово — «${family.intruder}».`}</strong> {family.insightRu}
+            <div className="p-3.5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] text-sm">
+              <strong>{ok ? 'Spot on!' : `The odd one out was “${family.intruder}”.`}</strong> Root{' '}
+              <span className="font-mono font-semibold">{family.root}</span> carries the meaning of “{family.meaningEn}”
+              across related Russian Scripture words ({family.related.slice(0, 3).join(', ')}).
             </div>
             <div className="flex justify-end">
               <button
@@ -598,7 +659,7 @@ export const MiniGameEngine: React.FC<Props> = ({
                 onClick={() => onComplete({score: ok ? 100 : 50, correctCount: ok ? 1 : 0, totalQuestions: 1})}
                 className="btn-primary"
               >
-                Продолжить <ArrowRight className="w-4 h-4" />
+                Continue <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -623,12 +684,14 @@ export const MiniGameEngine: React.FC<Props> = ({
 
     const addLetter = (item: {id: string; ch: string}) => {
       if (checked !== 'idle') return;
+      playTapSound();
       setAvailable((a) => a.filter((x) => x.id !== item.id));
       setTyped((t) => [...t, item]);
     };
 
     const removeLetter = (item: {id: string; ch: string}) => {
       if (checked !== 'idle') return;
+      playTapSound();
       setTyped((t) => t.filter((x) => x.id !== item.id));
       setAvailable((a) => [...a, item]);
     };
@@ -637,37 +700,46 @@ export const MiniGameEngine: React.FC<Props> = ({
       const word = typed.map((t) => t.ch).join('');
       if (word === target) {
         setChecked('ok');
+        playCorrectSound();
         speak(target);
       } else {
         setChecked('gentle');
-        recordGentleMistake(`Написание: ${pair.en}`, target, pair.en);
+        playGentleWrongSound();
+        recordGentleMistake(`Spell the Russian word for “${pair.en}”`, target, pair.en);
       }
     };
 
     return (
       <div className="space-y-5">
         <div className="flex items-center justify-between">
-          <div className="text-xs text-[#596460] dark:text-[#98A6A1]">
-            {meta.titleRu} · Соберите русское слово по буквам
+          <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+            {meta.titleEn} · Spell the Russian word letter by letter
           </div>
-          <button type="button" onClick={() => speak(target, true)} className="btn-ghost text-xs">
-            <Volume2 className="w-4 h-4" /> Подсказка голосом
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              speak(target, true);
+            }}
+            className="btn-ghost text-xs"
+          >
+            <Volume2 className="w-4 h-4" /> Audio Hint
           </button>
         </div>
 
-        <div className="p-5 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] text-center space-y-3">
-          <div className="text-xs text-[#596460] dark:text-[#98A6A1]">Значение</div>
-          <div className="text-xl font-semibold">«{pair.en}»</div>
+        <div className="p-5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] text-center space-y-3">
+          <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">English Meaning</div>
+          <div className="text-xl font-semibold">“{pair.en}”</div>
           <div className="flex justify-center flex-wrap gap-1.5 min-h-[44px] pt-2">
             {typed.length === 0 ? (
-              <span className="text-xs text-[#8E9794]">Нажимайте на буквы ниже...</span>
+              <span className="text-xs text-[#8E9790]">Tap the Cyrillic tiles below...</span>
             ) : (
               typed.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => removeLetter(item)}
-                  className="w-10 h-10 rounded-lg bg-[#145F57] text-white font-serif text-lg font-bold cursor-pointer"
+                  className="w-10 h-10 rounded-xl bg-[#2D6A4F] text-white font-serif text-lg font-bold border-b-2 border-[#1E4B37] cursor-pointer"
                 >
                   {item.ch}
                 </button>
@@ -678,20 +750,23 @@ export const MiniGameEngine: React.FC<Props> = ({
 
         <div className="flex flex-wrap justify-center gap-2">
           {available.map((item) => (
-            <button
+            <motion.button
               key={item.id}
               type="button"
+              whileTap={{scale: 0.92}}
               onClick={() => addLetter(item)}
-              className="w-11 h-11 rounded-xl bg-white dark:bg-[#1C262C] border border-[#E5E2DA] dark:border-[#2C3A43] hover:border-[#145F57] font-serif text-lg font-semibold cursor-pointer"
+              className="w-11 h-11 rounded-xl bg-[#FFFDF8] dark:bg-[#1D2722] border border-[#E7DEC9] border-b-2 border-b-[#D5C9B0] dark:border-[#2C3A32] hover:border-[#2D6A4F] font-serif text-lg font-semibold cursor-pointer"
             >
               {item.ch}
-            </button>
+            </motion.button>
           ))}
         </div>
 
         {checked !== 'idle' && (
-          <div className="p-3 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] text-sm text-center">
-            {checked === 'ok' ? 'Безупречная орфография!' : `Правильное написание: «${addRussianStress(target)}»`}
+          <div className="p-3.5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] text-sm text-center font-medium">
+            {checked === 'ok'
+              ? 'Flawless Cyrillic spelling!'
+              : `Correct spelling: “${addRussianStress(target)}”`}
           </div>
         )}
 
@@ -699,17 +774,18 @@ export const MiniGameEngine: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => {
+              playTapSound();
               setAvailable(tiles);
               setTyped([]);
               setChecked('idle');
             }}
             className="btn-ghost text-xs"
           >
-            <RotateCcw className="w-4 h-4" /> Очистить
+            <RotateCcw className="w-4 h-4" /> Clear
           </button>
           {checked === 'idle' ? (
             <button type="button" onClick={verify} disabled={typed.length === 0} className="btn-primary">
-              Проверить
+              Check Spelling
             </button>
           ) : (
             <button
@@ -719,7 +795,7 @@ export const MiniGameEngine: React.FC<Props> = ({
               }
               className="btn-primary"
             >
-              Далее <ArrowRight className="w-4 h-4" />
+              Continue <ArrowRight className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -729,7 +805,18 @@ export const MiniGameEngine: React.FC<Props> = ({
 
   // ==================== 8. STRESS HUNTER ====================
   if (gameId === 'stress-hunter') {
-    const candidates = ['любовь', 'благодать', 'истина', 'мудрость', 'начале', 'радуйтесь', 'молитесь', 'пастырь', 'спасение', 'творение'];
+    const candidates = [
+      'любовь',
+      'благодать',
+      'истина',
+      'мудрость',
+      'начале',
+      'радуйтесь',
+      'молитесь',
+      'пастырь',
+      'спасение',
+      'творение',
+    ];
     const word = useMemo(() => {
       const fromVerse = primaryVerse.ruText
         .split(/\s+/)
@@ -747,23 +834,33 @@ export const MiniGameEngine: React.FC<Props> = ({
       if (!/[аеёиоуыэюя]/i.test(word[idx])) return;
       setPickedIdx(idx);
       speak(word);
-      if (idx !== stressedIdx) {
-        recordGentleMistake(`Ударение в слове ${word}`, addRussianStress(word), 'Ударная гласная');
+      if (idx === stressedIdx) {
+        playCorrectSound();
+      } else {
+        playGentleWrongSound();
+        recordGentleMistake(`Russian word stress in ${word}`, addRussianStress(word), 'Stressed vowel');
       }
     };
 
     return (
       <div className="space-y-5">
         <div className="flex items-center justify-between">
-          <span className="text-xs text-[#596460] dark:text-[#98A6A1]">
-            {meta.titleRu} · Нажмите на ударную гласную
+          <span className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+            {meta.titleEn} · Tap the stressed Russian vowel
           </span>
-          <button type="button" onClick={() => speak(word, true)} className="btn-ghost text-xs">
-            <Volume2 className="w-4 h-4" /> Послушать
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              speak(word, true);
+            }}
+            className="btn-ghost text-xs"
+          >
+            <Volume2 className="w-4 h-4" /> Listen
           </button>
         </div>
 
-        <div className="p-6 rounded-2xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] flex justify-center flex-wrap gap-1.5">
+        <div className="p-6 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex justify-center flex-wrap gap-1.5">
           {word.split('').map((ch, idx) => {
             const isVowel = /[аеёиоуыэюя]/i.test(ch);
             const isTarget = idx === stressedIdx;
@@ -776,14 +873,14 @@ export const MiniGameEngine: React.FC<Props> = ({
                 onClick={() => handleTap(idx)}
                 className={`w-11 h-13 rounded-xl font-serif text-2xl font-bold transition ${
                   !isVowel
-                    ? 'text-[#7A8480] cursor-default'
+                    ? 'text-[#7D877E] cursor-default'
                     : pickedIdx === null
-                    ? 'bg-white dark:bg-[#1C262C] border border-[#145F57]/40 hover:bg-[#145F57] hover:text-white cursor-pointer'
+                    ? 'bg-[#FFFDF8] dark:bg-[#1D2722] border border-[#2D6A4F]/40 hover:bg-[#2D6A4F] hover:text-white cursor-pointer'
                     : isTarget
-                    ? 'bg-[#145F57] text-white'
+                    ? 'bg-[#2D6A4F] text-white'
                     : isPicked
-                    ? 'bg-[#B87A24] text-white'
-                    : 'bg-white/60 dark:bg-[#1C262C]/50 opacity-50'
+                    ? 'bg-[#D98A2B] text-white'
+                    : 'bg-white/60 dark:bg-[#1D2722]/50 opacity-50'
                 }`}
               >
                 {ch}
@@ -794,15 +891,15 @@ export const MiniGameEngine: React.FC<Props> = ({
 
         {pickedIdx !== null && (
           <div className="flex items-center justify-between">
-            <span className="text-sm">
-              {ok ? `Точно! ${addRussianStress(word)}` : `Правильное ударение: ${addRussianStress(word)}`}
+            <span className="text-sm font-medium">
+              {ok ? `Exact stress! ${addRussianStress(word)}` : `Correct stress: ${addRussianStress(word)}`}
             </span>
             <button
               type="button"
               onClick={() => onComplete({score: ok ? 100 : 45, correctCount: ok ? 1 : 0, totalQuestions: 1})}
               className="btn-primary"
             >
-              Далее <ArrowRight className="w-4 h-4" />
+              Continue <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         )}
@@ -835,8 +932,10 @@ export const MiniGameEngine: React.FC<Props> = ({
     const handleCatch = (orb: {word: string; isTarget: boolean}) => {
       if (done || caught.includes(orb.word) || misses.includes(orb.word)) return;
       if (orb.isTarget) {
+        playCorrectSound();
         setCaught((c) => [...c, orb.word]);
       } else {
+        playGentleWrongSound();
         setMisses((m) => [...m, orb.word]);
       }
     };
@@ -844,15 +943,15 @@ export const MiniGameEngine: React.FC<Props> = ({
     return (
       <div className="space-y-4">
         <div className="space-y-1">
-          <div className="text-xs text-[#596460] dark:text-[#98A6A1]">
-            {meta.titleRu} · Поймайте все слова из стиха ({caught.length}/{targetWords.length})
+          <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+            {meta.titleEn} · Catch all Russian words that appear in this verse ({caught.length}/{targetWords.length})
           </div>
-          <p className="font-serif italic text-sm text-[#353E3B] dark:text-[#CBD3CF]">
-            «{primaryVerse.parallelText}»
+          <p className="font-serif italic text-sm text-[#3F4A41] dark:text-[#D1DACF]">
+            “{primaryVerse.parallelText}”
           </p>
         </div>
 
-        <div className="relative min-h-[190px] p-5 rounded-2xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] flex flex-wrap items-center justify-center gap-3 overflow-hidden">
+        <div className="relative min-h-[190px] p-5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap items-center justify-center gap-3 overflow-hidden">
           {orbs.map((orb, idx) => {
             const isCaught = caught.includes(orb.word);
             const isMiss = misses.includes(orb.word);
@@ -865,10 +964,10 @@ export const MiniGameEngine: React.FC<Props> = ({
                 onClick={() => handleCatch(orb)}
                 className={`px-4 py-2.5 rounded-2xl border font-serif text-base transition cursor-pointer ${
                   isCaught
-                    ? 'bg-[#145F57] text-white border-[#145F57]'
+                    ? 'bg-[#2D6A4F] text-white border-[#2D6A4F]'
                     : isMiss
-                    ? 'bg-[#FDF6E7] dark:bg-[#2A2213] border-[#B87A24] opacity-50'
-                    : 'bg-white dark:bg-[#1C262C] border-[#E5E2DA] dark:border-[#2C3A43] hover:border-[#145F57]'
+                    ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#D98A2B] opacity-50'
+                    : 'bg-[#FFFDF8] dark:bg-[#1D2722] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
                 }`}
               >
                 {orb.word}
@@ -879,21 +978,21 @@ export const MiniGameEngine: React.FC<Props> = ({
 
         {done && (
           <div className="flex items-center justify-between">
-            <span className="text-sm text-[#145F57] dark:text-[#34B3A0] font-medium flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4" /> Все слова пойманы!
+            <span className="text-sm text-[#2D6A4F] dark:text-[#66BA93] font-semibold flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4" /> All verse words caught!
             </span>
             <button
               type="button"
               onClick={() =>
                 onComplete({
-                  score: Math.max(50, 100 - misses.length * 15),
+                  score: Math.max(55, 100 - misses.length * 15),
                   correctCount: targetWords.length,
                   totalQuestions: targetWords.length,
                 })
               }
               className="btn-primary"
             >
-              Далее <ArrowRight className="w-4 h-4" />
+              Continue <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         )}
@@ -903,7 +1002,10 @@ export const MiniGameEngine: React.FC<Props> = ({
 
   // ==================== 10. CONTEXT DETECTIVE ====================
   const tokens = primaryVerse.ruText.split(/\s+/).filter(Boolean);
-  const corruptIdx = useMemo(() => Math.min(tokens.length - 1, Math.max(0, Math.floor(tokens.length / 2))), [tokens.length]);
+  const corruptIdx = useMemo(
+    () => Math.min(tokens.length - 1, Math.max(0, Math.floor(tokens.length / 2))),
+    [tokens.length]
+  );
   const originalWord = tokens[corruptIdx] ?? 'свет';
   const intruderWord = useMemo(() => {
     const cleanOrig = originalWord.replace(/[^а-яА-ЯёЁ]/g, '').toLowerCase();
@@ -916,23 +1018,26 @@ export const MiniGameEngine: React.FC<Props> = ({
   const inspectWord = (idx: number) => {
     if (foundIdx !== null) return;
     setFoundIdx(idx);
-    if (idx !== corruptIdx) {
-      recordGentleMistake('Следопыт контекста', primaryVerse.ruText, primaryVerse.parallelText);
+    if (idx === corruptIdx) {
+      playCorrectSound();
+    } else {
+      playGentleWrongSound();
+      recordGentleMistake('Context Detective', primaryVerse.ruText, primaryVerse.parallelText);
     }
   };
 
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <div className="text-xs text-[#596460] dark:text-[#98A6A1]">
-          {meta.titleRu} · Нажмите на слово, которое исказил переписчик
+        <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+          {meta.titleEn} · Tap the Russian word that was altered by a copyist
         </div>
-        <p className="font-serif italic text-sm text-[#353E3B] dark:text-[#CBD3CF]">
-          Смысл оригинала: «{primaryVerse.parallelText}»
+        <p className="font-serif italic text-sm text-[#3F4A41] dark:text-[#D1DACF]">
+          True English meaning: “{primaryVerse.parallelText}”
         </p>
       </div>
 
-      <div className="p-5 rounded-xl bg-[#F8F7F4] dark:bg-[#11181C] border border-[#E5E2DA] dark:border-[#26323A] flex flex-wrap gap-1.5">
+      <div className="p-5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap gap-1.5">
         {tokens.map((tok, i) => {
           const displayed = i === corruptIdx ? intruderWord : tok;
           const isPicked = foundIdx === i;
@@ -942,13 +1047,13 @@ export const MiniGameEngine: React.FC<Props> = ({
               key={i}
               type="button"
               onClick={() => inspectWord(i)}
-              className={`px-2.5 py-1.5 rounded-lg font-serif text-lg transition cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-xl font-serif text-lg transition cursor-pointer ${
                 foundIdx === null
-                  ? 'hover:bg-[#B87A24]/15'
+                  ? 'hover:bg-[#D98A2B]/15'
                   : isRealError
-                  ? 'bg-[#EAF5F2] dark:bg-[#122925] text-[#145F57] dark:text-[#34B3A0] font-semibold'
+                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] font-semibold'
                   : isPicked
-                  ? 'bg-[#FDF6E7] dark:bg-[#2A2213] text-[#9A5B13]'
+                  ? 'bg-[#FDF4E2] dark:bg-[#2C2212] text-[#9A5B13]'
                   : 'opacity-60'
               }`}
             >
@@ -959,19 +1064,19 @@ export const MiniGameEngine: React.FC<Props> = ({
       </div>
 
       {foundIdx !== null && (
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <span className="text-sm flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-[#B87A24]" />
+            <Sparkles className="w-4 h-4 text-[#D98A2B] shrink-0" />
             {ok
-              ? `Точно! «${intruderWord}» исправлено на «${originalWord}».`
-              : `Искажено было слово «${intruderWord}» (в оригинале: «${originalWord}»).`}
+              ? `Sharp eye! “${intruderWord}” restored to “${originalWord}”.`
+              : `The altered word was “${intruderWord}” (original: “${originalWord}”).`}
           </span>
           <button
             type="button"
             onClick={() => onComplete({score: ok ? 100 : 45, correctCount: ok ? 1 : 0, totalQuestions: 1})}
             className="btn-primary"
           >
-            Завершить <ArrowRight className="w-4 h-4" />
+            Continue <ArrowRight className="w-4 h-4" />
           </button>
         </div>
       )}

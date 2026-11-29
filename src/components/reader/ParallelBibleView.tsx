@@ -30,6 +30,7 @@ import {useApp} from '../../store/AppContext';
 import {WordInspectorSheet} from '../common/WordInspectorSheet';
 import {PronunciationModal} from '../common/PronunciationModal';
 import {OfflineManagerModal} from './OfflineManagerModal';
+import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 
 const PARALLEL_FONT_CLASSES: Record<string, string> = {
   serif: 'font-serif',
@@ -53,7 +54,6 @@ export const ParallelBibleView: React.FC = () => {
   const [pronounceVerse, setPronounceVerse] = useState<BibleVerseItem | null>(null);
   const [speakingVerseNum, setSpeakingVerseNum] = useState<number | null>(null);
 
-  // Search & Random Verse
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<
@@ -94,17 +94,21 @@ export const ParallelBibleView: React.FC = () => {
   }, [bookId, chapter, settings.ruTranslation, settings.parallelTranslation, settings.parallelDir]);
 
   const ruTranslations = useMemo(() => {
-    const list = translations.filter((tr) => /rus|рус/i.test(tr.language) || ['BTI', 'SYNOD', 'NRT'].includes(tr.short_name));
+    const list = translations.filter(
+      (tr) => /rus|рус/i.test(tr.language) || ['BTI', 'SYNOD', 'NRT'].includes(tr.short_name)
+    );
     return list.length > 0 ? list : FALLBACK_TRANSLATIONS.filter((tr) => tr.language === 'Russian');
   }, [translations]);
 
   const handleBookChange = (nextBookId: number) => {
+    playTapSound();
     setBookId(nextBookId);
     setChapter(1);
     setRandomVerse(null);
   };
 
   const handlePrevChapter = () => {
+    playTapSound();
     if (chapter > 1) {
       setChapter(chapter - 1);
     } else if (bookId > 1) {
@@ -117,6 +121,7 @@ export const ParallelBibleView: React.FC = () => {
   };
 
   const handleNextChapter = () => {
+    playTapSound();
     if (chapter < currentBook.chapters) {
       setChapter(chapter + 1);
     } else if (bookId < 66) {
@@ -128,6 +133,7 @@ export const ParallelBibleView: React.FC = () => {
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim().length < 2) return;
+    playTapSound();
     setSearching(true);
     const rows = await searchBollsText(settings.ruTranslation, searchQuery);
     setSearchResults(rows);
@@ -135,11 +141,13 @@ export const ParallelBibleView: React.FC = () => {
   };
 
   const handleRandom = async () => {
+    playTapSound();
     const v = await fetchRandomVerse(settings.ruTranslation, settings.parallelTranslation);
     setRandomVerse(v);
   };
 
   const handleSpeakVerse = async (v: BibleVerseItem, slow = false) => {
+    playTapSound();
     setSpeakingVerseNum(v.verse);
     await speakRussian(v.ruText, {
       engine: settings.ttsEngine,
@@ -169,22 +177,22 @@ export const ParallelBibleView: React.FC = () => {
           {/* Book + Chapter Pickers */}
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="Выбор книги Библии"
+              aria-label="Choose Bible book"
               value={bookId}
               onChange={(e) => handleBookChange(Number(e.target.value))}
-              className="px-3 py-2 rounded-xl border border-[#D8D4C9] dark:border-[#2D3B44] bg-[#F8F7F4] dark:bg-[#131A1E] text-sm font-semibold focus:outline-none focus:border-[#145F57]"
+              className="px-3 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-sm font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
-              <optgroup label="Ветхий Завет (39)">
+              <optgroup label="Old Testament (39 Books)">
                 {BIBLE_BOOKS.filter((b) => b.testament === 'OT').map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.nameRu}
+                    {b.nameEn}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="Новый Завет (27)">
+              <optgroup label="New Testament (27 Books)">
                 {BIBLE_BOOKS.filter((b) => b.testament === 'NT').map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.nameRu}
+                    {b.nameEn}
                   </option>
                 ))}
               </optgroup>
@@ -194,28 +202,28 @@ export const ParallelBibleView: React.FC = () => {
               <button
                 type="button"
                 onClick={handlePrevChapter}
-                className="p-2 rounded-xl border border-[#D8D4C9] dark:border-[#2D3B44] hover:bg-[#EFECE5] dark:hover:bg-[#1D272D] cursor-pointer"
-                aria-label="Предыдущая глава"
+                className="p-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+                aria-label="Previous chapter"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <select
-                aria-label="Выбор главы"
+                aria-label="Choose chapter"
                 value={chapter}
                 onChange={(e) => setChapter(Number(e.target.value))}
-                className="px-2.5 py-2 rounded-xl border border-[#D8D4C9] dark:border-[#2D3B44] bg-[#F8F7F4] dark:bg-[#131A1E] text-sm font-semibold tabular-nums focus:outline-none focus:border-[#145F57]"
+                className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-sm font-semibold tabular-nums focus:outline-none focus:border-[#2D6A4F]"
               >
                 {Array.from({length: currentBook.chapters}, (_, i) => i + 1).map((ch) => (
                   <option key={ch} value={ch}>
-                    Гл. {ch}
+                    Ch. {ch}
                   </option>
                 ))}
               </select>
               <button
                 type="button"
                 onClick={handleNextChapter}
-                className="p-2 rounded-xl border border-[#D8D4C9] dark:border-[#2D3B44] hover:bg-[#EFECE5] dark:hover:bg-[#1D272D] cursor-pointer"
-                aria-label="Следующая глава"
+                className="p-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+                aria-label="Next chapter"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -225,10 +233,10 @@ export const ParallelBibleView: React.FC = () => {
           {/* Translation Selectors (BTI / BSB default) */}
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="Русский перевод"
+              aria-label="Russian study translation"
               value={settings.ruTranslation}
               onChange={(e) => updateSettings({ruTranslation: e.target.value})}
-              className="px-2.5 py-2 rounded-xl border border-[#D8D4C9] dark:border-[#2D3B44] bg-white dark:bg-[#131A1E] text-xs font-mono font-semibold focus:outline-none focus:border-[#145F57]"
+              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
               {ruTranslations.map((tr) => (
                 <option key={tr.short_name} value={tr.short_name}>
@@ -238,10 +246,10 @@ export const ParallelBibleView: React.FC = () => {
             </select>
 
             <select
-              aria-label="Параллельный перевод"
+              aria-label="Parallel translation"
               value={settings.parallelTranslation}
               onChange={(e) => handleParallelTrChange(e.target.value)}
-              className="px-2.5 py-2 rounded-xl border border-[#D8D4C9] dark:border-[#2D3B44] bg-white dark:bg-[#131A1E] text-xs font-mono font-semibold focus:outline-none focus:border-[#145F57] max-w-[210px]"
+              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F] max-w-[210px]"
             >
               {translations.map((tr) => (
                 <option key={tr.short_name} value={tr.short_name}>
@@ -253,97 +261,103 @@ export const ParallelBibleView: React.FC = () => {
         </div>
 
         {/* Secondary Compact Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#EFECE5] dark:border-[#243038]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#EFE7D4] dark:border-[#25312A]">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                updateSettings({readerMode: settings.readerMode === 'columns' ? 'stacked' : 'columns'})
-              }
+              onClick={() => {
+                playTapSound();
+                updateSettings({readerMode: settings.readerMode === 'columns' ? 'stacked' : 'columns'});
+              }}
               className="btn-secondary text-xs py-1.5 px-3"
             >
               {settings.readerMode === 'columns' ? (
                 <>
                   <Columns2 className="w-3.5 h-3.5" />
-                  <span>Колонки</span>
+                  <span>Columns</span>
                 </>
               ) : (
                 <>
                   <Rows2 className="w-3.5 h-3.5" />
-                  <span>Построчно</span>
+                  <span>Stacked</span>
                 </>
               )}
             </button>
 
             <button
               type="button"
-              onClick={() => updateSettings({showStressMarks: !settings.showStressMarks})}
-              className={`text-xs py-1.5 px-3 rounded-xl font-medium border transition cursor-pointer whitespace-nowrap ${
+              onClick={() => {
+                playTapSound();
+                updateSettings({showStressMarks: !settings.showStressMarks});
+              }}
+              className={`text-xs py-1.5 px-3 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap ${
                 settings.showStressMarks
-                  ? 'bg-[#EAF5F2] dark:bg-[#122925] border-[#145F57] text-[#145F57] dark:text-[#66D7C6]'
-                  : 'border-[#D8D4C9] dark:border-[#2D3B44] text-[#596460] dark:text-[#98A6A1]'
+                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
-              Ударе́ния: {settings.showStressMarks ? 'Вкл' : 'Выкл'}
+              Stress Marks: {settings.showStressMarks ? 'On' : 'Off'}
             </button>
 
             <button
               type="button"
-              onClick={() => setShowTypography((v) => !v)}
+              onClick={() => {
+                playTapSound();
+                setShowTypography((v) => !v);
+              }}
               className="btn-secondary text-xs py-1.5 px-3"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Шрифты</span>
+              <span>Fonts</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleRandom}
-              className="btn-secondary text-xs py-1.5 px-3"
-            >
+            <button type="button" onClick={handleRandom} className="btn-secondary text-xs py-1.5 px-3">
               <Shuffle className="w-3.5 h-3.5" />
-              <span>Случайный стих</span>
+              <span>Random Verse</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setShowOfflineModal(true)}
+              onClick={() => {
+                playTapSound();
+                setShowOfflineModal(true);
+              }}
               className="btn-secondary text-xs py-1.5 px-3"
             >
               <HardDrive className="w-3.5 h-3.5" />
-              <span>Офлайн-пакеты</span>
+              <span>Offline Packs</span>
             </button>
           </div>
 
           <form onSubmit={handleSearch} className="flex items-center gap-1.5 w-full sm:w-auto">
             <div className="relative flex-1 sm:w-56">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#7D8783]" />
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#7D877E]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Поиск по Писанию..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-[#D8D4C9] dark:border-[#2D3B44] bg-[#F8F7F4] dark:bg-[#131A1E] text-xs focus:outline-none focus:border-[#145F57]"
+                placeholder="Search Russian Scripture..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-xs focus:outline-none focus:border-[#2D6A4F]"
               />
             </div>
             <button type="submit" disabled={searching} className="btn-primary text-xs py-1.5 px-3">
-              {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Найти'}
+              {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Search'}
             </button>
           </form>
         </div>
 
         {/* Collapsible Independent Typography Controls */}
         {showTypography && (
-          <div className="pt-3 border-t border-[#EFECE5] dark:border-[#243038] grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div className="space-y-2">
-              <div className="font-semibold text-[#145F57] dark:text-[#34B3A0]">
-                Русский текст ({settings.ruTranslation})
+              <div className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+                Russian Text ({settings.ruTranslation})
               </div>
               <div className="flex items-center gap-3">
                 <select
                   value={settings.ruFontFamily}
                   onChange={(e) => updateSettings({ruFontFamily: e.target.value as 'serif' | 'sans'})}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#D8D4C9] dark:border-[#2D3B44] bg-white dark:bg-[#131A1E]"
+                  className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18]"
                 >
                   <option value="serif">Literata (Serif)</option>
                   <option value="sans">Plus Jakarta (Sans)</option>
@@ -356,15 +370,15 @@ export const ParallelBibleView: React.FC = () => {
                     max={30}
                     value={settings.ruFontSize}
                     onChange={(e) => updateSettings({ruFontSize: Number(e.target.value)})}
-                    className="flex-1 accent-[#145F57]"
+                    className="flex-1 accent-[#2D6A4F]"
                   />
                 </label>
               </div>
             </div>
 
             <div className="space-y-2">
-              <div className="font-semibold text-[#B87A24] dark:text-[#E3AD54]">
-                Параллельный текст ({settings.parallelTranslation})
+              <div className="font-semibold text-[#C7791C] dark:text-[#E7AD56]">
+                Parallel Text ({settings.parallelTranslation})
               </div>
               <div className="flex items-center gap-3">
                 <select
@@ -374,13 +388,13 @@ export const ParallelBibleView: React.FC = () => {
                       parallelFontFamily: e.target.value as 'serif' | 'sans' | 'arabic' | 'hebrew' | 'cjk',
                     })
                   }
-                  className="px-2.5 py-1.5 rounded-lg border border-[#D8D4C9] dark:border-[#2D3B44] bg-white dark:bg-[#131A1E]"
+                  className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18]"
                 >
                   <option value="serif">Serif (Latin/Cyrillic)</option>
                   <option value="sans">Sans-Serif</option>
                   <option value="arabic">Arabic (RTL)</option>
                   <option value="hebrew">Hebrew (RTL)</option>
-                  <option value="cjk">CJK (中文/日本語)</option>
+                  <option value="cjk">CJK (Chinese/Japanese)</option>
                 </select>
                 <label className="flex items-center gap-2 flex-1">
                   <span className="tabular-nums w-10">{settings.parallelFontSize}px</span>
@@ -390,7 +404,7 @@ export const ParallelBibleView: React.FC = () => {
                     max={28}
                     value={settings.parallelFontSize}
                     onChange={(e) => updateSettings({parallelFontSize: Number(e.target.value)})}
-                    className="flex-1 accent-[#B87A24]"
+                    className="flex-1 accent-[#D98A2B]"
                   />
                 </label>
               </div>
@@ -401,22 +415,22 @@ export const ParallelBibleView: React.FC = () => {
 
       {/* Random Verse Spotlight */}
       {randomVerse && (
-        <section className="surface-card p-5 bg-[#FDF6E7]/60 dark:bg-[#221D12] border-[#E3AD54]/60 space-y-3">
+        <section className="surface-card p-5 bg-[#FDF4E2]/70 dark:bg-[#261F13] border-[#E7AD56]/60 space-y-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#8A5A11] dark:text-[#E3AD54]">
-              Случайный стих · {formatVerseRef(randomVerse.book, randomVerse.chapter, randomVerse.verse)}
+            <span className="font-semibold text-[#9A5E14] dark:text-[#E7AD56]">
+              Random Verse · {formatVerseRef(randomVerse.book, randomVerse.chapter, randomVerse.verse, 'en')}
             </span>
             <button
               type="button"
               onClick={() => setRandomVerse(null)}
               className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
-              aria-label="Скрыть случайный стих"
+              aria-label="Hide random verse"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
           <p className="font-serif text-lg leading-relaxed">{randomVerse.ruText}</p>
-          <p dir={randomVerse.parallelDir} className="text-sm text-[#4C5652] dark:text-[#A9B5B0]">
+          <p dir={randomVerse.parallelDir} className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]">
             {randomVerse.parallelText}
           </p>
           <div className="flex gap-2">
@@ -429,7 +443,7 @@ export const ParallelBibleView: React.FC = () => {
               }}
               className="btn-secondary text-xs py-1.5 px-3"
             >
-              Открыть главу
+              Open Chapter
             </button>
             <button
               type="button"
@@ -437,7 +451,7 @@ export const ParallelBibleView: React.FC = () => {
               className="btn-secondary text-xs py-1.5 px-3"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              <span>Озвучить</span>
+              <span>Listen</span>
             </button>
           </div>
         </section>
@@ -448,17 +462,17 @@ export const ParallelBibleView: React.FC = () => {
         <section className="surface-card p-4 space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold">
-              Результаты поиска «{searchQuery}» ({searchResults.length})
+              Search Results for “{searchQuery}” ({searchResults.length})
             </span>
             <button
               type="button"
               onClick={() => setSearchResults([])}
-              className="text-[#596460] hover:text-[#1A201E] dark:hover:text-white cursor-pointer"
+              className="text-[#6B766C] hover:text-[#222B24] dark:hover:text-white cursor-pointer"
             >
-              Очистить
+              Clear
             </button>
           </div>
-          <div className="max-h-60 overflow-y-auto divide-y divide-[#EFECE5] dark:divide-[#243038]">
+          <div className="max-h-60 overflow-y-auto divide-y divide-[#EFE7D4] dark:divide-[#25312A]">
             {searchResults.map((hit, idx) => (
               <button
                 key={`${hit.book}-${hit.chapter}-${hit.verse}-${idx}`}
@@ -468,10 +482,10 @@ export const ParallelBibleView: React.FC = () => {
                   setChapter(hit.chapter);
                   setSearchResults([]);
                 }}
-                className="w-full py-2.5 text-left hover:bg-[#F8F7F4] dark:hover:bg-[#131A1E] px-2 rounded-lg transition cursor-pointer"
+                className="w-full py-2.5 text-left hover:bg-[#F7F1E4] dark:hover:bg-[#151C18] px-2 rounded-lg transition cursor-pointer"
               >
-                <div className="text-xs font-semibold text-[#145F57] dark:text-[#34B3A0]">
-                  {formatVerseRef(hit.book, hit.chapter, hit.verse)}
+                <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+                  {formatVerseRef(hit.book, hit.chapter, hit.verse, 'en')}
                 </div>
                 <div className="text-sm line-clamp-2 mt-0.5">{hit.text}</div>
               </button>
@@ -481,21 +495,21 @@ export const ParallelBibleView: React.FC = () => {
       )}
 
       {/* Chapter Title */}
-      <div className="flex items-baseline justify-between gap-2 px-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
         <h1 className="font-serif text-2xl sm:text-3xl font-bold">
-          {currentBook.nameRu}, глава {chapter}
+          {currentBook.nameEn}, Chapter {chapter}
         </h1>
-        <span className="text-xs text-[#596460] dark:text-[#98A6A1]">
-          Нажмите на любое русское слово для словаря и ударения
+        <span className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+          Tap any Russian word to view stress, grammar, and lexicon roots
         </span>
       </div>
 
       {/* Parallel Verses List */}
       {loading ? (
         <div className="surface-card p-12 text-center space-y-3">
-          <Loader2 className="w-7 h-7 animate-spin text-[#145F57] dark:text-[#34B3A0] mx-auto" />
-          <p className="text-sm text-[#596460] dark:text-[#98A6A1]">
-            Загружаем {currentBook.nameRu} {chapter} ({settings.ruTranslation} / {settings.parallelTranslation})...
+          <Loader2 className="w-7 h-7 animate-spin text-[#2D6A4F] dark:text-[#66BA93] mx-auto" />
+          <p className="text-sm text-[#6B766C] dark:text-[#98A69C]">
+            Loading {currentBook.nameEn} {chapter} ({settings.ruTranslation} / {settings.parallelTranslation})...
           </p>
         </div>
       ) : (
@@ -508,7 +522,7 @@ export const ParallelBibleView: React.FC = () => {
             return (
               <article
                 key={v.verse}
-                className="surface-card p-4 sm:p-5 space-y-3 hover:border-[#D2CEC4] dark:hover:border-[#34444F] transition"
+                className="surface-card p-4 sm:p-5 space-y-3 hover:border-[#D5C9B0] dark:hover:border-[#36473D] transition"
               >
                 <div
                   className={
@@ -519,7 +533,7 @@ export const ParallelBibleView: React.FC = () => {
                 >
                   {/* Russian Column */}
                   <div className="flex items-start gap-2.5">
-                    <span className="text-xs font-mono font-bold text-[#145F57] dark:text-[#34B3A0] pt-1.5 tabular-nums w-6 shrink-0">
+                    <span className="text-xs font-mono font-bold text-[#2D6A4F] dark:text-[#66BA93] pt-1.5 tabular-nums w-6 shrink-0">
                       {v.verse}
                     </span>
                     <p
@@ -534,8 +548,11 @@ export const ParallelBibleView: React.FC = () => {
                             {tok.clean ? (
                               <button
                                 type="button"
-                                onClick={() => setInspected({token: tok, verse: v})}
-                                className="inline rounded px-0.5 -mx-0.5 hover:bg-[#EAF5F2] dark:hover:bg-[#19332F] hover:text-[#145F57] dark:hover:text-[#57D3C2] transition cursor-pointer"
+                                onClick={() => {
+                                  playTapSound();
+                                  setInspected({token: tok, verse: v});
+                                }}
+                                className="inline rounded px-0.5 -mx-0.5 hover:bg-[#E9F5EE] dark:hover:bg-[#193326] hover:text-[#2D6A4F] dark:hover:text-[#7AD4A6] transition cursor-pointer"
                               >
                                 {wordText}
                               </button>
@@ -550,9 +567,9 @@ export const ParallelBibleView: React.FC = () => {
                   {/* Parallel Translation Column */}
                   <div
                     dir={v.parallelDir ?? settings.parallelDir}
-                    className={`text-[#4C5652] dark:text-[#A9B5B0] ${
+                    className={`text-[#4F5B52] dark:text-[#B1BDB4] ${
                       settings.readerMode === 'columns'
-                        ? 'md:border-l md:border-[#EFECE5] dark:md:border-[#243038] md:pl-5'
+                        ? 'md:border-l md:border-[#EFE7D4] dark:md:border-[#25312A] md:pl-5'
                         : 'pl-8'
                     } ${PARALLEL_FONT_CLASSES[settings.parallelFontFamily] ?? 'font-serif'}`}
                     style={{fontSize: `${settings.parallelFontSize}px`, lineHeight: 1.65}}
@@ -562,51 +579,55 @@ export const ParallelBibleView: React.FC = () => {
                 </div>
 
                 {/* Subtle Per-Verse Action Bar */}
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F2EFE8] dark:border-[#1E282E] pl-8 text-xs">
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F4EFE3] dark:border-[#222C26] pl-8 text-xs">
                   <button
                     type="button"
                     onClick={() => handleSpeakVerse(v, false)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[#EFECE5] dark:hover:bg-[#1D272D] transition cursor-pointer ${
-                      isSpeaking ? 'text-[#B87A24] font-semibold' : 'text-[#596460] dark:text-[#98A6A1]'
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer ${
+                      isSpeaking ? 'text-[#C7791C] font-semibold' : 'text-[#6B766C] dark:text-[#98A69C]'
                     }`}
                   >
                     <Volume2 className="w-3.5 h-3.5" />
-                    <span>Озвучить</span>
+                    <span>Listen</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleSpeakVerse(v, true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#596460] dark:text-[#98A6A1] hover:bg-[#EFECE5] dark:hover:bg-[#1D272D] transition cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
                   >
-                    <span>Медленно</span>
+                    <span>Slow</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => setPronounceVerse(v)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#596460] dark:text-[#98A6A1] hover:bg-[#EFECE5] dark:hover:bg-[#1D272D] transition cursor-pointer"
+                    onClick={() => {
+                      playTapSound();
+                      setPronounceVerse(v);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
                   >
                     <Mic className="w-3.5 h-3.5" />
-                    <span>Произношение</span>
+                    <span>Speak</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={saved}
-                    onClick={() =>
+                    onClick={() => {
+                      playCorrectSound();
                       addOrUpdateSrsCard({
                         id: srsId,
                         type: 'verse',
                         frontRu: v.ruText,
                         backTranslation: v.parallelText,
-                        contextRef: formatVerseRef(v.book, v.chapter, v.verse),
-                      })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#596460] dark:text-[#98A6A1] hover:bg-[#EFECE5] dark:hover:bg-[#1D272D] transition cursor-pointer disabled:text-[#145F57] dark:disabled:text-[#34B3A0]"
+                        contextRef: formatVerseRef(v.book, v.chapter, v.verse, 'en'),
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer disabled:text-[#2D6A4F] dark:disabled:text-[#66BA93]"
                   >
                     {saved ? <BookmarkCheck className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
-                    <span>{saved ? 'В SRS' : 'В повторение'}</span>
+                    <span>{saved ? 'In Deck' : 'Save to Review'}</span>
                   </button>
                 </div>
               </article>
@@ -619,10 +640,10 @@ export const ParallelBibleView: React.FC = () => {
       <div className="flex items-center justify-between pt-2">
         <button type="button" onClick={handlePrevChapter} className="btn-secondary text-xs">
           <ChevronLeft className="w-4 h-4" />
-          <span>Предыдущая глава</span>
+          <span>Previous Chapter</span>
         </button>
         <button type="button" onClick={handleNextChapter} className="btn-primary text-xs">
-          <span>Следующая глава</span>
+          <span>Next Chapter</span>
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
@@ -631,7 +652,7 @@ export const ParallelBibleView: React.FC = () => {
       {inspected && (
         <WordInspectorSheet
           token={inspected.token}
-          verseRef={formatVerseRef(inspected.verse.book, inspected.verse.chapter, inspected.verse.verse)}
+          verseRef={formatVerseRef(inspected.verse.book, inspected.verse.chapter, inspected.verse.verse, 'en')}
           verseRuText={inspected.verse.ruText}
           parallelHint={inspected.verse.parallelText}
           onClose={() => setInspected(null)}
@@ -641,7 +662,7 @@ export const ParallelBibleView: React.FC = () => {
       {pronounceVerse && (
         <PronunciationModal
           ruText={pronounceVerse.ruText}
-          verseRef={formatVerseRef(pronounceVerse.book, pronounceVerse.chapter, pronounceVerse.verse)}
+          verseRef={formatVerseRef(pronounceVerse.book, pronounceVerse.chapter, pronounceVerse.verse, 'en')}
           onClose={() => setPronounceVerse(null)}
         />
       )}

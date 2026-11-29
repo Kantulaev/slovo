@@ -40,7 +40,7 @@ export const BIBLE_BOOKS: BibleBookMeta[] = RAW_BOOKS.map(([id, nameRu, shortRu,
 
 export const BOOK_MAP = new Map<number, BibleBookMeta>(BIBLE_BOOKS.map((b) => [b.id, b]));
 
-export function formatVerseRef(book: number, chapter: number, verse: number, lang: string = 'ru'): string {
+export function formatVerseRef(book: number, chapter: number, verse: number, lang: string = 'en'): string {
   const b = BOOK_MAP.get(book);
   const name = lang === 'ru' ? (b?.shortRu ?? `Кн.${book}`) : (b?.nameEn ?? `Book ${book}`);
   return `${name} ${chapter}:${verse}`;

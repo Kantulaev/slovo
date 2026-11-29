@@ -12,16 +12,16 @@ export class ErrorBoundary extends React.Component<{children: React.ReactNode}, 
   }
 
   static getDerivedStateFromError(error: Error): State {
-    return {hasError: true, message: error?.message || 'Произошла непредвиденная ошибка.'};
+    return {hasError: true, message: error?.message || 'An unexpected error occurred.'};
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-[#F8F7F4] dark:bg-[#0F1417] text-[#1A201E] dark:text-[#EEF1EE]">
+        <div className="min-h-screen flex items-center justify-center p-6 bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
           <div className="max-w-md w-full surface-card p-6 space-y-4 text-center">
-            <h1 className="font-serif text-2xl font-bold">Что-то пошло не так</h1>
-            <p className="text-sm text-stone-600 dark:text-stone-400 break-words">
+            <h1 className="font-serif text-2xl font-bold">Something went wrong</h1>
+            <p className="text-sm text-[#6B766C] dark:text-[#98A69C] break-words">
               {this.state.message}
             </p>
             <button
@@ -29,7 +29,7 @@ export class ErrorBoundary extends React.Component<{children: React.ReactNode}, 
               onClick={() => window.location.reload()}
               className="btn-primary w-full"
             >
-              Перезагрузить приложение
+              Reload SLOVO
             </button>
           </div>
         </div>
