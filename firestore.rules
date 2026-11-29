@@ -1,0 +1,165 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAvatarMap(av) {
+      return av is map
+        && av.keys().hasAll(['character', 'robe', 'frame', 'accessory'])
+        && av.keys().hasOnly(['character', 'robe', 'frame', 'accessory'])
+        && av.character is string && av.character.size() <= 40
+        && av.robe is string && av.robe.size() <= 40
+        && av.frame is string && av.frame.size() <= 40
+        && av.accessory is string && av.accessory.size() <= 40;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'graceShields', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'dailyMixCompletedDate', 'gameStats', 'mistakes', 'srsCards', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && data.friendCode is string && data.friendCode.size() >= 6 && data.friendCode.size() <= 32 && data.friendCode.matches('^[A-Z0-9\\-]+$')
+        && data.xp is int && data.xp >= 0 && data.xp <= 1000000
+        && data.todayXp is int && data.todayXp >= 0 && data.todayXp <= 100000
+        && data.todayDate is string && data.todayDate.size() <= 16
+        && data.streak is int && data.streak >= 0 && data.streak <= 10000
+        && data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 10000
+        && data.graceShields is int && data.graceShields >= 0 && data.graceShields <= 10
+        && isValidAvatarMap(data.avatar)
+        && data.unlockedAvatarItems is list && data.unlockedAvatarItems.size() <= 60
+        && (data.unlockedAvatarItems.size() == 0 || data.unlockedAvatarItems[0] is string)
+        && data.completedRounds is map && data.completedRounds.size() <= 60
+        && data.claimedChests is list && data.claimedChests.size() <= 60
+        && (data.claimedChests.size() == 0 || data.claimedChests[0] is string)
+        && data.activeDates is list && data.activeDates.size() <= 120
+        && (data.activeDates.size() == 0 || data.activeDates[0] is string)
+        && data.shieldedDates is list && data.shieldedDates.size() <= 120
+        && (data.shieldedDates.size() == 0 || data.shieldedDates[0] is string)
+        && (!('lastActiveDate' in data) || data.lastActiveDate == null || (data.lastActiveDate is string && data.lastActiveDate.size() <= 16))
+        && (!('dailyMixCompletedDate' in data) || data.dailyMixCompletedDate == null || (data.dailyMixCompletedDate is string && data.dailyMixCompletedDate.size() <= 16))
+        && (!('gameStats' in data) || (data.gameStats is list && data.gameStats.size() <= 20))
+        && (!('mistakes' in data) || (data.mistakes is list && data.mistakes.size() <= 120))
+        && (!('srsCards' in data) || (data.srsCards is list && data.srsCards.size() <= 300))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'friendCode', 'displayName', 'xp', 'streak', 'avatar', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'friendCode', 'displayName', 'xp', 'streak', 'avatar', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.friendCode is string && data.friendCode.size() >= 6 && data.friendCode.size() <= 32 && data.friendCode.matches('^[A-Z0-9\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.xp is int && data.xp >= 0 && data.xp <= 1000000
+        && data.streak is int && data.streak >= 0 && data.streak <= 10000
+        && isValidAvatarMap(data.avatar)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasAll(['fromUid', 'toUid', 'fromName', 'fromCode', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fromUid', 'toUid', 'fromName', 'fromCode', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 80
+        && data.fromCode is string && data.fromCode.size() >= 6 && data.fromCode.size() <= 32 && data.fromCode.matches('^[A-Z0-9\\-]+$')
+        && data.status in ['pending', 'accepted']
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // Health check document (read-only ping)
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Private user learning state & PII (strictly owner-only)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isVerified() && isOwner(userId) && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId);
+      allow update: if isVerified() && isOwner(userId) && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'friendCode', 'xp', 'todayXp', 'todayDate',
+          'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'avatar',
+          'unlockedAvatarItems', 'completedRounds', 'claimedChests',
+          'activeDates', 'shieldedDates', 'dailyMixCompletedDate',
+          'gameStats', 'mistakes', 'srsCards', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // PII-free public leaderboard & friend-code lookup
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn()
+        && resource.data.friendCode is string
+        && resource.data.friendCode.size() >= 6;
+      allow create: if isVerified() && isOwner(userId) && isValidId(userId)
+        && isValidPublicProfile(incoming(), userId);
+      allow update: if isVerified() && isOwner(userId) && isValidId(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'friendCode', 'displayName', 'xp', 'streak', 'avatar', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Friend requests (strictly scoped to sender or recipient)
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(requestId)
+        && isValidFriendRequest(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/publicProfiles/$(incoming().toUid));
+      allow update: if isVerified() && isValidId(requestId)
+        && isValidFriendRequest(incoming())
+        && existing().status == 'pending'
+        && existing().toUid == request.auth.uid
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().status == 'accepted'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+  }
+}

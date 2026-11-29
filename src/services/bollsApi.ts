@@ -1,0 +1,507 @@
+import {unzipSync, strFromU8} from 'fflate';
+import {db} from '../db/dexieDb';
+import {SEED_MAP} from '../data/seedVerses';
+import {BibleVerseItem, BollsDictEntry, BollsTranslationMeta, VerseCoord} from '../types';
+import {detectTextDirection, parseBollsVerseHtml} from '../utils/htmlParser';
+
+const BOLLS_BASE = 'https://bolls.life';
+
+interface RawBollsVerse {
+  pk?: number;
+  book?: number;
+  chapter?: number;
+  verse: number;
+  text: string;
+}
+
+// Defaults feature BTI (Russian) and BSB (English) at the top, plus major global translations
+export const FALLBACK_TRANSLATIONS: BollsTranslationMeta[] = [
+  {short_name: 'BTI', full_name: 'Библия под редакцией Кулакова (БТИ)', language: 'Russian', updated: 0, dir: 'ltr'},
+  {short_name: 'SYNOD', full_name: 'Синодальный перевод (Русский)', language: 'Russian', updated: 0, dir: 'ltr'},
+  {short_name: 'NRT', full_name: 'Новый Русский Перевод (НРП)', language: 'Russian', updated: 0, dir: 'ltr'},
+  {short_name: 'BSB', full_name: 'Berean Standard Bible (BSB)', language: 'English', updated: 0, dir: 'ltr'},
+  {short_name: 'ESV', full_name: 'English Standard Version', language: 'English', updated: 0, dir: 'ltr'},
+  {short_name: 'KJV', full_name: 'King James Version', language: 'English', updated: 0, dir: 'ltr'},
+  {short_name: 'RV1960', full_name: 'Reina-Valera 1960', language: 'Spanish', updated: 0, dir: 'ltr'},
+  {short_name: 'SVD', full_name: 'Smith & Van Dyke (العربية)', language: 'Arabic', updated: 0, dir: 'rtl'},
+  {short_name: 'CUV', full_name: 'Chinese Union Version (中文)', language: 'Chinese', updated: 0, dir: 'ltr'},
+  {short_name: 'WLC', full_name: 'Westminster Leningrad Codex (עברית)', language: 'Hebrew', updated: 0, dir: 'rtl'},
+];
+
+let cachedLanguages: BollsTranslationMeta[] | null = null;
+
+/** GET /static/bolls/app/views/languages.json */
+export async function fetchBollsTranslations(): Promise<BollsTranslationMeta[]> {
+  if (cachedLanguages) return cachedLanguages;
+  try {
+    const res = await fetch(`${BOLLS_BASE}/static/bolls/app/views/languages.json`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const list: BollsTranslationMeta[] = [];
+
+    if (Array.isArray(data)) {
+      for (const group of data) {
+        if (Array.isArray(group.translations)) {
+          for (const tr of group.translations) {
+            list.push({
+              short_name: tr.short_name,
+              full_name: tr.full_name || tr.short_name,
+              language: group.language || 'Other',
+              updated: tr.updated || 0,
+              dir: tr.dir === 'rtl' ? 'rtl' : 'ltr',
+            });
+          }
+        } else if (group.short_name) {
+          list.push({
+            short_name: group.short_name,
+            full_name: group.full_name || group.short_name,
+            language: group.language || 'Other',
+            updated: group.updated || 0,
+            dir: group.dir === 'rtl' ? 'rtl' : 'ltr',
+          });
+        }
+      }
+    }
+    if (list.length > 0) {
+      cachedLanguages = list;
+      await db.kv.put({key: 'bolls_languages', value: list});
+      return list;
+    }
+  } catch {
+    const local = await db.kv.get('bolls_languages');
+    if (Array.isArray(local?.value)) return local.value as BollsTranslationMeta[];
+  }
+  return FALLBACK_TRANSLATIONS;
+}
+
+/** GET /get-books/{translation}/ */
+export async function fetchTranslationBooks(
+  translation: string
+): Promise<Array<{bookid: number; name: string; chapters: number}>> {
+  try {
+    const res = await fetch(`${BOLLS_BASE}/get-books/${encodeURIComponent(translation)}/`);
+    if (!res.ok) throw new Error('Books fetch failed');
+    return await res.json();
+  } catch {
+    return [];
+  }
+}
+
+/** Read a chapter from IndexedDB offline pack first, otherwise GET /get-text/{translation}/{book}/{chapter}/ */
+export async function fetchChapterRaw(
+  translation: string,
+  book: number,
+  chapter: number
+): Promise<RawBollsVerse[]> {
+  const offlineRows = await db.offlineVerses
+    .where('[translation+book+chapter]')
+    .equals([translation, book, chapter])
+    .toArray();
+
+  if (offlineRows.length > 0) {
+    return offlineRows
+      .sort((a, b) => a.verse - b.verse)
+      .map((r) => ({book: r.book, chapter: r.chapter, verse: r.verse, text: r.text}));
+  }
+
+  const res = await fetch(`${BOLLS_BASE}/get-text/${encodeURIComponent(translation)}/${book}/${chapter}/`);
+  if (!res.ok) throw new Error(`Bolls chapter error ${res.status}`);
+  const rows: RawBollsVerse[] = await res.json();
+  return rows;
+}
+
+/** Loads an entire parallel chapter (Russian BTI + selected translation BSB, etc.). */
+export async function fetchParallelChapter(
+  ruTranslation: string,
+  parallelTranslation: string,
+  book: number,
+  chapter: number,
+  declaredParallelDir?: 'rtl' | 'ltr'
+): Promise<BibleVerseItem[]> {
+  const [ruRows, parRows] = await Promise.all([
+    fetchChapterRaw(ruTranslation, book, chapter).catch(() =>
+      ruTranslation !== 'SYNOD' ? fetchChapterRaw('SYNOD', book, chapter).catch(() => []) : []
+    ),
+    parallelTranslation === ruTranslation
+      ? Promise.resolve([])
+      : fetchChapterRaw(parallelTranslation, book, chapter).catch(() =>
+          parallelTranslation !== 'BSB' ? fetchChapterRaw('BSB', book, chapter).catch(() => []) : []
+        ),
+  ]);
+
+  // If completely offline without downloaded chapter, fall back to built-in seeds for matching chapter
+  if (ruRows.length === 0) {
+    const seeds = Array.from(SEED_MAP.values()).filter((s) => s.book === book && s.chapter === chapter);
+    if (seeds.length > 0) {
+      return seeds.map((s) => {
+        const parsedRu = parseBollsVerseHtml(s.ru);
+        return {
+          book: s.book,
+          chapter: s.chapter,
+          verse: s.verse,
+          ruText: parsedRu.plainText,
+          ruTokens: parsedRu.tokens,
+          parallelText: s.en,
+          parallelDir: 'ltr',
+        };
+      });
+    }
+  }
+
+  const parMap = new Map<number, string>(parRows.map((v) => [v.verse, v.text]));
+  const result: BibleVerseItem[] = [];
+
+  for (const rv of ruRows) {
+    const parsedRu = parseBollsVerseHtml(rv.text);
+    const parHtml = parMap.get(rv.verse) ?? '';
+    const parsedPar = parseBollsVerseHtml(parHtml);
+    result.push({
+      book,
+      chapter,
+      verse: rv.verse,
+      ruText: parsedRu.plainText,
+      ruRawHtml: rv.text,
+      ruTokens: parsedRu.tokens,
+      parallelText: parsedPar.plainText,
+      parallelDir: detectTextDirection(parsedPar.plainText, declaredParallelDir),
+    });
+  }
+
+  return result;
+}
+
+/** POST /get-parallel-verses/ for selected verse numbers inside a single chapter. */
+export async function fetchParallelSelectedVerses(
+  translations: string[],
+  book: number,
+  chapter: number,
+  verses: number[]
+): Promise<RawBollsVerse[][]> {
+  const res = await fetch('/api/bolls/get-parallel-verses', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({translations, verses, book, chapter}),
+  });
+  if (!res.ok) throw new Error(`Parallel verses HTTP ${res.status}`);
+  return await res.json();
+}
+
+/**
+ * Batch loader for arbitrary verses across books (used by 365-verse Course & Mini-Games).
+ * Checks offline IndexedDB first, then uses POST /get-verses/, with built-in seed fallback.
+ */
+export async function fetchBatchVerses(
+  coords: VerseCoord[],
+  ruTranslation: string,
+  parallelTranslation: string,
+  declaredParallelDir?: 'rtl' | 'ltr'
+): Promise<BibleVerseItem[]> {
+  const ruMap = new Map<string, string>();
+  const parMap = new Map<string, string>();
+
+  const missingRu: VerseCoord[] = [];
+  const missingPar: VerseCoord[] = [];
+
+  for (const [book, chapter, verse] of coords) {
+    const k = `${book}:${chapter}:${verse}`;
+    const ruRow = await db.offlineVerses.get(`${ruTranslation}:${k}`);
+    if (ruRow) ruMap.set(k, ruRow.text);
+    else missingRu.push([book, chapter, verse]);
+
+    const parRow = await db.offlineVerses.get(`${parallelTranslation}:${k}`);
+    if (parRow) parMap.set(k, parRow.text);
+    else missingPar.push([book, chapter, verse]);
+  }
+
+  const buildBatchPayload = (tr: string, list: VerseCoord[]) => {
+    const grouped = new Map<string, {translation: string; book: number; chapter: number; verses: number[]}>();
+    for (const [book, chapter, verse] of list) {
+      const gk = `${tr}:${book}:${chapter}`;
+      const existing = grouped.get(gk);
+      if (existing) existing.verses.push(verse);
+      else grouped.set(gk, {translation: tr, book, chapter, verses: [verse]});
+    }
+    return Array.from(grouped.values());
+  };
+
+  const payload = [
+    ...buildBatchPayload(ruTranslation, missingRu),
+    ...(parallelTranslation !== ruTranslation ? buildBatchPayload(parallelTranslation, missingPar) : []),
+  ];
+
+  if (payload.length > 0) {
+    try {
+      const res = await fetch('/api/bolls/get-verses', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const batches: RawBollsVerse[][] = await res.json();
+        batches.forEach((groupVerses, idx) => {
+          const req = payload[idx];
+          if (!req || !Array.isArray(groupVerses)) return;
+          for (const v of groupVerses) {
+            const k = `${req.book}:${req.chapter}:${v.verse}`;
+            if (req.translation === ruTranslation) ruMap.set(k, v.text);
+            if (req.translation === parallelTranslation) parMap.set(k, v.text);
+          }
+        });
+      }
+    } catch {
+      // Offline fallback below
+    }
+  }
+
+  return coords.map(([book, chapter, verse]) => {
+    const k = `${book}:${chapter}:${verse}`;
+    const seed = SEED_MAP.get(k);
+    const ruRaw = ruMap.get(k) ?? seed?.ru ?? 'В начале было Слово, и Слово было с Богом.';
+    const parRaw = parMap.get(k) ?? seed?.en ?? 'In the beginning was the Word, and the Word was with God.';
+    const parsedRu = parseBollsVerseHtml(ruRaw);
+    const parsedPar = parseBollsVerseHtml(parRaw);
+    return {
+      book,
+      chapter,
+      verse,
+      ruText: parsedRu.plainText,
+      ruRawHtml: ruRaw,
+      ruTokens: parsedRu.tokens,
+      parallelText: parsedPar.plainText,
+      parallelDir: detectTextDirection(parsedPar.plainText, declaredParallelDir),
+    };
+  });
+}
+
+/** GET /v2/find/{translation}?search=... with offline IndexedDB fallback */
+export async function searchBollsText(
+  translation: string,
+  query: string
+): Promise<Array<{book: number; chapter: number; verse: number; text: string}>> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+
+  try {
+    const res = await fetch(
+      `${BOLLS_BASE}/v2/find/${encodeURIComponent(translation)}?search=${encodeURIComponent(q)}&limit=30`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const rows = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
+      return rows.slice(0, 30).map((r: RawBollsVerse) => ({
+        book: r.book ?? 1,
+        chapter: r.chapter ?? 1,
+        verse: r.verse,
+        text: parseBollsVerseHtml(r.text).plainText,
+      }));
+    }
+  } catch {
+    const low = q.toLowerCase();
+    const matches: Array<{book: number; chapter: number; verse: number; text: string}> = [];
+    await db.offlineVerses
+      .where('translation')
+      .equals(translation)
+      .each((row) => {
+        if (matches.length >= 30) return;
+        const plain = parseBollsVerseHtml(row.text).plainText;
+        if (plain.toLowerCase().includes(low)) {
+          matches.push({book: row.book, chapter: row.chapter, verse: row.verse, text: plain});
+        }
+      });
+    return matches;
+  }
+  return [];
+}
+
+/** GET /get-random-verse/{translation}/ */
+export async function fetchRandomVerse(
+  ruTranslation: string,
+  parallelTranslation: string
+): Promise<BibleVerseItem> {
+  try {
+    const res = await fetch(`${BOLLS_BASE}/get-random-verse/${encodeURIComponent(ruTranslation)}/`);
+    if (res.ok) {
+      const v: RawBollsVerse = await res.json();
+      if (v.book && v.chapter && v.verse) {
+        const items = await fetchBatchVerses([[v.book, v.chapter, v.verse]], ruTranslation, parallelTranslation);
+        if (items[0]) return items[0];
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+  const list = Array.from(SEED_MAP.values());
+  const pick = list[Math.floor(Math.random() * list.length)];
+  const parsed = parseBollsVerseHtml(pick.ru);
+  return {
+    book: pick.book,
+    chapter: pick.chapter,
+    verse: pick.verse,
+    ruText: parsed.plainText,
+    ruTokens: parsed.tokens,
+    parallelText: pick.en,
+    parallelDir: 'ltr',
+  };
+}
+
+/** GET /dictionary-definition/{dict}/{query}/ (checks offline IndexedDB first) */
+export async function fetchDictionaryDefinition(
+  dict: 'RUSD' | 'BDBT' | string,
+  query: string
+): Promise<BollsDictEntry[]> {
+  const cleanQ = query.trim();
+  if (!cleanQ) return [];
+
+  const localExact = await db.offlineDictEntries.get(`${dict}:${cleanQ.toLowerCase()}`);
+  if (localExact) return [localExact.entry];
+
+  try {
+    const res = await fetch(
+      `${BOLLS_BASE}/dictionary-definition/${encodeURIComponent(dict)}/${encodeURIComponent(cleanQ)}/`
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+    return data.slice(0, 6).map((item: Record<string, string>) => ({
+      topic: item.topic || cleanQ,
+      definition: parseBollsVerseHtml(item.definition || '').plainText,
+      lexeme: item.lexeme,
+      transliteration: item.transliteration,
+      pronunciation: item.pronunciation,
+      short_definition: item.short_definition,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * STRICTLY uses static files GET /static/translations/{translation}.zip (or .json fallback)
+ * for offline caching into IndexedDB. NEVER paginates /get-text/!
+ */
+export async function downloadTranslationOffline(
+  shortName: string,
+  fullName: string,
+  onProgress?: (pct: number, label: string) => void
+): Promise<number> {
+  onProgress?.(5, `Загрузка архива ${shortName}...`);
+
+  let jsonText = '';
+  let sizeBytes = 0;
+
+  try {
+    const zipRes = await fetch(`${BOLLS_BASE}/static/translations/${encodeURIComponent(shortName)}.zip`);
+    if (!zipRes.ok) throw new Error('ZIP unavailable');
+    const buf = new Uint8Array(await zipRes.arrayBuffer());
+    sizeBytes = buf.byteLength;
+    onProgress?.(35, 'Распаковка ZIP...');
+    const files = unzipSync(buf);
+    const jsonKey = Object.keys(files).find((k) => k.endsWith('.json')) ?? Object.keys(files)[0];
+    if (!jsonKey) throw new Error('Empty ZIP');
+    jsonText = strFromU8(files[jsonKey]);
+  } catch {
+    onProgress?.(20, `Загрузка JSON ${shortName}...`);
+    const jsonRes = await fetch(`${BOLLS_BASE}/static/translations/${encodeURIComponent(shortName)}.json`);
+    if (!jsonRes.ok) throw new Error(`Не удалось скачать ${shortName}`);
+    jsonText = await jsonRes.text();
+    sizeBytes = new Blob([jsonText]).size;
+  }
+
+  onProgress?.(55, 'Подготовка стихов...');
+  const verses: RawBollsVerse[] = JSON.parse(jsonText);
+  if (!Array.isArray(verses) || verses.length === 0) {
+    throw new Error('Пустой файл перевода');
+  }
+
+  await db.offlineVerses.where('translation').equals(shortName).delete();
+  const CHUNK = 2500;
+  for (let i = 0; i < verses.length; i += CHUNK) {
+    const slice = verses.slice(i, i + CHUNK).map((v) => ({
+      key: `${shortName}:${v.book}:${v.chapter}:${v.verse}`,
+      translation: shortName,
+      book: v.book ?? 1,
+      chapter: v.chapter ?? 1,
+      verse: v.verse,
+      text: v.text ?? '',
+    }));
+    await db.offlineVerses.bulkPut(slice);
+    const pct = 55 + Math.round(((i + slice.length) / verses.length) * 43);
+    onProgress?.(pct, `Сохранено ${Math.min(i + slice.length, verses.length)} / ${verses.length}`);
+  }
+
+  await db.offlineTranslations.put({
+    shortName,
+    fullName,
+    verseCount: verses.length,
+    downloadedAt: Date.now(),
+    sizeBytes,
+  });
+
+  onProgress?.(100, 'Готово!');
+  return verses.length;
+}
+
+export async function removeOfflineTranslation(shortName: string): Promise<void> {
+  await db.offlineVerses.where('translation').equals(shortName).delete();
+  await db.offlineTranslations.delete(shortName);
+}
+
+/** Downloads full static dictionary GET /static/dictionaries/{dict}.zip or .json (RUSD, BDBT). */
+export async function downloadDictionaryOffline(
+  dict: 'RUSD' | 'BDBT',
+  onProgress?: (pct: number, label: string) => void
+): Promise<number> {
+  onProgress?.(10, `Загрузка словаря ${dict}...`);
+  let jsonText = '';
+
+  try {
+    const zipRes = await fetch(`${BOLLS_BASE}/static/dictionaries/${dict}.zip`);
+    if (!zipRes.ok) throw new Error('Dict ZIP unavailable');
+    const buf = new Uint8Array(await zipRes.arrayBuffer());
+    onProgress?.(40, 'Распаковка словаря...');
+    const files = unzipSync(buf);
+    const jsonKey = Object.keys(files).find((k) => k.endsWith('.json')) ?? Object.keys(files)[0];
+    jsonText = strFromU8(files[jsonKey]);
+  } catch {
+    const res = await fetch(`${BOLLS_BASE}/static/dictionaries/${dict}.json`);
+    if (!res.ok) throw new Error(`Не удалось скачать словарь ${dict}`);
+    jsonText = await res.text();
+  }
+
+  const entries: Array<Record<string, string>> = JSON.parse(jsonText);
+  await db.offlineDictEntries.where('dict').equals(dict).delete();
+
+  const CHUNK = 2000;
+  for (let i = 0; i < entries.length; i += CHUNK) {
+    const slice = entries.slice(i, i + CHUNK).map((e, idx) => {
+      const topic = (e.topic || e.lexeme || `${idx}`).trim();
+      return {
+        key: `${dict}:${topic.toLowerCase()}`,
+        dict,
+        topic,
+        entry: {
+          topic,
+          definition: parseBollsVerseHtml(e.definition || '').plainText,
+          lexeme: e.lexeme,
+          transliteration: e.transliteration,
+          pronunciation: e.pronunciation,
+          short_definition: e.short_definition,
+        },
+      };
+    });
+    await db.offlineDictEntries.bulkPut(slice);
+    onProgress?.(
+      50 + Math.round(((i + slice.length) / entries.length) * 48),
+      `Индексация ${i + slice.length}/${entries.length}`
+    );
+  }
+
+  await db.offlineDicts.put({
+    dict,
+    entryCount: entries.length,
+    downloadedAt: Date.now(),
+  });
+
+  onProgress?.(100, 'Словарь сохранён офлайн!');
+  return entries.length;
+}

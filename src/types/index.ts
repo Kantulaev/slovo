@@ -1,0 +1,177 @@
+export type CEFRLevel = 'A0' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
+export type UILanguage = 'ru' | 'en' | 'es' | 'ar';
+export type AppTab = 'course' | 'reader' | 'games' | 'friends' | 'profile' | 'settings';
+
+export type MiniGameId =
+  | 'verse-mosaic'
+  | 'audio-echo'
+  | 'meaning-flash'
+  | 'memory-pairs'
+  | 'scroll-cloze'
+  | 'root-tree'
+  | 'scribe-spelling'
+  | 'stress-hunter'
+  | 'word-catcher'
+  | 'context-detective';
+
+export type Companion3DId = 'david' | 'scribe' | 'dove';
+
+export type VerseCoord = [book: number, chapter: number, verse: number];
+
+export interface ParsedWordToken {
+  raw: string;
+  clean: string;
+  leadingPunct: string;
+  trailingPunct: string;
+  strongs?: string;
+}
+
+export interface BibleVerseItem {
+  book: number;
+  chapter: number;
+  verse: number;
+  ruText: string;
+  ruRawHtml?: string;
+  ruTokens: ParsedWordToken[];
+  parallelText: string;
+  parallelDir?: 'rtl' | 'ltr';
+}
+
+export interface BollsTranslationMeta {
+  short_name: string;
+  full_name: string;
+  language: string;
+  updated: number;
+  dir?: 'rtl' | 'ltr';
+}
+
+export interface BollsDictEntry {
+  topic: string;
+  definition: string;
+  lexeme?: string;
+  transliteration?: string;
+  pronunciation?: string;
+  short_definition?: string;
+}
+
+export interface AvatarConfig {
+  character: string;
+  robe: string;
+  frame: string;
+  accessory: string;
+}
+
+export interface AvatarItem {
+  id: string;
+  category: 'character' | 'robe' | 'frame' | 'accessory';
+  nameRu: string;
+  nameEn: string;
+  unlockHintRu: string;
+  unlockLevel?: number;
+  colorPrimary: string;
+  colorSecondary: string;
+}
+
+export interface CourseNodeDef {
+  id: string;
+  level: CEFRLevel;
+  titleRu: string;
+  titleEn: string;
+  themeIcon: string;
+  rewardType: 'grace_shield' | 'avatar_accessory' | 'avatar_frame' | 'avatar_robe' | 'avatar_char';
+  rewardId: string;
+  verses: VerseCoord[];
+}
+
+export interface MistakeItem {
+  id: string;
+  coordKey: string;
+  book: number;
+  chapter: number;
+  verse: number;
+  promptRu: string;
+  expectedAnswer: string;
+  parallelHint: string;
+  gameId: MiniGameId;
+  correctCount: number;
+  createdAt: number;
+  lastAttemptAt: number;
+}
+
+export interface SrsCard {
+  id: string;
+  type: 'verse' | 'word';
+  frontRu: string;
+  backTranslation: string;
+  contextRef?: string;
+  strongs?: string;
+  easeFactor: number;
+  intervalDays: number;
+  repetitions: number;
+  lapses: number;
+  nextReviewAt: number;
+  createdAt: number;
+}
+
+export interface GameStat {
+  gameId: MiniGameId;
+  bestScore: number;
+  plays: number;
+  lastPlayedAt: number;
+}
+
+export interface FriendRecord {
+  uid: string;
+  friendCode: string;
+  displayName: string;
+  xp: number;
+  streak: number;
+  avatar: AvatarConfig;
+  status: 'accepted' | 'incoming' | 'outgoing';
+  requestId?: string;
+  isDemo?: boolean;
+  updatedAt: number;
+}
+
+export interface AppSettings {
+  theme: 'light' | 'dark';
+  uiLang: UILanguage;
+  ruTranslation: string;       // Default 'BTI'
+  parallelTranslation: string; // Default 'BSB'
+  parallelDir: 'ltr' | 'rtl';
+  readerMode: 'columns' | 'stacked';
+  showStressMarks: boolean;
+  ttsEngine: 'gemini-auto' | 'web-speech';
+  geminiVoice: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
+  ttsRate: number;
+  ttsVoiceName: string;
+  dailyXpGoal: number;
+  ruFontFamily: 'serif' | 'sans';
+  ruFontSize: number;
+  parallelFontFamily: 'serif' | 'sans' | 'arabic' | 'hebrew' | 'cjk';
+  parallelFontSize: number;
+  selectedCompanion3D: Companion3DId;
+}
+
+export interface UserProfile {
+  uid: string;
+  isGuest: boolean;
+  displayName: string;
+  email?: string;
+  friendCode: string;
+  xp: number;
+  todayXp: number;
+  todayDate: string;
+  streak: number;
+  bestStreak: number;
+  lastActiveDate: string | null;
+  activeDates: string[];
+  shieldedDates: string[];
+  graceShields: number;
+  avatar: AvatarConfig;
+  unlockedAvatarItems: string[];
+  completedRounds: Record<string, number[]>;
+  claimedChests: string[];
+  dailyMixCompletedDate: string | null;
+  updatedAt: number;
+}

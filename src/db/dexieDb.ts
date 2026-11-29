@@ -1,0 +1,92 @@
+import Dexie, {Table} from 'dexie';
+import {
+  AppSettings,
+  BollsDictEntry,
+  FriendRecord,
+  GameStat,
+  MistakeItem,
+  SrsCard,
+  UserProfile,
+} from '../types';
+
+export interface OfflineTranslationMeta {
+  shortName: string;
+  fullName: string;
+  verseCount: number;
+  downloadedAt: number;
+  sizeBytes: number;
+}
+
+export interface OfflineVerseRow {
+  key: string;
+  translation: string;
+  book: number;
+  chapter: number;
+  verse: number;
+  text: string;
+}
+
+export interface OfflineDictMeta {
+  dict: string;
+  entryCount: number;
+  downloadedAt: number;
+}
+
+export interface OfflineDictRow {
+  key: string;
+  dict: string;
+  topic: string;
+  entry: BollsDictEntry;
+}
+
+export interface KVRow {
+  key: string;
+  value: unknown;
+}
+
+class SlovoDatabase extends Dexie {
+  kv!: Table<KVRow, string>;
+  offlineTranslations!: Table<OfflineTranslationMeta, string>;
+  offlineVerses!: Table<OfflineVerseRow, string>;
+  offlineDicts!: Table<OfflineDictMeta, string>;
+  offlineDictEntries!: Table<OfflineDictRow, string>;
+  srsCards!: Table<SrsCard, string>;
+  mistakes!: Table<MistakeItem, string>;
+  gameStats!: Table<GameStat, string>;
+  friends!: Table<FriendRecord, string>;
+
+  constructor() {
+    super('SlovoBibleRussianDB');
+    this.version(1).stores({
+      kv: 'key',
+      offlineTranslations: 'shortName',
+      offlineVerses: 'key, [translation+book+chapter], translation',
+      offlineDicts: 'dict',
+      offlineDictEntries: 'key, dict, topic',
+      srsCards: 'id, type, nextReviewAt',
+      mistakes: 'id, coordKey, lastAttemptAt',
+      gameStats: 'gameId',
+      friends: 'uid, friendCode, status',
+    });
+  }
+}
+
+export const db = new SlovoDatabase();
+
+export async function loadStoredProfile(): Promise<UserProfile | null> {
+  const row = await db.kv.get('profile');
+  return (row?.value as UserProfile) ?? null;
+}
+
+export async function saveStoredProfile(profile: UserProfile): Promise<void> {
+  await db.kv.put({key: 'profile', value: profile});
+}
+
+export async function loadStoredSettings(): Promise<AppSettings | null> {
+  const row = await db.kv.get('settings');
+  return (row?.value as AppSettings) ?? null;
+}
+
+export async function saveStoredSettings(settings: AppSettings): Promise<void> {
+  await db.kv.put({key: 'settings', value: settings});
+}

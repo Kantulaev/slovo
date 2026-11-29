@@ -1,0 +1,6 @@
+{
+  "name": "СЛОВО — Русский язык через Библию",
+  "description": "Интерактивное образовательное веб-приложение (SPA + PWA) для изучения русского языка через чтение, прослушивание, 3D-персонажей и запоминание Библии (BTI и BSB).",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,64 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-serif: "Literata", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-arabic: "Noto Naskh Arabic", serif;
+  --font-hebrew: "Frank Ruhl Libre", serif;
+  --font-cjk: "Noto Serif SC", serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+  }
+
+  body {
+    background-color: #F8F7F4;
+    color: #1A201E;
+  }
+
+  .dark body,
+  html.dark body {
+    background-color: #0F1417;
+    color: #EEF1EE;
+    letter-spacing: 0.005em;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+}
+
+.scripture-word {
+  @apply inline-block rounded px-0.5 transition-colors duration-150 cursor-pointer hover:bg-[#B87A24]/15 dark:hover:bg-[#E3AD54]/20 focus-visible:outline-2 focus-visible:outline-[#145F57];
+}
+
+.surface-card {
+  @apply bg-white dark:bg-[#171F24] border border-[#E5E2DA] dark:border-[#26323A] rounded-2xl;
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#145F57] hover:bg-[#0F4C45] dark:bg-[#238D7E] dark:hover:bg-[#1C776A] active:scale-[0.99] text-[#F8F7F4] font-medium px-4 py-2.5 text-sm transition duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+}
+
+.btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#EFECE5] hover:bg-[#E4DFD4] dark:bg-[#202B31] dark:hover:bg-[#29373F] text-[#1A201E] dark:text-[#EEF1EE] font-medium px-4 py-2.5 text-sm transition duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+}
+
+.btn-ghost {
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl hover:bg-[#EFECE5]/80 dark:hover:bg-[#202B31] text-[#4C5652] dark:text-[#A9B5B0] font-medium px-3 py-2 text-sm transition duration-150 cursor-pointer;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 128, 124, 0.35);
+  border-radius: 999px;
+}
