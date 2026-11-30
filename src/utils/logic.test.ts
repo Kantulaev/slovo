@@ -7,13 +7,14 @@ import {
   stressWordInSentence,
   evaluatePronunciation,
 } from './russianLinguistics';
-import {createSrsCard, scheduleSrsCard, applyStreakActivity} from './srsAlgorithm';
+import {createSrsCard, scheduleSrsCard, applyStreakActivity, addDaysToKey} from './srsAlgorithm';
 import {
   COURSE_NODES,
   getNodeRounds,
   getNodeRoundMiniGames,
   LESSON_STEPS_COUNT,
 } from '../data/curriculum365';
+import {RUSSIAN_BREAKTHROUGHS} from '../data/russianBreakthroughs';
 import {DEFAULT_AVATAR} from '../data/progression';
 import {
   getDailyMannaForDate,
@@ -139,6 +140,8 @@ test('SM-2+ SRS scheduling and Grace Shields streak protection work without puni
   assert.equal(usedShields, 2);
   assert.equal(updated.streak, 6);
   assert.equal(updated.graceShields, 0);
+  assert.deepEqual(updated.shieldedDates, ['2026-11-27', '2026-11-28']);
+  assert.equal(addDaysToKey('2026-11-28', 2), '2026-11-30');
 });
 
 test('Study enhancements: Daily Manna, placement, refresh check, karaoke sync, cross-verse & shadowing', () => {
@@ -167,4 +170,131 @@ test('Study enhancements: Daily Manna, placement, refresh check, karaoke sync, c
   const phrases = splitVerseIntoPhrases('В начале было Слово, и Слово было с Богом.');
   assert.equal(phrases.length, 2);
 });
+
+import {
+  analyzeRussianWordForm,
+  buildAnkiTsv,
+  diffRussianVerses,
+  splitRussianSyllables,
+} from './russianGrammar';
+
+test('Russian grammar analyzer, syllable splitter, translation word-diff, and Anki TSV export', () => {
+  assert.equal(splitRussianSyllables('наверну́лись'), 'на·вер·ну́·лись');
+
+  const morph = analyzeRussianWordForm('Богом', 'Слово было с Богом.');
+  assert.match(morph.caseOrTenseEn, /Instrumental/i);
+  assert.ok(morph.paradigm.length >= 5);
+
+  const diff = diffRussianVerses('Иисус заплакал.', 'Слезы навернулись на глаза Иисуса.');
+  assert.ok(diff.some((t) => t.changed && /Слезы/i.test(t.word)));
+  assert.ok(diff.some((t) => !t.changed && t.word.trim() === ''));
+
+  const card = createSrsCard({
+    id: 'word:слово',
+    type: 'word',
+    frontRu: 'Слово',
+    backTranslation: 'Word',
+    contextRef: 'John 1:1',
+  });
+  const tsv = buildAnkiTsv([card]);
+  assert.match(tsv, /#separator:tab/);
+  assert.match(tsv, /Сло́во\tSlovo\tWord\tJohn 1:1/);
+});
+
+test('All 28 course circles (including Cyrillic False Friends & Verbal Aspect) have valid Russian Breakthrough guides', () => {
+  assert.ok(COURSE_NODES.length >= 28);
+  assert.ok(COURSE_NODES.some((n) => n.id === 'a0-0'));
+  assert.ok(COURSE_NODES.some((n) => n.id === 'b1-6'));
+
+  for (const node of COURSE_NODES) {
+    const bt = RUSSIAN_BREAKTHROUGHS[node.id];
+    assert.ok(bt, `Missing Russian breakthrough guide for ${node.id}`);
+    assert.ok(bt.examples.length >= 2, `Breakthrough ${node.id} should include at least 2 examples`);
+    assert.ok(
+      bt.quickCheck.correctIndex >= 0 && bt.quickCheck.correctIndex < bt.quickCheck.options.length,
+      `Invalid quickCheck index in ${node.id}`
+    );
+  }
+});
+
+import {
+  analyzeChapterVocabulary,
+  computeConcordanceStats,
+  getOriginalTranslationCandidates,
+  parseOriginalVerseTokens,
+  tokenMatchesScholarHighlight,
+} from './scholarUtils';
+import {
+  computeComboBonus,
+  computeStarRating,
+  pickBrainWorkoutMix,
+  STRESS_CONTEXT_CHALLENGES,
+} from './gameLogic';
+import {GAMES_CATALOG} from '../data/gamesCatalog';
+
+test('Scholar Mode utilities: chapter vocabulary analyzer, concordance OT/NT stats, Hebrew/Greek detection, and SBLGNT morph parser', () => {
+  const sampleVerses = [
+    {
+      book: 43,
+      chapter: 1,
+      verse: 1,
+      ruText: 'В начале было Слово, и Слово было с Богом.',
+      ruTokens: parseBollsVerseHtml('В начале было Слово, и Слово было с Богом.').tokens,
+      parallelText: 'In the beginning was the Word.',
+    },
+    {
+      book: 43,
+      chapter: 1,
+      verse: 4,
+      ruText: 'В Нем была жизнь, и жизнь была свет человеков.',
+      ruTokens: parseBollsVerseHtml('В Нем была жизнь, и жизнь была свет человеков.').tokens,
+      parallelText: 'In Him was life, and the life was the light of men.',
+    },
+  ];
+
+  const vocab = analyzeChapterVocabulary(sampleVerses, 10);
+  assert.ok(vocab.some((v) => v.normalized === 'слово' && v.count === 2));
+  assert.ok(vocab.some((v) => v.normalized === 'жизнь' && v.count === 2));
+  assert.equal(tokenMatchesScholarHighlight('Слово', 'слово'), true);
+  assert.equal(tokenMatchesScholarHighlight('Слова', 'слово'), true);
+
+  const stats = computeConcordanceStats([
+    {book: 1, chapter: 1, verse: 1, text: 'В начале'},
+    {book: 19, chapter: 23, verse: 1, text: 'Господь Пастырь'},
+    {book: 43, chapter: 1, verse: 1, text: 'В начале было Слово'},
+  ]);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.otCount, 2);
+  assert.equal(stats.ntCount, 1);
+
+  const otOrig = getOriginalTranslationCandidates(1, []);
+  assert.equal(otOrig.isHebrew, true);
+  assert.equal(otOrig.dir, 'rtl');
+  const ntOrig = getOriginalTranslationCandidates(43, []);
+  assert.equal(ntOrig.isHebrew, false);
+  assert.equal(ntOrig.dir, 'ltr');
+
+  const parsedGreek = parseOriginalVerseTokens('ἘνPREP ἀρχῇN-DSF ἦνV-IAI-3S ὁT-NSM λόγος,N-NSM');
+  assert.equal(parsedGreek.cleanText, 'Ἐν ἀρχῇ ἦν ὁ λόγος,');
+  assert.equal(parsedGreek.tokens[1].morphCode, 'N-DSF');
+  assert.match(parsedGreek.tokens[1].morphLabel ?? '', /Noun · Dative Singular Feminine/);
+  assert.match(parsedGreek.tokens[2].morphLabel ?? '', /Verb · Imperfect Active Indicative · 3p Singular/);
+});
+
+test('Brain Gym game logic: multi-domain daily mix, combo scoring, star ratings, and contextual stress homographs', () => {
+  const mix = pickBrainWorkoutMix('2026-11-30');
+  assert.equal(mix.length, 3);
+  const domains = mix.map((id) => GAMES_CATALOG.find((g) => g.id === id)?.brainDomain);
+  assert.equal(new Set(domains).size, 3, 'Daily Brain Mix must cover 3 distinct brain domains');
+
+  assert.equal(computeStarRating(95), 3);
+  assert.equal(computeStarRating(72), 2);
+  assert.equal(computeStarRating(40), 1);
+
+  assert.equal(computeComboBonus(4, 20).multiplier, 2);
+  assert.equal(computeComboBonus(4, 20).points, 40);
+  assert.ok(STRESS_CONTEXT_CHALLENGES.length >= 12);
+});
+
+
 

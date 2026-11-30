@@ -1,15 +1,17 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   Bell,
   CheckCircle2,
   Cloud,
-  Copy,
   Download,
-  ExternalLink,
+  Heart,
   Moon,
   Music,
+  ShieldCheck,
   Sparkles,
   Sun,
+  Trash2,
+  Upload,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -18,6 +20,13 @@ import {AmbientSoundType, BollsTranslationMeta} from '../../types';
 import {FALLBACK_TRANSLATIONS, fetchBollsTranslations} from '../../services/bollsApi';
 import {getRussianVoices, speakRussian} from '../../services/speechService';
 import {getFirebaseCapabilities} from '../../services/firebaseService';
+import {
+  clearAudioCache,
+  exportFullBackupJson,
+  getAudioCacheStats,
+  importFullBackupJson,
+  resetLocalUserProgress,
+} from '../../db/dexieDb';
 import {usePWAInstall} from '../../hooks/usePWAInstall';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 
@@ -34,6 +43,10 @@ export const SettingsView: React.FC = () => {
   const {settings, updateSettings, notify} = useApp();
   const [translations, setTranslations] = useState<BollsTranslationMeta[]>(FALLBACK_TRANSLATIONS);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [audioStats, setAudioStats] = useState<{count: number; sizeBytes: number}>({count: 0, sizeBytes: 0});
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const {isInstallable, isInstalled, install} = usePWAInstall();
   const firebaseInfo = getFirebaseCapabilities();
 
@@ -41,6 +54,7 @@ export const SettingsView: React.FC = () => {
     fetchBollsTranslations().then((list) => {
       if (list.length > 0) setTranslations(list);
     });
+    getAudioCacheStats().then(setAudioStats);
     const loadVoices = () => setVoices(getRussianVoices());
     loadVoices();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -66,16 +80,53 @@ export const SettingsView: React.FC = () => {
         : 'Played via built-in browser Web Speech',
       'info'
     );
+    getAudioCacheStats().then(setAudioStats);
   };
 
-  const handleCopyDeployCmd = async () => {
+  const handleClearAudioCache = async () => {
     playTapSound();
+    await clearAudioCache();
+    setAudioStats({count: 0, sizeBytes: 0});
+    notify('Offline voice cache cleared', 'success');
+  };
+
+  const handleExportBackup = async () => {
+    playTapSound();
+    const json = await exportFullBackupJson();
+    const blob = new Blob([json], {type: 'application/json;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `slovo-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify('Downloaded full local backup (.json)', 'success');
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImporting(true);
     try {
-      await navigator.clipboard.writeText('npm run deploy:hosting');
-      notify('Copied deploy command: npm run deploy:hosting', 'success');
-    } catch {
-      notify('Run: npm run deploy:hosting', 'info');
+      const raw = await file.text();
+      const summary = await importFullBackupJson(raw);
+      playCorrectSound();
+      notify(
+        `Backup restored (${summary.restoredCards} SRS cards, ${summary.restoredNotes} notes). Refreshing...`,
+        'success'
+      );
+      window.setTimeout(() => window.location.reload(), 900);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not import backup file', 'info');
+      setImporting(false);
     }
+  };
+
+  const handleResetProgress = async () => {
+    playTapSound();
+    await resetLocalUserProgress();
+    window.location.reload();
   };
 
   return (
@@ -83,7 +134,7 @@ export const SettingsView: React.FC = () => {
       <div>
         <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight">Settings &amp; Study Sanctuary</h1>
         <p className="text-sm text-[#6B766C] dark:text-[#98A69C] mt-1">
-          Personalize your Bible translations, Russian audio &amp; sound effects, theme, daily goal, and Firebase services.
+          Personalize your Bible translations, Russian audio &amp; sound effects, theme, daily goal, offline audio cache &amp; cloud sync.
         </p>
       </div>
 
@@ -127,6 +178,44 @@ export const SettingsView: React.FC = () => {
               <Moon className="w-3.5 h-3.5" />
               <span>Dark</span>
             </button>
+          </div>
+        </div>
+
+        <div className="pt-4 border-t border-[#EFE7D4] dark:border-[#25312A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm">Interface Text Size</div>
+            <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+              Comfortably scale buttons, labels, and lesson cards on phones, tablets, and desktops
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Interface text size">
+            {(
+              [
+                {id: 'normal', label: 'Normal'},
+                {id: 'comfortable', label: 'Comfortable'},
+                {id: 'large', label: 'Large'},
+              ] as const
+            ).map((opt) => {
+              const active = (settings.uiScale ?? 'normal') === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    playTapSound();
+                    updateSettings({uiScale: opt.id});
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                    active
+                      ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white border-transparent'
+                      : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -365,11 +454,11 @@ export const SettingsView: React.FC = () => {
         </div>
       </section>
 
-      {/* Free Firebase Services & Web Hosting */}
+      {/* Cloud Sync, Backups & Offline Audio Cache */}
       <section className="surface-card p-5 space-y-4">
         <div className="flex items-center gap-2">
           <Cloud className="w-5 h-5 text-[#2D6A4F] dark:text-[#66BA93]" />
-          <h2 className="font-serif text-lg font-bold">Firebase Free Services &amp; Web Hosting</h2>
+          <h2 className="font-serif text-lg font-bold">Cloud Sync, Backups &amp; Offline Cache</h2>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -386,9 +475,9 @@ export const SettingsView: React.FC = () => {
               desc: 'Instant friend requests & XP sync',
             },
             {
-              label: 'Firebase Hosting (Spark Free Tier)',
+              label: 'Offline Audio Cache (IndexedDB)',
               active: true,
-              desc: 'Configured in firebase.json & .firebaserc',
+              desc: `${audioStats.count} voice clips cached (${(audioStats.sizeBytes / (1024 * 1024)).toFixed(1)} MB / 35 MB max)`,
             },
           ].map((svc) => (
             <div
@@ -408,23 +497,37 @@ export const SettingsView: React.FC = () => {
           ))}
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="space-y-0.5 min-w-0">
-            <div className="font-semibold text-[#222B24] dark:text-[#F4EFE6]">Firebase Hosting Target URL</div>
-            <a
-              href={firebaseInfo.hostingUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono text-[#2D6A4F] dark:text-[#66BA93] hover:underline inline-flex items-center gap-1 break-all"
-            >
-              <span>{firebaseInfo.hostingUrl}</span>
-              <ExternalLink className="w-3 h-3 shrink-0" />
-            </a>
-          </div>
-          <button type="button" onClick={handleCopyDeployCmd} className="btn-secondary text-xs py-1.5 px-3 shrink-0">
-            <Copy className="w-3.5 h-3.5" />
-            <span>Copy Deploy Command</span>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button type="button" onClick={handleExportBackup} className="btn-secondary text-xs py-2 px-3.5">
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Backup (.json)</span>
           </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportBackup}
+            className="hidden"
+            aria-label="Import SLOVO backup JSON file"
+          />
+          <button
+            type="button"
+            disabled={importing}
+            onClick={() => {
+              playTapSound();
+              importInputRef.current?.click();
+            }}
+            className="btn-secondary text-xs py-2 px-3.5"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{importing ? 'Restoring...' : 'Import Backup (.json)'}</span>
+          </button>
+          {audioStats.count > 0 && (
+            <button type="button" onClick={handleClearAudioCache} className="btn-secondary text-xs py-2 px-3.5">
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear Offline Audio Cache</span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -522,6 +625,63 @@ export const SettingsView: React.FC = () => {
             </button>
           </div>
         )}
+      </section>
+
+      {/* About SLOVO, Privacy & Local Reset */}
+      <section className="surface-card p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93]" />
+          <h2 className="font-serif text-base font-bold">About SLOVO &amp; Your Privacy</h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#5C5449] dark:text-[#B1BDB4] leading-relaxed">
+          <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1">
+            <div className="font-semibold text-[#222B24] dark:text-[#F4EFE6] flex items-center gap-1.5">
+              <Heart className="w-3.5 h-3.5 text-[#D98A2B]" />
+              <span>100% Free &amp; Ad-Free Sanctuary</span>
+            </div>
+            <p>
+              Every course unit (A0–C1), parallel Bible translation, context-aware stress guide, and AI voice coach is completely free — with no ads, no paywalls, and no distractions.
+            </p>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1">
+            <div className="font-semibold text-[#222B24] dark:text-[#F4EFE6]">Local-First Privacy</div>
+            <p>
+              Your notes, highlights, audio cache, and SRS deck stay private on your device in IndexedDB. Cloud sync only activates if you choose to sign in with Google. Scripture data is served via Bolls Bible API.
+            </p>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="text-[#6B766C] dark:text-[#98A69C]">
+            Need a fresh start on this device? You can export a backup above before resetting.
+          </span>
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="px-3 py-1.5 rounded-xl border border-[#DEB8B3] dark:border-[#5D2E2A] text-[#9A382E] dark:text-[#F09A91] font-semibold hover:bg-[#FBF2F1] dark:hover:bg-[#2A1716] transition cursor-pointer"
+            >
+              Reset Local Progress
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="btn-secondary text-xs py-1.5 px-3"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleResetProgress}
+                className="px-3 py-1.5 rounded-xl bg-[#C44536] text-white font-semibold cursor-pointer"
+              >
+                Confirm Reset
+              </button>
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );

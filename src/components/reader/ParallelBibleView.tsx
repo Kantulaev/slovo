@@ -1,22 +1,33 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   BookmarkCheck,
   BookmarkPlus,
+  BookMarked,
   ChevronLeft,
   ChevronRight,
   Columns2,
+  GraduationCap,
   HardDrive,
   Heart,
   Highlighter,
   Loader2,
+  Maximize2,
   Mic,
+  Minimize2,
   NotebookPen,
+  Pause,
+  Play,
+  Repeat,
   Rows2,
   Search,
   Share2,
   Shuffle,
+  SkipBack,
+  SkipForward,
   SlidersHorizontal,
   Sparkles,
+  Square,
+  Trash2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -30,12 +41,13 @@ import {
   fetchRandomVerse,
   searchBollsText,
 } from '../../services/bollsApi';
-import {speakRussian, stopSpeech} from '../../services/speechService';
+import {prefetchRussianAudio, speakRussian, stopSpeech} from '../../services/speechService';
 import {
   applyStressToSentence,
   stressSentenceTokens,
   transliterateRussian,
 } from '../../utils/russianLinguistics';
+import {diffRussianVerses} from '../../utils/russianGrammar';
 import {parseBollsVerseHtml} from '../../utils/htmlParser';
 import {BibleVerseItem, BollsTranslationMeta, HighlightColor, ParsedWordToken} from '../../types';
 import {useApp} from '../../store/AppContext';
@@ -44,6 +56,16 @@ import {PronunciationModal} from '../common/PronunciationModal';
 import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
 import {VerseCardModal} from '../common/VerseCardModal';
 import {OfflineManagerModal} from './OfflineManagerModal';
+import {ScholarTab, ScholarWorkbench} from './ScholarWorkbench';
+import {
+  analyzeChapterVocabulary,
+  CURATED_ORIGINAL_EXEGESIS,
+  getOriginalTranslationCandidates,
+  normalizeRussianToken,
+  ParsedOriginalVerse,
+  parseOriginalVerseTokens,
+  tokenMatchesScholarHighlight,
+} from '../../utils/scholarUtils';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 
 const PARALLEL_FONT_CLASSES: Record<string, string> = {
@@ -81,6 +103,36 @@ const TOPIC_CHIPS = [
   {label: 'Hope', queryRu: 'надежда'},
 ];
 
+type SearchScope = 'all' | 'ot' | 'nt' | 'gospels' | 'psalms';
+type JournalFilter = 'all' | 'favorite' | 'note' | HighlightColor;
+
+const SEARCH_SCOPES: Array<{id: SearchScope; label: string}> = [
+  {id: 'all', label: 'All Bible'},
+  {id: 'ot', label: 'Old Testament'},
+  {id: 'nt', label: 'New Testament'},
+  {id: 'gospels', label: 'Gospels'},
+  {id: 'psalms', label: 'Psalms'},
+];
+
+function renderHighlightedSnippet(text: string, query: string): React.ReactNode {
+  const cleanQ = query.trim();
+  if (cleanQ.length < 2) return text;
+  const escaped = cleanQ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+  return parts.map((part, idx) =>
+    part.toLowerCase() === cleanQ.toLowerCase() ? (
+      <mark
+        key={idx}
+        className="bg-[#FCE8B2] dark:bg-[#4A3815] text-[#222B24] dark:text-[#FFF2CC] rounded px-0.5 font-semibold"
+      >
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 export const ParallelBibleView: React.FC = () => {
   const {
     settings,
@@ -89,9 +141,13 @@ export const ParallelBibleView: React.FC = () => {
     addOrUpdateSrsCard,
     annotations,
     saveVerseAnnotation,
+    removeVerseAnnotation,
+    readerTarget,
+    clearReaderTarget,
   } = useApp();
   const [bookId, setBookId] = useState(43); // Gospel of John
   const [chapter, setChapter] = useState(1);
+  const [pendingScrollVerse, setPendingScrollVerse] = useState<number | null>(null);
   const [verses, setVerses] = useState<BibleVerseItem[]>([]);
   const [secondaryRuMap, setSecondaryRuMap] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
@@ -99,6 +155,10 @@ export const ParallelBibleView: React.FC = () => {
 
   const [showTypography, setShowTypography] = useState(false);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [showJournal, setShowJournal] = useState(false);
+  const [journalFilter, setJournalFilter] = useState<JournalFilter>('all');
+  const [journalSearch, setJournalSearch] = useState('');
   const [onlyAnnotated, setOnlyAnnotated] = useState(false);
   const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
@@ -108,12 +168,39 @@ export const ParallelBibleView: React.FC = () => {
   const [shadowVerse, setShadowVerse] = useState<BibleVerseItem | null>(null);
   const [cardVerse, setCardVerse] = useState<BibleVerseItem | null>(null);
 
+  // Professor / Scholar Exegesis Mode state (cleanly hidden until toggled ON)
+  const [scholarMode, setScholarMode] = useState(false);
+  const [showOriginalColumn, setShowOriginalColumn] = useState(true);
+  const [scholarTab, setScholarTab] = useState<ScholarTab>('concordance');
+  const [scholarVerse, setScholarVerse] = useState<BibleVerseItem | null>(null);
+  const [scholarToken, setScholarToken] = useState<ParsedWordToken | null>(null);
+  const [scholarHighlightLemma, setScholarHighlightLemma] = useState<string | null>(null);
+  const [originalMap, setOriginalMap] = useState<Record<number, ParsedOriginalVerse>>({});
+  const [originalCodeUsed, setOriginalCodeUsed] = useState<string>('');
+
   const [speakingVerseNum, setSpeakingVerseNum] = useState<number | null>(null);
   const [activeWordIdx, setActiveWordIdx] = useState<number>(-1);
+
+  // Continuous Chapter Audio Player state
+  const [chapterPlayerOpen, setChapterPlayerOpen] = useState(false);
+  const [chapterPlaying, setChapterPlaying] = useState(false);
+  const [chapterIdx, setChapterIdx] = useState(0);
+  const [loopVerse, setLoopVerse] = useState(false);
+  const [chapterSpeed, setChapterSpeed] = useState<0.75 | 1 | 1.15>(1);
+  const [scrollProgress, setScrollProgress] = useState(0);
+
+  const sessionRef = useRef(0);
+  const versesRef = useRef<BibleVerseItem[]>([]);
+  versesRef.current = verses;
+  const loopVerseRef = useRef(loopVerse);
+  loopVerseRef.current = loopVerse;
+  const chapterSpeedRef = useRef(chapterSpeed);
+  chapterSpeedRef.current = chapterSpeed;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchLangUsed, setSearchLangUsed] = useState<string>('');
+  const [searchScope, setSearchScope] = useState<SearchScope>('all');
   const [searchResults, setSearchResults] = useState<
     Array<{book: number; chapter: number; verse: number; text: string}>
   >([]);
@@ -121,15 +208,69 @@ export const ParallelBibleView: React.FC = () => {
 
   const currentBook = BOOK_MAP.get(bookId) ?? BIBLE_BOOKS[0];
 
+  const stopChapterPlayback = useCallback((closeBar = false) => {
+    sessionRef.current += 1;
+    stopSpeech();
+    setChapterPlaying(false);
+    setSpeakingVerseNum(null);
+    setActiveWordIdx(-1);
+    if (closeBar) setChapterPlayerOpen(false);
+  }, []);
+
+  // Respond to Quick Jump / external reader navigation target
+  useEffect(() => {
+    if (!readerTarget) return;
+    stopChapterPlayback(false);
+    setBookId(readerTarget.bookId);
+    setChapter(readerTarget.chapter);
+    if (readerTarget.verse) setPendingScrollVerse(readerTarget.verse);
+    clearReaderTarget();
+  }, [readerTarget, clearReaderTarget, stopChapterPlayback]);
+
+  // Smooth scroll to jumped verse once loaded
+  useEffect(() => {
+    if (!loading && pendingScrollVerse) {
+      const el = document.getElementById(`bible-verse-${pendingScrollVerse}`);
+      if (el) {
+        el.scrollIntoView({behavior: 'smooth', block: 'center'});
+      }
+      setPendingScrollVerse(null);
+    }
+  }, [loading, pendingScrollVerse]);
+
+  // Subtle chapter scroll reading progress
+  useEffect(() => {
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const doc = document.documentElement;
+        const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+        const pct = Math.min(100, Math.max(0, Math.round((window.scrollY / maxScroll) * 100)));
+        setScrollProgress(pct);
+      });
+    };
+    window.addEventListener('scroll', onScroll, {passive: true});
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
+
   useEffect(() => {
     fetchBollsTranslations().then((list) => {
       if (list.length > 0) setTranslations(list);
     });
-    return () => stopSpeech();
+    return () => {
+      sessionRef.current += 1;
+      stopSpeech();
+    };
   }, []);
 
   useEffect(() => {
     let alive = true;
+    stopChapterPlayback(false);
     setLoading(true);
     setSecondaryRuMap({});
 
@@ -176,6 +317,69 @@ export const ParallelBibleView: React.FC = () => {
     settings.parallelTranslation,
     settings.parallelDir,
   ]);
+
+  // Scholar Mode: automatically fetch Original Biblical Hebrew (OT) or Koine Greek (NT) chapter
+  const originalMeta = useMemo(
+    () => getOriginalTranslationCandidates(bookId, translations),
+    [bookId, translations]
+  );
+
+  const chapterVocabStats = useMemo(
+    () => (scholarMode ? analyzeChapterVocabulary(verses, 14) : []),
+    [scholarMode, verses]
+  );
+
+  useEffect(() => {
+    if (!scholarMode) return;
+    let alive = true;
+    setOriginalMap({});
+    setOriginalCodeUsed('');
+
+    (async () => {
+      for (const code of originalMeta.candidates) {
+        try {
+          const rows = await fetchChapterRaw(code, bookId, chapter);
+          if (!alive) return;
+          if (rows.length > 0) {
+            const map: Record<number, ParsedOriginalVerse> = {};
+            for (const r of rows) {
+              map[r.verse] = parseOriginalVerseTokens(r.text);
+            }
+            setOriginalMap(map);
+            setOriginalCodeUsed(code);
+            return;
+          }
+        } catch {
+          // Try next original language code
+        }
+      }
+      // Graceful curated Hebrew/Greek fallback for flagship chapters if offline
+      const curated = CURATED_ORIGINAL_EXEGESIS[`${bookId}:${chapter}`];
+      if (alive && curated) {
+        const map: Record<number, ParsedOriginalVerse> = {};
+        for (const [vNum, entry] of Object.entries(curated.verses)) {
+          map[Number(vNum)] = parseOriginalVerseTokens(entry.originalText);
+        }
+        setOriginalMap(map);
+        setOriginalCodeUsed(curated.language === 'Hebrew' ? 'WLC' : 'SBLGNT');
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [scholarMode, bookId, chapter, originalMeta.candidates]);
+
+  // Keep scholarVerse synced to the opened chapter
+  useEffect(() => {
+    if (!scholarMode || verses.length === 0) return;
+    setScholarVerse((prev) => {
+      if (prev && prev.book === bookId && prev.chapter === chapter) {
+        return verses.find((v) => v.verse === prev.verse) ?? verses[0];
+      }
+      return verses[0];
+    });
+  }, [scholarMode, verses, bookId, chapter]);
 
   const ruTranslations = useMemo(() => {
     const list = translations.filter(
@@ -251,8 +455,74 @@ export const ParallelBibleView: React.FC = () => {
     setRandomVerse(v);
   };
 
+  const playChapterAtIndex = useCallback(
+    async (idx: number) => {
+      const list = versesRef.current;
+      if (idx < 0 || idx >= list.length) {
+        stopChapterPlayback(false);
+        return;
+      }
+      const mySession = ++sessionRef.current;
+      const target = list[idx];
+      setChapterPlayerOpen(true);
+      setChapterPlaying(true);
+      setChapterIdx(idx);
+      setSpeakingVerseNum(target.verse);
+      setActiveWordIdx(0);
+
+      const el = document.getElementById(`bible-verse-${target.verse}`);
+      if (el) {
+        el.scrollIntoView({behavior: 'smooth', block: 'center'});
+      }
+
+      // Proactively prefetch the next verse audio into IndexedDB cache
+      const nextVerse = list[idx + 1];
+      if (nextVerse && settings.ttsEngine !== 'web-speech') {
+        prefetchRussianAudio(nextVerse.ruText, {
+          engine: settings.ttsEngine,
+          geminiVoice: settings.geminiVoice,
+        });
+      }
+
+      await speakRussian(target.ruText, {
+        engine: settings.ttsEngine,
+        geminiVoice: settings.geminiVoice,
+        rate: Number((settings.ttsRate * chapterSpeedRef.current).toFixed(2)),
+        voiceName: settings.ttsVoiceName,
+        slow: chapterSpeedRef.current <= 0.75,
+        onWordIndex: (wIdx) => {
+          if (sessionRef.current === mySession) setActiveWordIdx(wIdx);
+        },
+        onEnd: () => {
+          if (sessionRef.current !== mySession) return;
+          if (loopVerseRef.current) {
+            void playChapterAtIndex(idx);
+          } else if (idx + 1 < versesRef.current.length) {
+            void playChapterAtIndex(idx + 1);
+          } else {
+            setChapterPlaying(false);
+            setSpeakingVerseNum(null);
+            setActiveWordIdx(-1);
+          }
+        },
+      });
+    },
+    [settings.ttsEngine, settings.geminiVoice, settings.ttsRate, settings.ttsVoiceName, stopChapterPlayback]
+  );
+
+  const handleToggleChapterPlay = () => {
+    playTapSound();
+    if (chapterPlaying) {
+      stopChapterPlayback(false);
+    } else if (verses.length > 0) {
+      const startIdx = chapterIdx < verses.length ? chapterIdx : 0;
+      void playChapterAtIndex(startIdx);
+    }
+  };
+
   const handleSpeakVerse = async (v: BibleVerseItem, slow = false) => {
     playTapSound();
+    stopChapterPlayback(false);
     setSpeakingVerseNum(v.verse);
     setActiveWordIdx(0);
     await speakRussian(v.ruText, {
@@ -278,6 +548,38 @@ export const ParallelBibleView: React.FC = () => {
   };
 
   const srsIds = useMemo(() => new Set(srsCards.map((c) => c.id)), [srsCards]);
+  const allAnnotationsList = useMemo(
+    () => Object.values(annotations).sort((a, b) => b.updatedAt - a.updatedAt),
+    [annotations]
+  );
+  const filteredJournal = useMemo(() => {
+    const q = journalSearch.trim().toLowerCase();
+    return allAnnotationsList.filter((item) => {
+      if (journalFilter === 'favorite' && !item.favorite) return false;
+      if (journalFilter === 'note' && !item.note.trim()) return false;
+      if (
+        (journalFilter === 'gold' || journalFilter === 'green' || journalFilter === 'sky') &&
+        item.highlight !== journalFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      const refStr = formatVerseRef(item.book, item.chapter, item.verse, 'en').toLowerCase();
+      return refStr.includes(q) || item.note.toLowerCase().includes(q);
+    });
+  }, [allAnnotationsList, journalFilter, journalSearch]);
+
+  const filteredSearchResults = useMemo(() => {
+    return searchResults.filter((hit) => {
+      if (searchScope === 'all') return true;
+      if (searchScope === 'ot') return hit.book >= 1 && hit.book <= 39;
+      if (searchScope === 'nt') return hit.book >= 40 && hit.book <= 66;
+      if (searchScope === 'gospels') return hit.book >= 40 && hit.book <= 43;
+      if (searchScope === 'psalms') return hit.book === 19;
+      return true;
+    });
+  }, [searchResults, searchScope]);
+
   const chapterAnnotatedCount = useMemo(
     () =>
       verses.filter((v) => {
@@ -295,8 +597,38 @@ export const ParallelBibleView: React.FC = () => {
   const hasSecondRussian = Boolean(settings.secondaryRuTranslation);
 
   return (
-    <div className="space-y-5">
-      {/* Reader Header & Navigation Controls */}
+    <div className={`space-y-5 ${focusMode ? 'max-w-4xl mx-auto' : ''}`}>
+      {/* Distraction-Free Focus Mode Compact Header */}
+      {focusMode ? (
+        <div className="surface-card px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+            <span>Sanctuary Focus Mode · {currentBook.nameEn} {chapter}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleToggleChapterPlay}
+              disabled={loading || verses.length === 0}
+              className="btn-secondary text-xs py-1.5 px-3"
+            >
+              {chapterPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{chapterPlaying ? 'Pause' : 'Listen'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setFocusMode(false);
+              }}
+              className="btn-primary text-xs py-1.5 px-3"
+            >
+              <Minimize2 className="w-3.5 h-3.5" />
+              <span>Exit Focus</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+      /* Reader Header & Navigation Controls */
       <section className="surface-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Book + Chapter Pickers */}
@@ -457,6 +789,36 @@ export const ParallelBibleView: React.FC = () => {
 
             <button
               type="button"
+              onClick={handleToggleChapterPlay}
+              disabled={loading || verses.length === 0}
+              className={`text-xs py-1.5 px-3 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                chapterPlaying
+                  ? 'bg-[#2D6A4F] border-[#2D6A4F] text-white'
+                  : 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
+              }`}
+            >
+              {chapterPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{chapterPlaying ? 'Pause Audio' : 'Listen Chapter'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowJournal((v) => !v);
+              }}
+              className={`text-xs py-1.5 px-3 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1 ${
+                showJournal
+                  ? 'bg-[#FDF2DF] dark:bg-[#2E2414] border-[#D98A2B] text-[#9A5E14] dark:text-[#F2B84B]'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
+              }`}
+            >
+              <BookMarked className="w-3.5 h-3.5" />
+              <span>My Journal ({allAnnotationsList.length})</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 playTapSound();
                 setOnlyAnnotated((v) => !v);
@@ -468,7 +830,7 @@ export const ParallelBibleView: React.FC = () => {
               }`}
             >
               <Highlighter className="w-3.5 h-3.5" />
-              <span>Notes ({chapterAnnotatedCount})</span>
+              <span>In Chapter ({chapterAnnotatedCount})</span>
             </button>
 
             <button
@@ -498,6 +860,36 @@ export const ParallelBibleView: React.FC = () => {
             >
               <HardDrive className="w-3.5 h-3.5" />
               <span>Offline Packs</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setScholarMode((v) => !v);
+              }}
+              className={`text-xs py-1.5 px-3 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                scholarMode
+                  ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white shadow-xs'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#2D6A4F] dark:text-[#66BA93] hover:border-[#2D6A4F]'
+              }`}
+              title="Toggle Professor / Scholar Exegesis Mode (Original Hebrew/Greek, Bible-wide Concordance, Multi-Version Synopsis)"
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>{scholarMode ? 'Scholar Mode: On' : 'Scholar Mode'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setFocusMode(true);
+              }}
+              className="btn-secondary text-xs py-1.5 px-3"
+              title="Enter distraction-free Sanctuary Focus Mode"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>Focus</span>
             </button>
           </div>
 
@@ -602,6 +994,7 @@ export const ParallelBibleView: React.FC = () => {
           </div>
         )}
       </section>
+      )}
 
       {/* Random Verse Spotlight */}
       {randomVerse && (
@@ -655,12 +1048,132 @@ export const ParallelBibleView: React.FC = () => {
         </section>
       )}
 
-      {/* Smart Bilingual Search Results Drawer with Practice This Verse */}
+      {/* Cross-Book Study Journal Drawer */}
+      {showJournal && (
+        <section className="surface-card p-4 sm:p-5 space-y-3 border-[#E7AD56]/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BookMarked className="w-4 h-4 text-[#D98A2B]" />
+              <h2 className="font-serif text-base font-bold">
+                My Study Journal ({allAnnotationsList.length})
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowJournal(false)}
+              className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+              aria-label="Close Study Journal"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {(
+                [
+                  {id: 'all', label: 'All'},
+                  {id: 'favorite', label: 'Favorites'},
+                  {id: 'note', label: 'With Notes'},
+                  {id: 'gold', label: 'Promise'},
+                  {id: 'green', label: 'Faith'},
+                  {id: 'sky', label: 'Prayer'},
+                ] as Array<{id: JournalFilter; label: string}>
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setJournalFilter(f.id);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg font-semibold border transition cursor-pointer ${
+                    journalFilter === f.id
+                      ? 'bg-[#2D6A4F] border-[#2D6A4F] text-white'
+                      : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={journalSearch}
+              onChange={(e) => setJournalSearch(e.target.value)}
+              placeholder="Filter notes or book..."
+              className="px-3 py-1 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-xs w-full sm:w-52 focus:outline-none focus:border-[#2D6A4F]"
+            />
+          </div>
+
+          {filteredJournal.length === 0 ? (
+            <p className="text-xs text-[#6B766C] dark:text-[#98A69C] py-3">
+              {allAnnotationsList.length === 0
+                ? 'Highlight verses in Gold, Green, or Sky, favorite them, or write notes below any verse to build your personal journal.'
+                : 'No journal entries match this filter.'}
+            </p>
+          ) : (
+            <div className="max-h-64 overflow-y-auto divide-y divide-[#EFE7D4] dark:divide-[#25312A]">
+              {filteredJournal.map((entry) => (
+                <div
+                  key={entry.coordKey}
+                  className="py-2.5 px-2 flex items-start justify-between gap-3 hover:bg-[#F7F1E4] dark:hover:bg-[#151C18] rounded-lg transition"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      setBookId(entry.book);
+                      setChapter(entry.chapter);
+                      setPendingScrollVerse(entry.verse);
+                      setShowJournal(false);
+                    }}
+                    className="text-left flex-1 min-w-0 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 text-xs font-semibold">
+                      <span className="text-[#2D6A4F] dark:text-[#66BA93]">
+                        {formatVerseRef(entry.book, entry.chapter, entry.verse, 'en')}
+                      </span>
+                      {entry.highlight && (
+                        <span
+                          className={`inline-block w-2.5 h-2.5 rounded-full ${HIGHLIGHT_STYLES[entry.highlight].dot}`}
+                          title={HIGHLIGHT_STYLES[entry.highlight].label}
+                        />
+                      )}
+                      {entry.favorite && <Heart className="w-3 h-3 text-rose-500 fill-current" />}
+                    </div>
+                    {entry.note ? (
+                      <p className="text-xs text-[#4F5B52] dark:text-[#B1BDB4] mt-0.5 line-clamp-2">
+                        {entry.note}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] italic text-[#7D877E] mt-0.5">
+                        Highlighted / favorited verse — tap to open
+                      </p>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeVerseAnnotation(entry.coordKey)}
+                    className="p-1.5 rounded-lg text-[#7D877E] hover:text-rose-600 cursor-pointer shrink-0"
+                    title="Remove annotation"
+                    aria-label="Remove annotation"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Smart Bilingual Search Results Drawer with Scope Filters & Match Highlighting */}
       {searchResults.length > 0 && (
         <section className="surface-card p-4 space-y-3">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold">
-              Search Results in {searchLangUsed || settings.ruTranslation} for “{searchQuery}” ({searchResults.length})
+              Search Results in {searchLangUsed || settings.ruTranslation} for “{searchQuery}” ({filteredSearchResults.length} of {searchResults.length})
             </span>
             <button
               type="button"
@@ -670,99 +1183,200 @@ export const ParallelBibleView: React.FC = () => {
               Clear
             </button>
           </div>
-          <div className="max-h-64 overflow-y-auto divide-y divide-[#EFE7D4] dark:divide-[#25312A]">
-            {searchResults.map((hit, idx) => (
-              <div
-                key={`${hit.book}-${hit.chapter}-${hit.verse}-${idx}`}
-                className="py-2.5 px-2 flex items-start justify-between gap-3 hover:bg-[#F7F1E4] dark:hover:bg-[#151C18] rounded-lg transition"
+
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {SEARCH_SCOPES.map((sc) => (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setSearchScope(sc.id);
+                }}
+                className={`px-2.5 py-1 rounded-lg font-semibold border transition cursor-pointer ${
+                  searchScope === sc.id
+                    ? 'bg-[#2D6A4F] border-[#2D6A4F] text-white'
+                    : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
+                }`}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBookId(hit.book);
-                    setChapter(hit.chapter);
-                    setSearchResults([]);
-                  }}
-                  className="text-left flex-1 min-w-0 cursor-pointer"
-                >
-                  <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
-                    {formatVerseRef(hit.book, hit.chapter, hit.verse, 'en')}
-                  </div>
-                  <div className="text-sm line-clamp-2 mt-0.5">{hit.text}</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handlePracticeSearchHit(hit)}
-                  className="btn-secondary text-[11px] py-1.5 px-2.5 shrink-0"
-                  title="Practice this verse in Shadowing Studio"
-                >
-                  <Sparkles className="w-3 h-3 text-[#D98A2B]" />
-                  <span>Practice</span>
-                </button>
-              </div>
+                {sc.label}
+              </button>
             ))}
+          </div>
+
+          <div className="max-h-64 overflow-y-auto divide-y divide-[#EFE7D4] dark:divide-[#25312A]">
+            {filteredSearchResults.length === 0 ? (
+              <p className="py-4 text-center text-xs text-[#6B766C] dark:text-[#98A69C]">
+                No matches inside this scope. Try “All Bible”.
+              </p>
+            ) : (
+              filteredSearchResults.map((hit, idx) => (
+                <div
+                  key={`${hit.book}-${hit.chapter}-${hit.verse}-${idx}`}
+                  className="py-2.5 px-2 flex items-start justify-between gap-3 hover:bg-[#F7F1E4] dark:hover:bg-[#151C18] rounded-lg transition"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBookId(hit.book);
+                      setChapter(hit.chapter);
+                      setPendingScrollVerse(hit.verse);
+                      setSearchResults([]);
+                    }}
+                    className="text-left flex-1 min-w-0 cursor-pointer"
+                  >
+                    <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+                      {formatVerseRef(hit.book, hit.chapter, hit.verse, 'en')}
+                    </div>
+                    <div className="text-sm line-clamp-2 mt-0.5">
+                      {renderHighlightedSnippet(hit.text, searchQuery)}
+                    </div>
+                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handlePracticeSearchHit(hit)}
+                      className="btn-secondary text-[11px] py-1.5 px-2.5"
+                      title="Practice this verse in Shadowing Studio"
+                    >
+                      <Sparkles className="w-3 h-3 text-[#D98A2B]" />
+                      <span>Practice</span>
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </section>
       )}
 
-      {/* Chapter Title */}
-      <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
-        <h1 className="font-serif text-2xl sm:text-3xl font-bold">
-          {currentBook.nameEn}, Chapter {chapter}
-        </h1>
-        <span className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-          Tap any Russian word for grammar &amp; cross-verse roots · Highlight or add notes below
-        </span>
+      {/* Chapter Title & Subtle Reading Progress */}
+      <div className="space-y-2 px-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold">
+            {currentBook.nameEn}, Chapter {chapter}
+          </h1>
+          <span className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+            {scholarMode
+              ? 'Scholar Mode · Click any Russian word for Concordance, Original Text & Morphology'
+              : 'Tap any Russian word for grammar & declensions · Highlight or add notes below'}
+          </span>
+        </div>
+
+        {/* Calm Scholar Status Ribbon when Scholar Mode is active */}
+        {scholarMode && (
+          <div className="flex flex-wrap items-center justify-between gap-2 py-2 px-3 rounded-xl bg-[#EBF5EE]/75 dark:bg-[#142A20]/70 border border-[#2D6A4F]/30 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-[#1D4835] dark:text-[#A9E4C7]">
+              <GraduationCap className="w-4 h-4 shrink-0" />
+              <span className="font-semibold">
+                {originalMeta.label}
+                {originalCodeUsed ? ` · ${originalCodeUsed}` : ''}
+              </span>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setShowOriginalColumn((v) => !v);
+                }}
+                className="underline font-semibold cursor-pointer"
+              >
+                {showOriginalColumn ? 'Hide Original Column' : 'Show Original Column'}
+              </button>
+            </div>
+            {scholarHighlightLemma && (
+              <div className="flex items-center gap-2 text-[#9A5E14] dark:text-[#F2B84B] font-semibold">
+                <span>Highlighting stem «{scholarHighlightLemma}»</span>
+                <button
+                  type="button"
+                  onClick={() => setScholarHighlightLemma(null)}
+                  className="underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {verses.length > 8 && (
+          <div className="h-1 w-full rounded-full bg-[#EFE7D4] dark:bg-[#222C26] overflow-hidden">
+            <div
+              className="h-full bg-[#2D6A4F] dark:bg-[#49A078] transition-all duration-150"
+              style={{width: `${scrollProgress}%`}}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Parallel Verses List */}
-      {loading ? (
-        <div className="surface-card p-12 text-center space-y-3">
-          <Loader2 className="w-7 h-7 animate-spin text-[#2D6A4F] dark:text-[#66BA93] mx-auto" />
-          <p className="text-sm text-[#6B766C] dark:text-[#98A69C]">
-            Loading {currentBook.nameEn} {chapter} ({settings.ruTranslation}
-            {hasSecondRussian ? ` + ${settings.secondaryRuTranslation}` : ''} / {settings.parallelTranslation})...
-          </p>
-        </div>
-      ) : visibleVerses.length === 0 ? (
-        <div className="surface-card p-10 text-center space-y-2">
-          <p className="text-sm text-[#6B766C] dark:text-[#98A69C]">
-            No highlighted or annotated verses in this chapter yet.
-          </p>
-          <button type="button" onClick={() => setOnlyAnnotated(false)} className="btn-secondary text-xs">
-            Show Full Chapter
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {visibleVerses.map((v) => {
-            const coordKey = `${v.book}:${v.chapter}:${v.verse}`;
-            const ann = annotations[coordKey];
-            const srsId = `verse:${coordKey}`;
-            const saved = srsIds.has(srsId);
-            const isSpeaking = speakingVerseNum === v.verse;
-            const secondRuText = secondaryRuMap[v.verse];
-            const highlightStyle = ann?.highlight ? HIGHLIGHT_STYLES[ann.highlight] : null;
-            const isEditingNote = editingNoteKey === coordKey;
+      {/* Parallel Verses + Optional Docked Scholar Exegesis Workbench */}
+      <div className={scholarMode ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_390px] gap-5 items-start' : ''}>
+        <div className="min-w-0">
+          {loading ? (
+            <div className="space-y-3" aria-busy="true" aria-label="Loading chapter verses">
+              {[1, 2, 3].map((s) => (
+                <div key={s} className="surface-card p-5 space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div className="space-y-2">
+                      <div className="h-5 w-11/12 rounded-lg skeleton-shimmer" />
+                      <div className="h-5 w-4/5 rounded-lg skeleton-shimmer" />
+                      <div className="h-3 w-3/5 rounded-lg skeleton-shimmer" />
+                    </div>
+                    <div className="space-y-2 md:border-l md:border-[#EFE7D4] dark:md:border-[#25312A] md:pl-5">
+                      <div className="h-5 w-10/12 rounded-lg skeleton-shimmer" />
+                      <div className="h-5 w-2/3 rounded-lg skeleton-shimmer" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : visibleVerses.length === 0 ? (
+            <div className="surface-card p-10 text-center space-y-2">
+              <p className="text-sm text-[#6B766C] dark:text-[#98A69C]">
+                No highlighted or annotated verses in this chapter yet.
+              </p>
+              <button type="button" onClick={() => setOnlyAnnotated(false)} className="btn-secondary text-xs">
+                Show Full Chapter
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {visibleVerses.map((v) => {
+                const coordKey = `${v.book}:${v.chapter}:${v.verse}`;
+                const ann = annotations[coordKey];
+                const srsId = `verse:${coordKey}`;
+                const saved = srsIds.has(srsId);
+                const isSpeaking = speakingVerseNum === v.verse;
+                const secondRuText = secondaryRuMap[v.verse];
+                const originalText = originalMap[v.verse];
+                const highlightStyle = ann?.highlight ? HIGHLIGHT_STYLES[ann.highlight] : null;
+                const isEditingNote = editingNoteKey === coordKey;
+                const isScholarSelected = scholarMode && scholarVerse?.verse === v.verse;
+                const showOrigInCard = scholarMode && showOriginalColumn && Boolean(originalText);
 
-            return (
-              <article
-                key={v.verse}
-                className={`rounded-2xl border p-4 sm:p-5 space-y-3 transition ${
-                  highlightStyle
-                    ? highlightStyle.cardBg
-                    : 'surface-card hover:border-[#D5C9B0] dark:hover:border-[#36473D]'
-                }`}
-              >
-                <div
-                  className={
-                    settings.readerMode === 'columns'
-                      ? hasSecondRussian
-                        ? 'grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5'
-                        : 'grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6'
-                      : 'space-y-2.5'
-                  }
-                >
+                return (
+                  <article
+                    id={`bible-verse-${v.verse}`}
+                    key={v.verse}
+                    className={`rounded-2xl border p-4 sm:p-5 space-y-3 transition ${
+                      isSpeaking
+                        ? 'border-[#2D6A4F] dark:border-[#66BA93] ring-1 ring-[#2D6A4F]/30 bg-[#F4FAF6] dark:bg-[#15241D]'
+                        : isScholarSelected
+                        ? 'border-[#2D6A4F]/70 dark:border-[#66BA93]/70 bg-[#FFFDF8] dark:bg-[#18211C] shadow-xs'
+                        : highlightStyle
+                        ? highlightStyle.cardBg
+                        : 'surface-card hover:border-[#D5C9B0] dark:hover:border-[#36473D]'
+                    }`}
+                  >
+                    <div
+                      className={
+                        settings.readerMode === 'columns'
+                          ? hasSecondRussian
+                            ? 'grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5'
+                            : 'grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6'
+                          : 'space-y-2.5'
+                      }
+                    >
                   {/* Primary Russian Column with Karaoke Highlighting & Optional Phonetics */}
                   <div className="flex items-start gap-2.5">
                     <span className="text-xs font-mono font-bold text-[#2D6A4F] dark:text-[#66BA93] pt-1.5 tabular-nums w-6 shrink-0">
@@ -780,29 +1394,42 @@ export const ParallelBibleView: React.FC = () => {
                           return v.ruTokens.map((tok, tIdx) => {
                             const wordText = stressedList ? stressedList[tIdx] : tok.clean;
                             const isActiveKaraoke = isSpeaking && activeWordIdx === tIdx;
-                          return (
-                            <React.Fragment key={`${tIdx}-${tok.clean}`}>
-                              {tok.leadingPunct}
-                              {tok.clean ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    playTapSound();
-                                    setInspected({token: tok, verse: v});
-                                  }}
-                                  className={`inline rounded px-0.5 -mx-0.5 transition cursor-pointer ${
-                                    isActiveKaraoke
-                                      ? 'bg-[#D98A2B]/30 text-[#1D4835] dark:text-[#F6D58E] font-semibold'
-                                      : 'hover:bg-[#E9F5EE] dark:hover:bg-[#193326] hover:text-[#2D6A4F] dark:hover:text-[#7AD4A6]'
-                                  }`}
-                                >
-                                  {wordText}
-                                </button>
-                              ) : null}
-                              {tok.trailingPunct}{' '}
-                            </React.Fragment>
-                          );
-                        });
+                            const isScholarMatch =
+                              scholarMode && tokenMatchesScholarHighlight(tok.clean, scholarHighlightLemma);
+                            return (
+                              <React.Fragment key={`${tIdx}-${tok.clean}`}>
+                                <span className="whitespace-nowrap">
+                                  {tok.leadingPunct}
+                                  {tok.clean ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        playTapSound();
+                                        if (scholarMode) {
+                                          setScholarVerse(v);
+                                          setScholarToken(tok);
+                                          setScholarHighlightLemma(normalizeRussianToken(tok.clean));
+                                          if (scholarTab === 'chapter') setScholarTab('concordance');
+                                        } else {
+                                          setInspected({token: tok, verse: v});
+                                        }
+                                      }}
+                                      className={`inline rounded px-0.5 -mx-0.5 transition cursor-pointer ${
+                                        isActiveKaraoke
+                                          ? 'bg-[#D98A2B]/30 text-[#1D4835] dark:text-[#F6D58E] font-semibold'
+                                          : isScholarMatch
+                                          ? 'bg-[#FCE8B2] dark:bg-[#4A3815] text-[#222B24] dark:text-[#FFF2CC] font-semibold'
+                                          : 'hover:bg-[#E9F5EE] dark:hover:bg-[#193326] hover:text-[#2D6A4F] dark:hover:text-[#7AD4A6]'
+                                      }`}
+                                    >
+                                      {wordText}
+                                    </button>
+                                  ) : null}
+                                  {tok.trailingPunct}
+                                </span>{' '}
+                              </React.Fragment>
+                            );
+                          });
                         })()}
                       </p>
                       {settings.showPhonetics && (
@@ -813,7 +1440,7 @@ export const ParallelBibleView: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Optional 2nd Russian Comparison Column */}
+                  {/* Optional 2nd Russian Comparison Column with Word-Diff Highlighting */}
                   {hasSecondRussian && (
                     <div
                       className={`text-[#3C463E] dark:text-[#CAD4CD] ${
@@ -822,17 +1449,32 @@ export const ParallelBibleView: React.FC = () => {
                           : 'pl-8'
                       }`}
                     >
-                      <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56] mb-1">
-                        {settings.secondaryRuTranslation}
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56] mb-1">
+                        <span>{settings.secondaryRuTranslation}</span>
+                        <span className="font-sans normal-case font-normal text-[#7D877E]">
+                          amber = wording difference
+                        </span>
                       </div>
                       <p
                         className={`${settings.ruFontFamily === 'serif' ? 'font-serif' : 'font-sans'} leading-[1.6]`}
                         style={{fontSize: `${Math.max(15, settings.ruFontSize - 2)}px`}}
                       >
                         {secondRuText
-                          ? settings.showStressMarks
-                            ? applyStressToSentence(secondRuText)
-                            : secondRuText
+                          ? diffRussianVerses(
+                              v.ruText,
+                              settings.showStressMarks ? applyStressToSentence(secondRuText) : secondRuText
+                            ).map((dt, dIdx) =>
+                              dt.changed ? (
+                                <span
+                                  key={dIdx}
+                                  className="bg-[#FDF2DF] dark:bg-[#2F2414] border-b border-[#D98A2B]/60 rounded px-0.5"
+                                >
+                                  {dt.word}
+                                </span>
+                              ) : (
+                                <React.Fragment key={dIdx}>{dt.word}</React.Fragment>
+                              )
+                            )
                           : '—'}
                       </p>
                     </div>
@@ -853,6 +1495,52 @@ export const ParallelBibleView: React.FC = () => {
                     {v.parallelText || '—'}
                   </div>
                 </div>
+
+                {/* Original Hebrew (OT) / Koine Greek (NT) Strip when Scholar Mode is ON */}
+                {showOrigInCard && originalText && (
+                  <div className="ml-8 p-3 rounded-xl bg-[#FDF4E2]/55 dark:bg-[#241E13]/75 border border-[#E7C675]/45 dark:border-[#5C471E]/55 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-[#9A5E14] dark:text-[#E7AD56]">
+                      <span>
+                        {originalMeta.label} · {originalCodeUsed}
+                        {originalText.tokens.some((t) => t.morphLabel) ? ' · hover word for grammar' : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTapSound();
+                          setScholarVerse(v);
+                          setScholarTab('synopsis');
+                        }}
+                        className="font-sans normal-case font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer"
+                      >
+                        Compare 5+ versions →
+                      </button>
+                    </div>
+                    <p
+                      dir={originalMeta.dir}
+                      className="font-serif text-base sm:text-lg leading-relaxed text-[#2A261F] dark:text-[#F4EFE6]"
+                    >
+                      {originalText.tokens.map((ot, oIdx) => (
+                        <React.Fragment key={oIdx}>
+                          <span
+                            title={
+                              ot.morphLabel
+                                ? `${ot.morphLabel} (${ot.morphCode})${ot.strongs ? ` · ${ot.strongs}` : ''}`
+                                : ot.strongs
+                            }
+                            className={
+                              ot.morphLabel || ot.strongs
+                                ? 'rounded px-0.5 -mx-0.5 hover:bg-[#FCE8B2] dark:hover:bg-[#4A3815] transition cursor-help'
+                                : undefined
+                            }
+                          >
+                            {ot.word}
+                          </span>{' '}
+                        </React.Fragment>
+                      ))}
+                    </p>
+                  </div>
+                )}
 
                 {/* Personal Note Display / Inline Editor */}
                 {ann?.note && !isEditingNote && (
@@ -975,6 +1663,25 @@ export const ParallelBibleView: React.FC = () => {
                       {saved ? <BookmarkCheck className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
                       <span>{saved ? 'In SRS' : 'SRS'}</span>
                     </button>
+
+                    {scholarMode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTapSound();
+                          setScholarVerse(v);
+                          setScholarTab('lexicon');
+                        }}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg transition cursor-pointer font-semibold ${
+                          isScholarSelected
+                            ? 'bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93]'
+                            : 'text-[#2D6A4F] dark:text-[#66BA93] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
+                        }`}
+                      >
+                        <GraduationCap className="w-3.5 h-3.5" />
+                        <span>Exegesis</span>
+                      </button>
+                    )}
                   </div>
 
                   {/* Pastel Color Highlights, Favorite & Personal Note */}
@@ -1046,14 +1753,47 @@ export const ParallelBibleView: React.FC = () => {
                     </button>
                   </div>
                 </div>
-              </article>
-            );
-          })}
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
-      )}
+
+        {/* Docked Scholar Exegesis Workbench */}
+        {scholarMode && (
+          <ScholarWorkbench
+            bookId={bookId}
+            bookNameEn={currentBook.nameEn}
+            bookNameRu={currentBook.nameRu}
+            chapter={chapter}
+            verses={verses}
+            selectedVerse={scholarVerse}
+            selectedToken={scholarToken}
+            activeTab={scholarTab}
+            onTabChange={setScholarTab}
+            originalCodeUsed={originalCodeUsed}
+            originalLabel={originalMeta.label}
+            originalVerseText={
+              scholarVerse ? originalMap[scholarVerse.verse]?.cleanText : originalMap[1]?.cleanText
+            }
+            originalDir={originalMeta.dir}
+            vocabStats={chapterVocabStats}
+            highlightLemma={scholarHighlightLemma}
+            onSelectHighlightLemma={setScholarHighlightLemma}
+            onJumpToVerse={(b, c, vNum) => {
+              setBookId(b);
+              setChapter(c);
+              setPendingScrollVerse(vNum);
+            }}
+            annotations={annotations}
+            onClose={() => setScholarMode(false)}
+          />
+        )}
+      </div>
 
       {/* Bottom Chapter Pager */}
-      <div className="flex items-center justify-between pt-2">
+      <div className={`flex items-center justify-between pt-2 ${chapterPlayerOpen ? 'pb-20' : ''}`}>
         <button type="button" onClick={handlePrevChapter} className="btn-secondary text-xs">
           <ChevronLeft className="w-4 h-4" />
           <span>Previous Chapter</span>
@@ -1063,6 +1803,99 @@ export const ParallelBibleView: React.FC = () => {
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Floating Continuous Chapter Audio Player Bar */}
+      {chapterPlayerOpen && verses.length > 0 && (
+        <div
+          role="region"
+          aria-label="Chapter Audio Player"
+          className="fixed bottom-16 lg:bottom-5 left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-2xl rounded-2xl border border-[#2D6A4F]/40 bg-[#FFFDF8]/95 dark:bg-[#17211C]/95 backdrop-blur-md shadow-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93] truncate">
+              {currentBook.nameEn} {chapter}:{verses[chapterIdx]?.verse ?? 1}
+            </div>
+            <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+              Verse {chapterIdx + 1} of {verses.length} · Continuous Audio
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                void playChapterAtIndex(Math.max(0, chapterIdx - 1));
+              }}
+              disabled={chapterIdx <= 0}
+              aria-label="Previous verse"
+              className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] disabled:opacity-40 cursor-pointer"
+            >
+              <SkipBack className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleChapterPlay}
+              aria-label={chapterPlaying ? 'Pause chapter audio' : 'Play chapter audio'}
+              className="p-2.5 rounded-xl bg-[#2D6A4F] text-white hover:bg-[#23543E] cursor-pointer"
+            >
+              {chapterPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                void playChapterAtIndex(Math.min(verses.length - 1, chapterIdx + 1));
+              }}
+              disabled={chapterIdx >= verses.length - 1}
+              aria-label="Next verse"
+              className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] disabled:opacity-40 cursor-pointer"
+            >
+              <SkipForward className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setChapterSpeed((s) => (s === 1 ? 0.75 : s === 0.75 ? 1.15 : 1));
+              }}
+              className="px-2 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] text-xs font-mono font-semibold tabular-nums hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+              title="Playback speed"
+            >
+              {chapterSpeed}x
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setLoopVerse((v) => !v);
+              }}
+              className={`p-2 rounded-xl border transition cursor-pointer ${
+                loopVerse
+                  ? 'bg-[#FDF2DF] dark:bg-[#2E2414] border-[#D98A2B] text-[#9A5E14] dark:text-[#F2B84B]'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
+              }`}
+              title={loopVerse ? 'Looping current verse' : 'Loop current verse'}
+              aria-label="Toggle loop current verse"
+            >
+              <Repeat className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => stopChapterPlayback(true)}
+              aria-label="Stop and close audio bar"
+              className="p-2 rounded-xl text-[#6B766C] hover:text-rose-600 hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+            >
+              <Square className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Modals */}
       {inspected && (

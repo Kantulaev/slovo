@@ -1,0 +1,737 @@
+import {BibleVerseItem, BollsTranslationMeta, VerseAnnotation} from '../types';
+import {BollsSearchHit} from '../services/bollsApi';
+import {BOOK_MAP} from '../data/books';
+
+export interface ChapterVocabStat {
+  normalized: string;
+  displayRu: string;
+  count: number;
+  verses: number[];
+}
+
+export interface ConcordanceBreakdown {
+  total: number;
+  otCount: number;
+  ntCount: number;
+  sections: Array<{label: string; count: number; pct: number}>;
+  topBooks: Array<{bookId: number; nameEn: string; count: number}>;
+}
+
+export interface OriginalGlossEntry {
+  lemma: string;
+  translit: string;
+  strongs: string;
+  ruMatch: string;
+  glossEn: string;
+  grammarNote: string;
+  crossRefs: Array<{book: number; chapter: number; verse: number; refEn: string; note: string}>;
+}
+
+export interface CuratedChapterExegesis {
+  language: 'Hebrew' | 'Greek';
+  languageCode: 'he' | 'el';
+  verses: Record<number, {originalText: string; translit: string; keyTerms: OriginalGlossEntry[]}>;
+}
+
+const RUSSIAN_STOP_WORDS = new Set([
+  'и', 'в', 'во', 'на', 'с', 'со', 'не', 'что', 'он', 'она', 'оно', 'они', 'как', 'а', 'но', 'к', 'ко',
+  'по', 'из', 'у', 'о', 'об', 'от', 'за', 'же', 'то', 'бы', 'ли', 'для', 'при', 'до', 'над', 'под',
+  'без', 'через', 'или', 'ни', 'да', 'если', 'тогда', 'так', 'вот', 'все', 'всё', 'всех', 'всем',
+  'его', 'её', 'ее', 'их', 'им', 'ими', 'них', 'нем', 'нём', 'ней', 'ему', 'ей', 'меня', 'мне',
+  'мной', 'тебя', 'тебе', 'тобой', 'нас', 'нам', 'нами', 'вас', 'вам', 'вами', 'себя', 'себе',
+  'мой', 'моя', 'моё', 'мои', 'твой', 'твоя', 'наш', 'ваш', 'свой', 'этот', 'эта', 'это', 'эти',
+  'тот', 'та', 'те', 'того', 'тому', 'тем', 'который', 'которая', 'которое', 'которые', 'кто',
+  'был', 'была', 'было', 'были', 'будет', 'будут', 'есть', 'нет', 'уже', 'еще', 'ещё', 'же',
+  'я', 'ты', 'мы', 'вы', 'же', 'ведь', 'ибо', 'потому', 'чтобы', 'чтоб', 'когда', 'где', 'куда',
+  'только', 'даже', 'очень', 'много', 'там', 'тут', 'здесь', 'теперь', 'ныне', 'снова', 'опять',
+  'сказал', 'говорит', 'говорил', 'стал', 'стали', 'перед', 'между', 'после', 'ради', 'против',
+]);
+
+export function normalizeRussianToken(word: string): string {
+  return word
+    .replace(/\u0301/g, '')
+    .replace(/[^а-яА-ЯёЁ]/g, '')
+    .toLowerCase()
+    .replace(/ё/g, 'е');
+}
+
+/**
+ * Pure vocabulary frequency analyzer across a loaded chapter.
+ * Groups inflected/capitalized exact forms cleanly while filtering grammatical stop-words.
+ */
+export function analyzeChapterVocabulary(
+  verses: BibleVerseItem[],
+  limit = 14
+): ChapterVocabStat[] {
+  const map = new Map<string, {displayRu: string; count: number; verses: Set<number>}>();
+
+  for (const v of verses) {
+    for (const tok of v.ruTokens) {
+      const norm = normalizeRussianToken(tok.clean);
+      if (norm.length < 3 || RUSSIAN_STOP_WORDS.has(norm)) continue;
+      const existing = map.get(norm);
+      if (existing) {
+        existing.count += 1;
+        existing.verses.add(v.verse);
+      } else {
+        map.set(norm, {
+          displayRu: tok.clean.toLowerCase(),
+          count: 1,
+          verses: new Set([v.verse]),
+        });
+      }
+    }
+  }
+
+  return Array.from(map.entries())
+    .map(([normalized, data]) => ({
+      normalized,
+      displayRu: data.displayRu,
+      count: data.count,
+      verses: Array.from(data.verses).sort((a, b) => a - b),
+    }))
+    .sort((a, b) => b.count - a.count || a.verses[0] - b.verses[0])
+    .slice(0, limit);
+}
+
+/**
+ * Checks whether a Russian word token matches the active scholar highlight target
+ * (exact match or shared 4+ character stem prefix so case inflections also light up).
+ */
+export function tokenMatchesScholarHighlight(tokenClean: string, targetNormalized: string | null): boolean {
+  if (!targetNormalized) return false;
+  const norm = normalizeRussianToken(tokenClean);
+  if (!norm) return false;
+  if (norm === targetNormalized) return true;
+  if (targetNormalized.length >= 4 && norm.length >= 4) {
+    const stemLen = Math.min(targetNormalized.length, norm.length, Math.max(4, targetNormalized.length - 2));
+    return norm.slice(0, stemLen) === targetNormalized.slice(0, stemLen);
+  }
+  return false;
+}
+
+/**
+ * Computes Old/New Testament & canonical section distribution from Bolls concordance search hits.
+ */
+export function computeConcordanceStats(hits: BollsSearchHit[]): ConcordanceBreakdown {
+  let otCount = 0;
+  let ntCount = 0;
+  const sectionCounts: Record<string, number> = {
+    'Torah (Gen–Deut)': 0,
+    'History (Josh–Esth)': 0,
+    'Wisdom & Psalms': 0,
+    'Prophets (Isa–Mal)': 0,
+    'Gospels & Acts': 0,
+    'Epistles & Rev': 0,
+  };
+  const bookCounts = new Map<number, number>();
+
+  for (const h of hits) {
+    if (h.book <= 39) otCount += 1;
+    else ntCount += 1;
+
+    if (h.book <= 5) sectionCounts['Torah (Gen–Deut)'] += 1;
+    else if (h.book <= 17) sectionCounts['History (Josh–Esth)'] += 1;
+    else if (h.book <= 22) sectionCounts['Wisdom & Psalms'] += 1;
+    else if (h.book <= 39) sectionCounts['Prophets (Isa–Mal)'] += 1;
+    else if (h.book <= 44) sectionCounts['Gospels & Acts'] += 1;
+    else sectionCounts['Epistles & Rev'] += 1;
+
+    bookCounts.set(h.book, (bookCounts.get(h.book) ?? 0) + 1);
+  }
+
+  const total = hits.length;
+  const sections = Object.entries(sectionCounts)
+    .filter(([, c]) => c > 0)
+    .map(([label, count]) => ({
+      label,
+      count,
+      pct: total > 0 ? Math.round((count / total) * 100) : 0,
+    }));
+
+  const topBooks = Array.from(bookCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([bookId, count]) => ({
+      bookId,
+      nameEn: BOOK_MAP.get(bookId)?.nameEn ?? `Book ${bookId}`,
+      count,
+    }));
+
+  return {total, otCount, ntCount, sections, topBooks};
+}
+
+/**
+ * Chooses the best original-language Bolls translation short_name for a given book:
+ * OT (1..39) -> Hebrew (WLC / WLCa / OSMHB / DHNT)
+ * NT (40..66) -> Greek (TISCH / SBLGNT / TR / NTGT / BYZ / WHNU)
+ */
+export function getOriginalTranslationCandidates(
+  bookId: number,
+  availableTranslations: BollsTranslationMeta[]
+): {
+  isHebrew: boolean;
+  label: string;
+  dir: 'rtl' | 'ltr';
+  candidates: string[];
+} {
+  const isHebrew = bookId <= 39;
+  const availableSet = new Set(availableTranslations.map((t) => t.short_name));
+  const preferred = isHebrew
+    ? ['WLCa', 'WLC', 'OSMHB', 'WLCM', 'LXX']
+    : ['SBLGNT', 'TISCH', 'TR', 'NTGT', 'BYZ', 'WHNU', 'NESTLE'];
+
+  const matching = preferred.filter((code) => availableSet.has(code));
+  // Also search by language string if Bolls renames short codes
+  if (matching.length === 0 && availableTranslations.length > 0) {
+    const langHint = isHebrew ? /hebrew|עברית/i : /greek|ελληνικ|koine/i;
+    for (const t of availableTranslations) {
+      if (langHint.test(t.language) || langHint.test(t.full_name)) {
+        matching.push(t.short_name);
+      }
+    }
+  }
+
+  return {
+    isHebrew,
+    label: isHebrew ? 'Biblical Hebrew (OT)' : 'Koine Greek (NT)',
+    dir: isHebrew ? 'rtl' : 'ltr',
+    candidates: matching.length > 0 ? matching : preferred.slice(0, 3),
+  };
+}
+
+export interface ParsedOriginalToken {
+  word: string;
+  morphCode?: string;
+  morphLabel?: string;
+  strongs?: string;
+}
+
+export interface ParsedOriginalVerse {
+  cleanText: string;
+  tokens: ParsedOriginalToken[];
+}
+
+const GREEK_POS_MAP: Record<string, string> = {
+  N: 'Noun',
+  V: 'Verb',
+  A: 'Adjective',
+  T: 'Article',
+  P: 'Pronoun',
+  R: 'Relative Pronoun',
+  D: 'Demonstrative',
+  C: 'Reciprocal Pronoun',
+  F: 'Reflexive Pronoun',
+  I: 'Interrogative',
+  X: 'Indefinite',
+  PREP: 'Preposition',
+  CONJ: 'Conjunction',
+  ADV: 'Adverb',
+  PRT: 'Particle',
+  INJ: 'Interjection',
+  COND: 'Conditional',
+  HEB: 'Hebrew Loanword',
+};
+
+const CASE_MAP: Record<string, string> = {
+  N: 'Nominative',
+  G: 'Genitive',
+  D: 'Dative',
+  A: 'Accusative',
+  V: 'Vocative',
+};
+
+const NUM_MAP: Record<string, string> = {S: 'Singular', P: 'Plural'};
+const GEN_MAP: Record<string, string> = {M: 'Masculine', F: 'Feminine', N: 'Neuter'};
+const TENSE_MAP: Record<string, string> = {
+  P: 'Present',
+  I: 'Imperfect',
+  F: 'Future',
+  A: 'Aorist',
+  R: 'Perfect',
+  L: 'Pluperfect',
+};
+const VOICE_MAP: Record<string, string> = {A: 'Active', M: 'Middle', P: 'Passive', E: 'Mid/Pass'};
+const MOOD_MAP: Record<string, string> = {
+  I: 'Indicative',
+  S: 'Subjunctive',
+  O: 'Optative',
+  M: 'Imperative',
+  N: 'Infinitive',
+  P: 'Participle',
+};
+
+/**
+ * Decodes Robinson Biblical Greek morphology codes (e.g. N-DSF, V-IAI-3S, T-NSM, PREP)
+ * into concise, readable seminary grammar descriptions.
+ */
+export function decodeGreekMorphTag(code: string): string {
+  const upper = code.trim().toUpperCase();
+  if (GREEK_POS_MAP[upper]) return GREEK_POS_MAP[upper];
+
+  const parts = upper.split('-');
+  const pos = GREEK_POS_MAP[parts[0]] ?? parts[0];
+  if (parts.length < 2) return pos;
+
+  if (parts[0] === 'V') {
+    const tvm = parts[1] || '';
+    const tense = TENSE_MAP[tvm[0]] ?? '';
+    const voice = VOICE_MAP[tvm[1]] ?? '';
+    const mood = MOOD_MAP[tvm[2]] ?? '';
+    const extra = parts[2]
+      ? /^[1-3][SP]$/.test(parts[2])
+        ? `${parts[2][0]}p ${NUM_MAP[parts[2][1]] ?? ''}`
+        : [CASE_MAP[parts[2][0]], NUM_MAP[parts[2][1]], GEN_MAP[parts[2][2]]].filter(Boolean).join(' ')
+      : '';
+    return [pos, [tense, voice, mood].filter(Boolean).join(' '), extra].filter(Boolean).join(' · ');
+  }
+
+  const cng = parts[1] || '';
+  const details = [CASE_MAP[cng[0]], NUM_MAP[cng[1]], GEN_MAP[cng[2]]].filter(Boolean).join(' ');
+  return details ? `${pos} · ${details}` : pos;
+}
+
+/**
+ * Parses raw Bolls original-language HTML (SBLGNT, TR, TISCH, WLC, WLCa) into pristine Greek/Hebrew text
+ * plus individual tokens with cleanly extracted Strong's numbers & Robinson Greek morphology tags.
+ */
+export function parseOriginalVerseTokens(rawHtml: string): ParsedOriginalVerse {
+  if (!rawHtml) return {cleanText: '', tokens: []};
+
+  // Mark <S>...</S> tags with a safe separator before stripping HTML
+  const normalized = rawHtml
+    .replace(/<sup[^>]*>[\s\S]*?<\/sup>/gi, '')
+    .replace(/<S>\s*([HG]\d+)\s*<\/S>/gi, '|$1|')
+    .replace(/<S>\s*([A-Z][A-Z0-9-]{1,12})\s*<\/S>/g, '{$1}')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const rawWords = normalized.split(/\s+/).filter(Boolean);
+  const tokens: ParsedOriginalToken[] = [];
+
+  // Safari-safe (no lookbehind): matches optional non-ASCII word + punctuation, then Robinson morph code (e.g. λόγος,N-NSM, ἘνPREP, ἦνV-IAI-3S, ADV-N), plus optional trailing punctuation
+  const robinsonRegex =
+    /^(.*[^\x00-\x7F][,;:.·?!—»"']*|)(?:\{([A-Z][A-Z0-9-]{1,14})\}|((?:PREP|CONJ|ADV|PRT|INJ|COND|HEB|ARAM)(?:-[A-Z0-9]{1,4})?|(?:[NVATPRDCFIX](?:-[A-Z0-9]{1,6}){1,3})))([,;:.·?!—»"']*)$/;
+
+  for (const chunk of rawWords) {
+    let working = chunk;
+    let strongs: string | undefined;
+    let morphCode: string | undefined;
+
+    const strongsMatch = working.match(/\|([HG]\d+)\|/i);
+    if (strongsMatch) {
+      strongs = strongsMatch[1].toUpperCase();
+      working = working.replace(/\|[HG]\d+\|/gi, '');
+    }
+
+    const morphMatch = working.match(robinsonRegex);
+    if (morphMatch) {
+      morphCode = (morphMatch[2] || morphMatch[3] || '').trim();
+      working = `${morphMatch[1] || ''}${morphMatch[4] || ''}`.trim();
+    }
+
+    // Fallback cleanup for any remaining brace tags
+    working = working.replace(/\{[^}]+\}/g, '').replace(/\|[^|]+\|/g, '').trim();
+    if (!working) {
+      // Attach standalone morph/Strong's token to preceding word if present
+      if (tokens.length > 0 && (morphCode || strongs)) {
+        const prev = tokens[tokens.length - 1];
+        if (strongs && !prev.strongs) prev.strongs = strongs;
+        if (morphCode && !prev.morphCode) {
+          prev.morphCode = morphCode;
+          prev.morphLabel = decodeGreekMorphTag(morphCode);
+        }
+      }
+      continue;
+    }
+
+    tokens.push({
+      word: working,
+      strongs,
+      morphCode,
+      morphLabel: morphCode ? decodeGreekMorphTag(morphCode) : undefined,
+    });
+  }
+
+  return {
+    cleanText: tokens.map((t) => t.word).join(' '),
+    tokens,
+  };
+}
+
+/**
+ * Curated professor-grade original-text glosses & cross-reference chains for flagship chapters
+ * so Scholar Mode delivers immediate linguistic depth even offline or without inline Strong's tags.
+ */
+export const CURATED_ORIGINAL_EXEGESIS: Record<string, CuratedChapterExegesis> = {
+  '43:1': {
+    language: 'Greek',
+    languageCode: 'el',
+    verses: {
+      1: {
+        originalText: 'Ἐν ἀρχῇ ἦν ὁ Λόγος, καὶ ὁ Λόγος ἦν πρὸς τὸν Θεόν, καὶ Θεὸς ἦν ὁ Λόγος.',
+        translit: 'En archē ēn ho Logos, kai ho Logos ēn pros ton Theon, kai Theos ēn ho Logos.',
+        keyTerms: [
+          {
+            lemma: 'Λόγος',
+            translit: 'Lógos',
+            strongs: 'G3056',
+            ruMatch: 'слово',
+            glossEn: 'Word, Reason, Divine Expression, Living Speech',
+            grammarNote: 'Nominative singular masc. — echoes Gen 1:1 (Creation by speech) & Prov 8 (Wisdom).',
+            crossRefs: [
+              {book: 1, chapter: 1, verse: 1, refEn: 'Genesis 1:1', note: 'Parallel opening "In the beginning" (Bereshit / En archē)'},
+              {book: 19, chapter: 33, verse: 6, refEn: 'Psalm 33:6', note: 'By the Word of the LORD the heavens were made'},
+              {book: 62, chapter: 1, verse: 1, refEn: '1 John 1:1', note: 'The Word of life heard and seen'},
+              {book: 66, chapter: 19, verse: 13, refEn: 'Revelation 19:13', note: 'His name is called The Word of God'},
+            ],
+          },
+          {
+            lemma: 'ἀρχή',
+            translit: 'archḗ',
+            strongs: 'G746',
+            ruMatch: 'начале',
+            glossEn: 'Beginning, origin, first principle',
+            grammarNote: 'Dative singular fem. without article — timeless primordial origin.',
+            crossRefs: [
+              {book: 1, chapter: 1, verse: 1, refEn: 'Genesis 1:1', note: 'LXX renders Bereshit identically: En archē'},
+              {book: 51, chapter: 1, verse: 17, refEn: 'Colossians 1:17', note: 'He is before all things'},
+            ],
+          },
+          {
+            lemma: 'Θεός',
+            translit: 'Theós',
+            strongs: 'G2316',
+            ruMatch: 'бога',
+            glossEn: 'God, Deity',
+            grammarNote: 'Anarthrous predicate nominative before verb (Colwell rule): qualitative deity without collapsing personhood.',
+            crossRefs: [
+              {book: 43, chapter: 20, verse: 28, refEn: 'John 20:28', note: 'Inclusio of John’s Gospel: "My Lord and my God"'},
+              {book: 58, chapter: 1, verse: 3, refEn: 'Hebrews 1:3', note: 'Exact imprint of His nature'},
+            ],
+          },
+        ],
+      },
+      4: {
+        originalText: 'ἐν αὐτῷ ζωὴ ἦν, καὶ ἡ ζωὴ ἦν τὸ φῶς τῶν ἀνθρώπων·',
+        translit: 'en autō zōē ēn, kai hē zōē ēn to phōs tōn anthrōpōn;',
+        keyTerms: [
+          {
+            lemma: 'ζωή',
+            translit: 'zōḗ',
+            strongs: 'G2222',
+            ruMatch: 'жизнь',
+            glossEn: 'Life (spiritual, eternal vitality — contrasted with bios)',
+            grammarNote: 'John uses zōē 36 times to describe divine, uncreated life.',
+            crossRefs: [
+              {book: 19, chapter: 36, verse: 9, refEn: 'Psalm 36:9', note: 'With You is the fountain of life; in Your light we see light'},
+              {book: 43, chapter: 14, verse: 6, refEn: 'John 14:6', note: 'I am the way, the truth, and the life'},
+            ],
+          },
+          {
+            lemma: 'φῶς',
+            translit: 'phōs',
+            strongs: 'G5457',
+            ruMatch: 'свет',
+            glossEn: 'Light, illumination, moral radiance',
+            grammarNote: 'Neuter noun linked with darkness (skotia) in v.5.',
+            crossRefs: [
+              {book: 1, chapter: 1, verse: 3, refEn: 'Genesis 1:3', note: 'Let there be light'},
+              {book: 43, chapter: 8, verse: 12, refEn: 'John 8:12', note: 'I am the light of the world'},
+            ],
+          },
+        ],
+      },
+      5: {
+        originalText: 'καὶ τὸ φῶς ἐν τῇ σκοτίᾳ φαίνει, καὶ ἡ σκοτία αὐτὸ οὐ κατέλαβεν.',
+        translit: 'kai to phōs en tē skotia phainei, kai hē skotia auto ou katelaben.',
+        keyTerms: [
+          {
+            lemma: 'καταλαμβάνω',
+            translit: 'katalambánō',
+            strongs: 'G2638',
+            ruMatch: 'объяла',
+            glossEn: 'Overcome, extinguish, seize — OR comprehend, grasp',
+            grammarNote: 'Deliberate Johannine double-entendre: Russian SYNOD uses "объяла", BTI/NRT often use "поглотила/одолела".',
+            crossRefs: [
+              {book: 43, chapter: 12, verse: 35, refEn: 'John 12:35', note: 'Same verb: lest darkness overtake (katalabē) you'},
+              {book: 62, chapter: 2, verse: 8, refEn: '1 John 2:8', note: 'The darkness is passing away and the true light shines'},
+            ],
+          },
+        ],
+      },
+      14: {
+        originalText: 'Καὶ ὁ Λόγος σὰρξ ἐγένετο καὶ ἐσκήνωσεν ἐν ἡμῖν, καὶ ἐθεασάμεθα τὴν δόξαν αὐτοῦ...',
+        translit: 'Kai ho Logos sarx egeneto kai eskēnōsen en hēmin, kai etheasametha tēn doxan autou...',
+        keyTerms: [
+          {
+            lemma: 'σκηνόω',
+            translit: 'skēnóō',
+            strongs: 'G4637',
+            ruMatch: 'обитал',
+            glossEn: 'Pitched His tent, tabernacled among us',
+            grammarNote: 'Alludes to Hebrew Shekinah / Mishkan (Tabernacle of Exodus 40:34).',
+            crossRefs: [
+              {book: 2, chapter: 40, verse: 34, refEn: 'Exodus 40:34', note: 'The glory of the LORD filled the tabernacle'},
+              {book: 66, chapter: 21, verse: 3, refEn: 'Revelation 21:3', note: 'The dwelling place (skēnē) of God is with humanity'},
+            ],
+          },
+        ],
+      },
+    },
+  },
+  '1:1': {
+    language: 'Hebrew',
+    languageCode: 'he',
+    verses: {
+      1: {
+        originalText: 'בְּרֵאשִׁית בָּרָא אֱלֹהִים אֵת הַשָּׁמַיִם וְאֵת הָאָרֶץ׃',
+        translit: "Bə-rēšîṯ bārāʾ ʾĕlōhîm ʾēṯ haš-šāmayim wə-ʾēṯ hā-ʾāreṣ.",
+        keyTerms: [
+          {
+            lemma: 'בָּרָא',
+            translit: 'bārāʾ',
+            strongs: 'H1254',
+            ruMatch: 'сотворил',
+            glossEn: 'Created (exclusively used with God as subject in the Hebrew Bible)',
+            grammarNote: 'Qal perfect 3rd masc. sing. — denotes effortless divine creation, never human crafting.',
+            crossRefs: [
+              {book: 19, chapter: 51, verse: 10, refEn: 'Psalm 51:10', note: 'Create (bārāʾ) in me a clean heart, O God'},
+              {book: 23, chapter: 40, verse: 28, refEn: 'Isaiah 40:28', note: 'The Creator of the ends of the earth'},
+              {book: 43, chapter: 1, verse: 1, refEn: 'John 1:1', note: 'New Testament echo of Genesis 1:1'},
+            ],
+          },
+          {
+            lemma: 'אֱלֹהִים',
+            translit: 'ʾĕlōhîm',
+            strongs: 'H430',
+            ruMatch: 'бог',
+            glossEn: 'God (plural of majesty paired with singular verb bārāʾ)',
+            grammarNote: 'Grammatically plural noun + singular verb emphasizes supreme majesty & unity.',
+            crossRefs: [
+              {book: 5, chapter: 6, verse: 4, refEn: 'Deuteronomy 6:4', note: 'Hear O Israel, the LORD our God is one'},
+            ],
+          },
+        ],
+      },
+      2: {
+        originalText: 'וְהָאָרֶץ הָיְתָה תֹהוּ וָבֹהוּ וְחֹשֶׁךְ עַל־פְּנֵי תְהוֹם וְרוּחַ אֱלֹהִים מְרַחֶפֶת עַל־פְּנֵי הַמָּיִם׃',
+        translit: 'wə-hā-ʾāreṣ hāyəṯāh ṯōhû wā-ḇōhû wə-ḥōšeḵ ʿal-pənê ṯəhôm wə-rûaḥ ʾĕlōhîm məraḥepeṯ ʿal-pənê ham-māyim.',
+        keyTerms: [
+          {
+            lemma: 'רוּחַ',
+            translit: 'rûaḥ',
+            strongs: 'H7307',
+            ruMatch: 'дух',
+            glossEn: 'Spirit, Breath, Wind — parallel to Greek Pneuma & Russian Дух/дыхание',
+            grammarNote: 'Paired with məraḥepeṯ ("hovering/fluttering" like an eagle over its nest, Deut 32:11).',
+            crossRefs: [
+              {book: 5, chapter: 32, verse: 11, refEn: 'Deuteronomy 32:11', note: 'Same rare verb "hovering" (raḥap) over young'},
+              {book: 19, chapter: 104, verse: 30, refEn: 'Psalm 104:30', note: 'You send forth Your Spirit, they are created'},
+            ],
+          },
+        ],
+      },
+      3: {
+        originalText: 'וַיֹּאמֶר אֱלֹהִים יְהִי אוֹר וַיְהִי־אוֹר׃',
+        translit: 'way-yōʾmer ʾĕlōhîm yəhî ʾôr way-hî ʾôr.',
+        keyTerms: [
+          {
+            lemma: 'אוֹר',
+            translit: 'ʾôr',
+            strongs: 'H216',
+            ruMatch: 'свет',
+            glossEn: 'Light, dawn, spiritual illumination',
+            grammarNote: 'Jussive command yəhî ʾôr ("Let light be") followed by immediate fulfillment way-hî ʾôr.',
+            crossRefs: [
+              {book: 47, chapter: 4, verse: 6, refEn: '2 Corinthians 4:6', note: 'God who said "Let light shine out of darkness"'},
+              {book: 19, chapter: 27, verse: 1, refEn: 'Psalm 27:1', note: 'The LORD is my light and my salvation'},
+            ],
+          },
+        ],
+      },
+    },
+  },
+  '19:23': {
+    language: 'Hebrew',
+    languageCode: 'he',
+    verses: {
+      1: {
+        originalText: 'מִזְמוֹר לְדָוִד יְהוָה רֹעִי לֹא אֶחְסָר׃',
+        translit: 'Mizmôr lə-Ḏāwiḏ; YHWH rōʿî lōʾ ʾeḥsār.',
+        keyTerms: [
+          {
+            lemma: 'רֹעֶה',
+            translit: 'rōʿeh',
+            strongs: 'H7462',
+            ruMatch: 'пастырь',
+            glossEn: 'Shepherd, One who tends, feeds, and guards',
+            grammarNote: 'Active participle with 1st-person suffix ("my shepherding One") — ongoing relationship.',
+            crossRefs: [
+              {book: 43, chapter: 10, verse: 11, refEn: 'John 10:11', note: 'I am the Good Shepherd'},
+              {book: 26, chapter: 34, verse: 11, refEn: 'Ezekiel 34:11', note: 'I Myself will search for My sheep'},
+            ],
+          },
+        ],
+      },
+      4: {
+        originalText: 'גַּם כִּי־אֵלֵךְ בְּגֵיא צַלְמָוֶת לֹא־אִירָא רָע כִּי־אַתָּה עִמָּדִי...',
+        translit: 'Gam kî-ʾēlēḵ bə-ḡêʾ ṣalmāweṯ lōʾ-ʾîrāʾ rāʿ kî-ʾattāh ʿimmāḏî...',
+        keyTerms: [
+          {
+            lemma: 'צַלְמָוֶת',
+            translit: 'ṣalmāweṯ',
+            strongs: 'H6757',
+            ruMatch: 'смертной',
+            glossEn: 'Deepest darkness / shadow of death',
+            grammarNote: 'Note the pivot of the entire Psalm right here: David shifts from "He" (vv.1–3) to direct "You" (vv.4–5)!',
+            crossRefs: [
+              {book: 23, chapter: 9, verse: 2, refEn: 'Isaiah 9:2', note: 'Those in the land of deep darkness have seen a great light'},
+              {book: 40, chapter: 4, verse: 16, refEn: 'Matthew 4:16', note: 'Quoted in Jesus’ Galilean ministry'},
+            ],
+          },
+        ],
+      },
+    },
+  },
+  '40:5': {
+    language: 'Greek',
+    languageCode: 'el',
+    verses: {
+      3: {
+        originalText: 'Μακάριοι οἱ πτωχοὶ τῷ πνεύματι, ὅτι αὐτῶν ἐστιν ἡ βασιλεία τῶν οὐρανῶν.',
+        translit: 'Makarioi hoi ptōchoi tō pneumati, hoti autōn estin hē basileia tōn ouranōn.',
+        keyTerms: [
+          {
+            lemma: 'μακάριος',
+            translit: 'makários',
+            strongs: 'G3107',
+            ruMatch: 'блаженны',
+            glossEn: 'Blessed, deeply flourishing, spiritually fortunate (echoes Hebrew ʾašrê of Psalm 1:1)',
+            grammarNote: 'Predicate adjective placed first for emphatic liturgical cadence across all 9 Beatitudes.',
+            crossRefs: [
+              {book: 19, chapter: 1, verse: 1, refEn: 'Psalm 1:1', note: 'LXX opens Psalm 1 with the exact same word: Makarios'},
+              {book: 42, chapter: 6, verse: 20, refEn: 'Luke 6:20', note: 'Parallel Beatitudes on the plain'},
+            ],
+          },
+        ],
+      },
+    },
+  },
+  '45:8': {
+    language: 'Greek',
+    languageCode: 'el',
+    verses: {
+      1: {
+        originalText: 'Οὐδὲν ἄρα νῦν κατάκριμα τοῖς ἐν Χριστῷ Ἰησοῦ.',
+        translit: 'Ouden ara nyn katakrima tois en Christō Iēsou.',
+        keyTerms: [
+          {
+            lemma: 'κατάκριμα',
+            translit: 'katákrima',
+            strongs: 'G2631',
+            ruMatch: 'осуждения',
+            glossEn: 'Condemnation, penal sentence',
+            grammarNote: 'Emphatic negative Ouden ("Not one single bit") stands first in the Greek sentence.',
+            crossRefs: [
+              {book: 43, chapter: 5, verse: 24, refEn: 'John 5:24', note: 'Does not come into judgment, has passed from death to life'},
+            ],
+          },
+        ],
+      },
+    },
+  },
+  '46:13': {
+    language: 'Greek',
+    languageCode: 'el',
+    verses: {
+      4: {
+        originalText: 'Ἡ ἀγάπη μακροθυμεῖ, χρηστεύεται ἡ ἀγάπη, οὐ ζηλοῖ, ἡ ἀγάπη οὐ περπερεύεται, οὐ φυσιοῦται...',
+        translit: 'Hē agapē makrothymei, chrēsteuetai hē agapē, ou zēloi...',
+        keyTerms: [
+          {
+            lemma: 'ἀγάπη',
+            translit: 'agápē',
+            strongs: 'G26',
+            ruMatch: 'любовь',
+            glossEn: 'Self-giving covenant love (described by 15 active verbs, not adjectives!)',
+            grammarNote: 'Notice Paul uses verbs (makrothymei = suffers long), showing love is action, not mere feeling.',
+            crossRefs: [
+              {book: 62, chapter: 4, verse: 8, refEn: '1 John 4:8', note: 'God is love (ho Theos agapē estin)'},
+            ],
+          },
+        ],
+      },
+    },
+  },
+};
+
+export function exportScholarStudyMarkdown(params: {
+  bookNameEn: string;
+  bookNameRu: string;
+  chapter: number;
+  ruTranslation: string;
+  parallelTranslation: string;
+  originalLabel: string;
+  verses: BibleVerseItem[];
+  annotations: Record<string, VerseAnnotation>;
+  vocabStats: ChapterVocabStat[];
+  bookId: number;
+}): string {
+  const {
+    bookNameEn,
+    bookNameRu,
+    chapter,
+    ruTranslation,
+    parallelTranslation,
+    originalLabel,
+    verses,
+    annotations,
+    vocabStats,
+    bookId,
+  } = params;
+
+  const lines: string[] = [
+    `# SLOVO Scholar Study Brief — ${bookNameEn} (${bookNameRu}) ${chapter}`,
+    `Translations: ${ruTranslation} · ${parallelTranslation} · ${originalLabel}`,
+    `Generated: ${new Date().toISOString().slice(0, 10)}`,
+    '',
+    '## Key Chapter Vocabulary (Frequency)',
+  ];
+
+  for (const item of vocabStats.slice(0, 10)) {
+    lines.push(`- **${item.displayRu}** — ${item.count}x (vv. ${item.verses.join(', ')})`);
+  }
+
+  const annotatedVerses = verses.filter((v) => {
+    const ann = annotations[`${bookId}:${chapter}:${v.verse}`];
+    return ann && (ann.note.trim() || ann.highlight || ann.favorite);
+  });
+
+  if (annotatedVerses.length > 0) {
+    lines.push('', '## Personal Exegesis Notes & Highlights');
+    for (const v of annotatedVerses) {
+      const ann = annotations[`${bookId}:${chapter}:${v.verse}`];
+      const tags = [
+        ann.favorite ? 'Favorite' : '',
+        ann.highlight ? `Highlight:${ann.highlight}` : '',
+      ].filter(Boolean).join(', ');
+      lines.push(`### ${bookNameEn} ${chapter}:${v.verse}${tags ? ` (${tags})` : ''}`);
+      lines.push(`> ${v.ruText}`);
+      if (v.parallelText) lines.push(`> ${v.parallelText}`);
+      if (ann.note.trim()) lines.push('', ann.note.trim());
+      lines.push('');
+    }
+  } else {
+    lines.push('', '## Passage Excerpt');
+    for (const v of verses.slice(0, 6)) {
+      lines.push(`- **${chapter}:${v.verse}** ${v.ruText} — *${v.parallelText}*`);
+    }
+  }
+
+  return lines.join('\n');
+}

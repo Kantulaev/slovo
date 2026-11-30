@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useId} from 'react';
 import {AvatarConfig} from '../../types';
 import {AVATAR_CATALOG} from '../../data/progression';
 
@@ -9,6 +9,7 @@ interface Props {
 }
 
 export const BiblicalAvatar: React.FC<Props> = ({config, size = 72, className = ''}) => {
+  const uid = useId().replace(/:/g, '');
   const charItem = AVATAR_CATALOG.find((i) => i.id === config.character) ?? AVATAR_CATALOG[0];
   const robeItem = AVATAR_CATALOG.find((i) => i.id === config.robe) ?? AVATAR_CATALOG[6];
   const frameItem = AVATAR_CATALOG.find((i) => i.id === config.frame) ?? AVATAR_CATALOG[12];
@@ -26,14 +27,14 @@ export const BiblicalAvatar: React.FC<Props> = ({config, size = 72, className = 
       height={size}
       viewBox="0 0 120 120"
       className={`shrink-0 select-none ${className}`}
-      aria-label="Библейский аватар"
+      aria-label="Biblical avatar"
     >
       <defs>
-        <radialGradient id={`bg-${config.frame}-${size}`} cx="50%" cy="35%" r="65%">
+        <radialGradient id={`bg-${uid}`} cx="50%" cy="35%" r="65%">
           <stop offset="0%" stopColor="#F8F7F4" />
           <stop offset="100%" stopColor={frameItem.colorPrimary} stopOpacity="0.35" />
         </radialGradient>
-        <clipPath id={`clip-${size}-${config.character}-${config.frame}`}>
+        <clipPath id={`clip-${uid}`}>
           <circle cx="60" cy="60" r="50" />
         </clipPath>
       </defs>
@@ -51,8 +52,8 @@ export const BiblicalAvatar: React.FC<Props> = ({config, size = 72, className = 
         </g>
       )}
 
-      <g clipPath={`url(#clip-${size}-${config.character}-${config.frame})`}>
-        <circle cx="60" cy="60" r="50" fill={`url(#bg-${config.frame}-${size})`} />
+      <g clipPath={`url(#clip-${uid})`}>
+        <circle cx="60" cy="60" r="50" fill={`url(#bg-${uid})`} />
         {(config.frame === 'frame_celestial' || config.frame === 'frame_gold') && (
           <circle cx="60" cy="46" r="24" fill="#F6D17A" opacity="0.35" />
         )}

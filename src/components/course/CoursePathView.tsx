@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {AnimatePresence, motion} from 'framer-motion';
 import {
   Anchor,
@@ -19,6 +19,7 @@ import {
   Languages,
   Layers,
   Leaf,
+  Lightbulb,
   MessageCircle,
   Mountain,
   Music,
@@ -32,14 +33,19 @@ import {
   Sun,
   Users,
   Waves,
+  X,
 } from 'lucide-react';
-import {CEFRLevel, CourseNodeDef} from '../../types';
+import {CEFRLevel, Companion3DId, CourseNodeDef} from '../../types';
 import {CEFR_META, COURSE_NODES, getNodeRounds, LESSON_STEPS_COUNT} from '../../data/curriculum365';
+import {getBreakthroughForNode} from '../../data/russianBreakthroughs';
 import {getDueCards} from '../../utils/srsAlgorithm';
 import {isNodeDueForRefresh} from '../../utils/studyEnhancements';
 import {playTapSound} from '../../utils/soundEffects';
+import {fireChestConfetti} from '../../utils/celebrationFx';
+import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
-import {BiblicalThreeScene} from '../three/BiblicalThreeScene';
+import {AnimatedMascot} from '../avatar/AnimatedMascot';
+import {BiblicalThreeScene, COMPANIONS_3D} from '../three/BiblicalThreeScene';
 import {LessonPlayer} from './LessonPlayer';
 import {MistakeBankView} from './MistakeBankView';
 import {SrsReviewView} from './SrsReviewView';
@@ -48,8 +54,18 @@ import {PlacementModal} from './PlacementModal';
 import {CyrillicSoundLab} from './CyrillicSoundLab';
 import {RootTreeExplorer} from './RootTreeExplorer';
 import {JourneysModal} from './JourneysModal';
+import {UnitGuidebookModal} from './UnitGuidebookModal';
 
-const CEFR_FILTERS: Array<'ALL' | CEFRLevel> = ['ALL', 'A0', 'A1', 'A2', 'B1', 'B2', 'C1'];
+const CEFR_FILTERS: Array<CEFRLevel | 'ALL'> = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'ALL'];
+
+const UNIT_MASCOT_MAP: Record<CEFRLevel, Companion3DId> = {
+  A0: 'dove',
+  A1: 'david',
+  A2: 'scribe',
+  B1: 'david',
+  B2: 'scribe',
+  C1: 'dove',
+};
 
 const NODE_ICONS: Record<string, React.FC<{className?: string}>> = {
   Sun,
@@ -81,9 +97,28 @@ const NODE_ICONS: Record<string, React.FC<{className?: string}>> = {
 const WINDING_OFFSETS = [0, -72, -104, -52, 48, 98, 62, -24];
 
 export const CoursePathView: React.FC = () => {
-  const {profile, mistakes, srsCards, claimNodeChest, claimMilestoneChest, settings} = useApp();
-  const [selectedLevel, setSelectedLevel] = useState<'ALL' | CEFRLevel>('ALL');
-  const [openNodeId, setOpenNodeId] = useState<string | null>(COURSE_NODES[0]?.id ?? null);
+  const {
+    profile,
+    mistakes,
+    srsCards,
+    claimNodeChest,
+    claimMilestoneChest,
+    settings,
+    handleGoogleSignIn,
+    isCloudEnabled,
+  } = useApp();
+  const currentFrontierNode = useMemo(() => {
+    const firstIncomplete = COURSE_NODES.find(
+      (n) => (profile.completedRounds[n.id]?.length ?? 0) < n.lessonsCount
+    );
+    return firstIncomplete ?? COURSE_NODES[COURSE_NODES.length - 1];
+  }, [profile.completedRounds]);
+  const currentFrontierNodeId = currentFrontierNode.id;
+
+  const [selectedLevel, setSelectedLevel] = useState<'ALL' | CEFRLevel>(
+    () => profile.placementLevel ?? currentFrontierNode.level
+  );
+  const [openNodeId, setOpenNodeId] = useState<string | null>(currentFrontierNodeId);
   const [activeLesson, setActiveLesson] = useState<{
     node: CourseNodeDef;
     roundIndex: number;
@@ -94,6 +129,54 @@ export const CoursePathView: React.FC = () => {
   const [showSoundLab, setShowSoundLab] = useState(false);
   const [showRootTree, setShowRootTree] = useState(false);
   const [showJourneys, setShowJourneys] = useState(false);
+  const [guidebookLevel, setGuidebookLevel] = useState<CEFRLevel | null>(null);
+  const [showSanctuaryDrawer, setShowSanctuaryDrawer] = useState(false);
+  const [syncHintDismissed, setSyncHintDismissed] = useState(false);
+  const frontierNodeRef = useRef<HTMLDivElement | null>(null);
+  const didInitialAutoFocus = useRef(false);
+
+  // Responsive trail offset scale so winding stepping stones NEVER clip on 320px–390px iPhones or large text sizes
+  const [trailScale, setTrailScale] = useState<number>(() => {
+    if (typeof window === 'undefined') return 1;
+    if (window.innerWidth < 430) return 0.34;
+    if (window.innerWidth < 640) return 0.62;
+    return 1;
+  });
+
+  useEffect(() => {
+    const updateScale = () => {
+      if (window.innerWidth < 430) setTrailScale(0.34);
+      else if (window.innerWidth < 640) setTrailScale(0.62);
+      else setTrailScale(1);
+    };
+    window.addEventListener('resize', updateScale, {passive: true});
+    return () => window.removeEventListener('resize', updateScale);
+  }, []);
+
+  const cheerUnitMascot = (companionId: Companion3DId) => {
+    const info = COMPANIONS_3D.find((c) => c.id === companionId) ?? COMPANIONS_3D[0];
+    speakRussian(info.greetingRu, {
+      engine: settings.ttsEngine,
+      geminiVoice: settings.geminiVoice,
+      rate: settings.ttsRate,
+      voiceName: settings.ttsVoiceName,
+    });
+  };
+
+  // Keep active frontier node opened and smoothly scrolled into view if learner has progressed past the first node
+  useEffect(() => {
+    if (didInitialAutoFocus.current) return;
+    didInitialAutoFocus.current = true;
+    setOpenNodeId(currentFrontierNodeId);
+    const frontierIdxInUnit = COURSE_NODES.filter((n) => n.level === currentFrontierNode.level).findIndex(
+      (n) => n.id === currentFrontierNodeId
+    );
+    if (frontierIdxInUnit > 0) {
+      window.setTimeout(() => {
+        frontierNodeRef.current?.scrollIntoView({behavior: 'smooth', block: 'center'});
+      }, 180);
+    }
+  }, [currentFrontierNodeId, currentFrontierNode.level]);
 
   const dueCount = useMemo(() => getDueCards(srsCards).length, [srsCards]);
   const totalJourneyDays = useMemo(
@@ -115,12 +198,12 @@ export const CoursePathView: React.FC = () => {
     [profile.completedRounds]
   );
 
-  const currentFrontierNodeId = useMemo(() => {
-    const firstIncomplete = COURSE_NODES.find(
-      (n) => (profile.completedRounds[n.id]?.length ?? 0) < n.lessonsCount
-    );
-    return firstIncomplete?.id ?? COURSE_NODES[COURSE_NODES.length - 1].id;
-  }, [profile.completedRounds]);
+  const nextFrontierRoundIndex = useMemo(() => {
+    const doneSet = new Set(profile.completedRounds[currentFrontierNode.id] ?? []);
+    const rounds = getNodeRounds(currentFrontierNode);
+    const nextIdx = rounds.findIndex((_, idx) => !doneSet.has(idx));
+    return nextIdx >= 0 ? nextIdx : 0;
+  }, [currentFrontierNode, profile.completedRounds]);
 
   const groupedUnits = useMemo(() => {
     const levels: CEFRLevel[] = selectedLevel === 'ALL' ? ['A0', 'A1', 'A2', 'B1', 'B2', 'C1'] : [selectedLevel];
@@ -135,6 +218,15 @@ export const CoursePathView: React.FC = () => {
     setSelectedLevel(lvl);
     const firstNode = COURSE_NODES.find((n) => n.level === lvl);
     if (firstNode) setOpenNodeId(firstNode.id);
+  };
+
+  const focusCurrentProgress = () => {
+    playTapSound();
+    setSelectedLevel(currentFrontierNode.level);
+    setOpenNodeId(currentFrontierNodeId);
+    window.setTimeout(() => {
+      frontierNodeRef.current?.scrollIntoView({behavior: 'smooth', block: 'center'});
+    }, 80);
   };
 
   if (activeLesson) {
@@ -157,181 +249,200 @@ export const CoursePathView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Warm Sunlit Welcome Header + 3D Biblical Companions */}
-      <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight">
-              Walk the Living Word
-            </h1>
-            <p className="text-sm text-[#6B6153] dark:text-[#A9A093] mt-1">
-              6 joyful units (A0–C1) · {totalLessons} lessons · {totalVerses} Scripture verses · {settings.ruTranslation} / {settings.parallelTranslation}
+    <div className="space-y-5">
+      {/* Compact Duolingo-Style Top Bar — Active Path Starts Immediately Above the Fold */}
+      <section className="space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight">
+                Walk the Living Word
+              </h1>
+              <span className="text-xs font-semibold text-[#6B6153] dark:text-[#A9A093] tabular-nums">
+                {completedLessonsCount} / {totalLessons} lessons · {totalVerses} verses
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-[#6B6153] dark:text-[#A9A093] mt-0.5 truncate">
+              Current step: <strong className="text-[#222B24] dark:text-[#F4EFE6]">{currentFrontierNode.level} · {currentFrontierNode.titleEn}</strong> ({currentFrontierNode.titleRu})
             </p>
           </div>
-          <div className="text-xs font-semibold text-[#6B6153] dark:text-[#A9A093] tabular-nums whitespace-nowrap">
-            Completed: <strong className="text-[#2D6A4F] dark:text-[#63C598]">{completedLessonsCount}</strong> / {totalLessons} lessons
-            {profile.placementLevel && (
-              <span className="ml-2 text-[#D98A2B] dark:text-[#F2B84B]">· Level {profile.placementLevel}</span>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {selectedLevel !== currentFrontierNode.level && (
+              <button
+                type="button"
+                onClick={focusCurrentProgress}
+                className="btn-secondary text-xs py-2 px-3"
+              >
+                <Compass className="w-3.5 h-3.5" />
+                <span>My Progress ({currentFrontierNode.level})</span>
+              </button>
             )}
-          </div>
-        </div>
-
-        <BiblicalThreeScene />
-      </section>
-
-      {/* Daily Manna — 60-Second Verse of the Day Micro-Lesson */}
-      <DailyMannaCard />
-
-      {/* Study Studio Strip: Placement, Cyrillic Lab, 7-Day Journeys, Living Roots */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            playTapSound();
-            setShowPlacement(true);
-          }}
-          className="surface-card p-3.5 text-left hover:border-[#2D6A4F] transition cursor-pointer space-y-1"
-        >
-          <div className="flex items-center justify-between text-[#2D6A4F] dark:text-[#63C598]">
-            <Compass className="w-4 h-4" />
-            <span className="text-[11px] font-semibold">
-              {profile.placementLevel ? `Placed: ${profile.placementLevel}` : '2 min'}
-            </span>
-          </div>
-          <div className="font-semibold text-sm">Placement Check</div>
-          <div className="text-xs text-[#6B6153] dark:text-[#A9A093]">Find your ideal unit</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            playTapSound();
-            setShowSoundLab(true);
-          }}
-          className="surface-card p-3.5 text-left hover:border-[#D98A2B] transition cursor-pointer space-y-1"
-        >
-          <div className="flex items-center justify-between text-[#D98A2B] dark:text-[#F2B84B]">
-            <Languages className="w-4 h-4" />
-            <span className="text-[11px] font-semibold">33 letters</span>
-          </div>
-          <div className="font-semibold text-sm">Cyrillic Sound Lab</div>
-          <div className="text-xs text-[#6B6153] dark:text-[#A9A093]">Audio alphabet & pairs</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            playTapSound();
-            setShowJourneys(true);
-          }}
-          className="surface-card p-3.5 text-left hover:border-[#2D6A4F] transition cursor-pointer space-y-1"
-        >
-          <div className="flex items-center justify-between text-[#2D6A4F] dark:text-[#63C598]">
-            <CalendarDays className="w-4 h-4" />
-            <span className="text-[11px] font-semibold">{totalJourneyDays}/28 days</span>
-          </div>
-          <div className="font-semibold text-sm">7-Day Journeys</div>
-          <div className="text-xs text-[#6B6153] dark:text-[#A9A093]">Psalms, Sermon & Parables</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            playTapSound();
-            setShowRootTree(true);
-          }}
-          className="surface-card p-3.5 text-left hover:border-[#D98A2B] transition cursor-pointer space-y-1"
-        >
-          <div className="flex items-center justify-between text-[#D98A2B] dark:text-[#F2B84B]">
-            <Sprout className="w-4 h-4" />
-            <span className="text-[11px] font-semibold">8 families</span>
-          </div>
-          <div className="font-semibold text-sm">Living Roots</div>
-          <div className="text-xs text-[#6B6153] dark:text-[#A9A093]">Slavic word trees</div>
-        </button>
-      </section>
-
-      {/* Cozy Practice Cards: Mistake Bank & Spaced Repetition */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <motion.button
-          whileHover={{y: -2}}
-          whileTap={{scale: 0.99}}
-          type="button"
-          onClick={() => {
-            playTapSound();
-            setSubView('mistakes');
-          }}
-          className="surface-card p-4 flex items-center justify-between gap-4 text-left hover:border-[#D98A2B] dark:hover:border-[#E7A645] transition cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-[#FDF2DF] dark:bg-[#2E2414] text-[#C67B1E] dark:text-[#F2B84B] flex items-center justify-center shrink-0">
-              <HeartHandshake className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="font-semibold text-sm">Mistake Bank</div>
-              <div className="text-xs text-[#6B6153] dark:text-[#A9A093] truncate">
-                Gentle, stress-free practice — no hearts lost
-              </div>
-            </div>
-          </div>
-          <span className="text-sm font-bold tabular-nums text-[#C67B1E] dark:text-[#F2B84B] shrink-0">
-            {mistakes.length}
-          </span>
-        </motion.button>
-
-        <motion.button
-          whileHover={{y: -2}}
-          whileTap={{scale: 0.99}}
-          type="button"
-          onClick={() => {
-            playTapSound();
-            setSubView('srs');
-          }}
-          className="surface-card p-4 flex items-center justify-between gap-4 text-left hover:border-[#2D6A4F] dark:hover:border-[#63C598] transition cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-[#EBF5EE] dark:bg-[#172D23] text-[#2D6A4F] dark:text-[#63C598] flex items-center justify-center shrink-0">
-              <Layers className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="font-semibold text-sm">Spaced Repetition (SRS)</div>
-              <div className="text-xs text-[#6B6153] dark:text-[#A9A093] truncate">
-                SM-2+ memory deck · {srsCards.length} saved cards
-              </div>
-            </div>
-          </div>
-          <span className="text-sm font-bold tabular-nums text-[#2D6A4F] dark:text-[#63C598] shrink-0">
-            {dueCount} due
-          </span>
-        </motion.button>
-      </section>
-
-      {/* Level Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        {CEFR_FILTERS.map((lvl) => {
-          const active = selectedLevel === lvl;
-          return (
             <button
-              key={lvl}
               type="button"
               onClick={() => {
                 playTapSound();
-                setSelectedLevel(lvl);
+                setShowSanctuaryDrawer((v) => !v);
               }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer border ${
-                active
-                  ? 'bg-[#2D6A4F] dark:bg-[#388663] text-white border-transparent shadow-xs'
-                  : 'bg-[#FFFDF8] dark:bg-[#1A201D] text-[#5C5449] dark:text-[#B4ACA0] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
-              }`}
+              className="btn-secondary text-xs py-2 px-3"
             >
-              {lvl === 'ALL' ? 'All Units (A0–C1)' : `${lvl} · ${CEFR_META[lvl].nameEn.split('·')[1]?.trim() ?? lvl}`}
+              <Sparkles className="w-3.5 h-3.5 text-[#D98A2B]" />
+              <span>{showSanctuaryDrawer ? 'Hide Sanctuary' : '3D Sanctuary'}</span>
             </button>
-          );
-        })}
-      </div>
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setActiveLesson({node: currentFrontierNode, roundIndex: nextFrontierRoundIndex});
+              }}
+              className="btn-primary text-xs sm:text-sm py-2 px-4"
+            >
+              <Play className="w-4 h-4" />
+              <span>{completedLessonsCount === 0 ? 'Start Lesson 1' : 'Continue Path'}</span>
+            </button>
+          </div>
+        </div>
 
-      {/* Duolingo-Style Winding Top-to-Bottom Stepping-Stone Trail */}
+        {/* Compact Single-Row Unit Switcher + Quick Study Tools */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-0.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+            {CEFR_FILTERS.map((lvl) => {
+              const active = selectedLevel === lvl;
+              const isCurrentUnit = lvl === currentFrontierNode.level;
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setSelectedLevel(lvl);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer border ${
+                    active
+                      ? 'bg-[#2D6A4F] dark:bg-[#388663] text-white border-transparent shadow-xs'
+                      : 'bg-[#FFFDF8] dark:bg-[#1A201D] text-[#5C5449] dark:text-[#B4ACA0] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
+                  }`}
+                >
+                  {lvl === 'ALL' ? 'All (A0–C1)' : isCurrentUnit ? `${lvl} · Now` : lvl}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setSubView('srs');
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+            >
+              <Layers className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#63C598]" />
+              <span>SRS</span>
+              <span className="tabular-nums text-[#2D6A4F] dark:text-[#63C598]">{dueCount}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setSubView('mistakes');
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#D98A2B] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+            >
+              <HeartHandshake className="w-3.5 h-3.5 text-[#C67B1E] dark:text-[#F2B84B]" />
+              <span>Mistakes</span>
+              <span className="tabular-nums text-[#C67B1E] dark:text-[#F2B84B]">{mistakes.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowSoundLab(true);
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+            >
+              <Languages className="w-3.5 h-3.5 text-[#D98A2B]" />
+              <span>Alphabet</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowJourneys(true);
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+            >
+              <CalendarDays className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#63C598]" />
+              <span>7-Day ({totalJourneyDays}/28)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowRootTree(true);
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+            >
+              <Sprout className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#63C598]" />
+              <span>Roots</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowPlacement(true);
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+            >
+              <Compass className="w-3.5 h-3.5 text-[#6B6153] dark:text-[#A9A093]" />
+              <span>{profile.placementLevel ? `Placed: ${profile.placementLevel}` : 'Placement'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Optional Collapsible 3D Companions Sanctuary Drawer right at top on demand */}
+        <AnimatePresence>
+          {showSanctuaryDrawer && (
+            <motion.div
+              initial={{opacity: 0, height: 0}}
+              animate={{opacity: 1, height: 'auto'}}
+              exit={{opacity: 0, height: 0}}
+              className="overflow-hidden"
+            >
+              <BiblicalThreeScene />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Calm Inline Cloud Backup Prompt after Guest Completes First Lesson */}
+        {profile.isGuest && completedLessonsCount >= 1 && isCloudEnabled && !syncHintDismissed && (
+          <div className="surface-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs bg-[#EBF5EE]/70 dark:bg-[#142A20]/60 border-[#2D6A4F]/30">
+            <div className="flex items-center gap-2.5 text-[#1D4835] dark:text-[#A9E4C7]">
+              <Cloud className="w-4 h-4 shrink-0" />
+              <span>
+                <strong>Keep your {profile.xp} XP &amp; {profile.streak}-day streak safe across devices.</strong>{' '}
+                Signing in with Google merges local progress automatically.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={handleGoogleSignIn} className="btn-primary text-xs py-1.5 px-3">
+                Save Free with Google
+              </button>
+              <button
+                type="button"
+                onClick={() => setSyncHintDismissed(true)}
+                aria-label="Dismiss backup hint"
+                className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Duolingo-Style Winding Top-to-Bottom Stepping-Stone Trail — Immediately Visible! */}
       <div className="space-y-10 pb-8">
         {groupedUnits.map(({level, meta, nodes}) => {
           const unitDone = nodes.reduce((s, n) => s + (profile.completedRounds[n.id]?.length ?? 0), 0);
@@ -339,25 +450,47 @@ export const CoursePathView: React.FC = () => {
 
           return (
             <section key={level} className="space-y-6">
-              {/* Warm Unit Header Banner */}
+              {/* Warm Unit Header Banner with Expressive Animated Companion */}
               <div
-                className="rounded-2xl p-5 sm:px-6 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="rounded-2xl p-4 sm:px-6 sm:py-5 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
                 style={{backgroundColor: meta.accent}}
               >
-                <div className="space-y-1">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-white/80">
-                    CEFR {level}
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <AnimatedMascot
+                    character={UNIT_MASCOT_MAP[level]}
+                    mood={unitDone >= unitTotal && unitTotal > 0 ? 'celebrate' : 'idle'}
+                    size={52}
+                    onTapCheer={() => cheerUnitMascot(UNIT_MASCOT_MAP[level])}
+                    className="shrink-0"
+                  />
+                  <div className="space-y-1 min-w-0">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-white/80">
+                      CEFR {level}
+                    </div>
+                    <h2 className="font-serif text-xl sm:text-2xl font-bold leading-snug">{meta.nameEn}</h2>
+                    <p className="text-xs sm:text-sm text-white/90">{meta.subtitleEn}</p>
                   </div>
-                  <h2 className="font-serif text-xl sm:text-2xl font-bold">{meta.nameEn}</h2>
-                  <p className="text-xs sm:text-sm text-white/90">{meta.subtitleEn}</p>
                 </div>
-                <div className="text-xs font-semibold bg-black/15 rounded-xl px-3.5 py-2 tabular-nums whitespace-nowrap self-start sm:self-center">
-                  {unitDone} / {unitTotal} lessons
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      setGuidebookLevel(level);
+                    }}
+                    className="text-xs font-semibold bg-white/18 hover:bg-white/28 border border-white/25 rounded-xl px-3.5 py-2 inline-flex items-center gap-1.5 whitespace-nowrap transition cursor-pointer"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Guidebook</span>
+                  </button>
+                  <div className="text-xs font-semibold bg-black/15 rounded-xl px-3.5 py-2 tabular-nums whitespace-nowrap">
+                    {unitDone} / {unitTotal} lessons
+                  </div>
                 </div>
               </div>
 
-              {/* Winding Vertical Stepping-Stone Column */}
-              <div className="relative flex flex-col items-center gap-7 py-4">
+              {/* Winding Vertical Stepping-Stone Column (overflow-x-clip safe for Safari/iPhone) */}
+              <div className="relative flex flex-col items-center gap-7 py-4 overflow-x-clip">
                 {nodes.map((node, nodeIdx) => {
                   const Icon = NODE_ICONS[node.themeIcon] ?? BookOpen;
                   const doneList = profile.completedRounds[node.id] ?? [];
@@ -372,10 +505,13 @@ export const CoursePathView: React.FC = () => {
                   const chestClaimed = profile.claimedChests.includes(node.id);
                   const isFrontier = node.id === currentFrontierNodeId;
                   const isOpen = openNodeId === node.id;
+                  const nodeBreakthrough = getBreakthroughForNode(node.id, node.level);
 
-                  const offsetX = WINDING_OFFSETS[nodeIdx % WINDING_OFFSETS.length];
+                  const offsetX = Math.round(WINDING_OFFSETS[nodeIdx % WINDING_OFFSETS.length] * trailScale);
                   const nextOffsetX =
-                    nodeIdx + 1 < nodes.length ? WINDING_OFFSETS[(nodeIdx + 1) % WINDING_OFFSETS.length] : offsetX;
+                    nodeIdx + 1 < nodes.length
+                      ? Math.round(WINDING_OFFSETS[(nodeIdx + 1) % WINDING_OFFSETS.length] * trailScale)
+                      : offsetX;
 
                   const ringRadius = 42;
                   const ringCirc = 2 * Math.PI * ringRadius;
@@ -398,7 +534,10 @@ export const CoursePathView: React.FC = () => {
 
                   return (
                     <React.Fragment key={node.id}>
-                      <div className="relative w-full max-w-xl flex flex-col items-center">
+                      <div
+                        ref={isFrontier ? frontierNodeRef : undefined}
+                        className="relative w-full max-w-xl flex flex-col items-center"
+                      >
                         {/* Dotted Path Connector to Next Circle */}
                         {nodeIdx + 1 < nodes.length && (
                           <svg
@@ -500,6 +639,7 @@ export const CoursePathView: React.FC = () => {
                               onClick={() => {
                                 if (allDone && !chestClaimed) {
                                   claimNodeChest(node.id, node.rewardType, node.rewardId);
+                                  fireChestConfetti();
                                 } else {
                                   playTapSound();
                                   setOpenNodeId(node.id);
@@ -580,6 +720,19 @@ export const CoursePathView: React.FC = () => {
                                 </div>
                               </div>
 
+                              {/* Targeted Russian Mastery Breakthrough Preview */}
+                              <div className="p-3 rounded-xl bg-[#FDF4E2]/70 dark:bg-[#2A2213]/65 border border-[#E7C675]/60 dark:border-[#5C471E] flex items-start gap-2.5 text-xs">
+                                <Lightbulb className="w-4 h-4 text-[#C7791C] dark:text-[#F2B84B] shrink-0 mt-0.5" />
+                                <div className="min-w-0">
+                                  <div className="font-bold text-[#8A5412] dark:text-[#F2C36B]">
+                                    {nodeBreakthrough.badgeEn}
+                                  </div>
+                                  <div className="text-[#4F3B19] dark:text-[#F2DFB6] leading-snug mt-0.5">
+                                    {nodeBreakthrough.titleEn}
+                                  </div>
+                                </div>
+                              </div>
+
                               <div className="text-xs text-[#6B6153] dark:text-[#A9A093] flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <span className="font-semibold text-[#24211C] dark:text-[#F3EFE6]">Key Russian words:</span>
                                 <span className="font-serif text-sm text-[#2D6A4F] dark:text-[#63C598]">
@@ -629,7 +782,10 @@ export const CoursePathView: React.FC = () => {
                               {allDone && !chestClaimed && (
                                 <button
                                   type="button"
-                                  onClick={() => claimNodeChest(node.id, node.rewardType, node.rewardId)}
+                                  onClick={() => {
+                                    claimNodeChest(node.id, node.rewardType, node.rewardId);
+                                    fireChestConfetti();
+                                  }}
                                   className="btn-gold w-full text-xs py-2.5"
                                 >
                                   <Gift className="w-4 h-4" />
@@ -643,13 +799,22 @@ export const CoursePathView: React.FC = () => {
 
                       {/* Trail Milestone Blessing Chest between every 3 stepping-stone circles */}
                       {showTrailMilestone && (
-                        <div className="relative z-10 flex items-center justify-center my-1">
+                        <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 my-1 px-2">
+                          <AnimatedMascot
+                            character={UNIT_MASCOT_MAP[level]}
+                            mood={milestoneReady && !milestoneClaimed ? 'celebrate' : 'idle'}
+                            size={46}
+                            onTapCheer={() => cheerUnitMascot(UNIT_MASCOT_MAP[level])}
+                          />
                           <motion.button
                             type="button"
                             whileHover={{scale: 1.04}}
                             whileTap={{scale: 0.97}}
                             disabled={!milestoneReady || milestoneClaimed}
-                            onClick={() => claimMilestoneChest(milestoneId, 60)}
+                            onClick={() => {
+                              claimMilestoneChest(milestoneId, 60);
+                              fireChestConfetti();
+                            }}
                             className={`px-4 py-2.5 rounded-2xl border flex items-center gap-3 text-left transition ${
                               milestoneClaimed
                                 ? 'bg-[#EBF5EE] dark:bg-[#172D23] border-[#2D6A4F]/40 text-[#2D6A4F] dark:text-[#63C598]'
@@ -687,6 +852,12 @@ export const CoursePathView: React.FC = () => {
         })}
       </div>
 
+      {/* Daily Manna & 3D Companions Sanctuary (neatly beneath the active trail) */}
+      <section className="space-y-4 pt-2 border-t border-[#E7DEC9] dark:border-[#27332C]">
+        <DailyMannaCard />
+        {!showSanctuaryDrawer && <BiblicalThreeScene />}
+      </section>
+
       {/* Study Modals */}
       {showPlacement && (
         <PlacementModal
@@ -697,6 +868,9 @@ export const CoursePathView: React.FC = () => {
       {showSoundLab && <CyrillicSoundLab onClose={() => setShowSoundLab(false)} />}
       {showRootTree && <RootTreeExplorer onClose={() => setShowRootTree(false)} />}
       {showJourneys && <JourneysModal onClose={() => setShowJourneys(false)} />}
+      {guidebookLevel && (
+        <UnitGuidebookModal level={guidebookLevel} onClose={() => setGuidebookLevel(null)} />
+      )}
     </div>
   );
 };

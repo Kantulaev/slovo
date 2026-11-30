@@ -1,10 +1,9 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {AnimatePresence, motion} from 'framer-motion';
 import {
   Compass,
   BookOpen,
   Gamepad2,
-  Users,
   User,
   Settings,
   Flame,
@@ -17,22 +16,28 @@ import {
   VolumeX,
   BookHeart,
   Bell,
+  Search,
   X,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
-import {AppTab} from '../../types';
+import {AppTab, CEFRLevel} from '../../types';
 import {getLevelInfo} from '../../data/progression';
 import {BiblicalAvatar} from '../avatar/BiblicalAvatar';
 import {useOnlineStatus, usePWAInstall} from '../../hooks/usePWAInstall';
 import {playTapSound} from '../../utils/soundEffects';
+import {QuickJumpModal} from '../common/QuickJumpModal';
+import {UnitGuidebookModal} from '../course/UnitGuidebookModal';
 
-const NAV_ITEMS: Array<{id: AppTab; label: string; icon: React.FC<{className?: string}>}> = [
+const NAV_ITEMS: Array<{
+  id: AppTab;
+  label: string;
+  mobileLabel?: string;
+  icon: React.FC<{className?: string}>;
+}> = [
   {id: 'course', label: 'Learn', icon: Compass},
   {id: 'reader', label: 'Bible', icon: BookOpen},
   {id: 'games', label: 'Games', icon: Gamepad2},
-  {id: 'friends', label: 'Fellowship', icon: Users},
   {id: 'profile', label: 'Profile', icon: User},
-  {id: 'settings', label: 'Settings', icon: Settings},
 ];
 
 export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
@@ -43,6 +48,19 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
   const isOnline = useOnlineStatus();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [dismissedReminder, setDismissedReminder] = useState(false);
+  const [showQuickJump, setShowQuickJump] = useState(false);
+  const [quickGuidebookLevel, setQuickGuidebookLevel] = useState<CEFRLevel | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowQuickJump((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const showDailyReminder = (() => {
     if (!settings.reminderEnabled || dismissedReminder) return false;
@@ -60,7 +78,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col lg:flex-row bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
+    <div className="min-h-[100dvh] flex flex-col lg:flex-row overflow-x-clip bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 shrink-0 border-r border-[#E7DEC9] dark:border-[#27332C] bg-[#FFFDF8] dark:bg-[#171E1A] p-5 sticky top-0 h-[100dvh]">
         <div className="flex items-center gap-3 px-2 mb-7">
@@ -85,14 +103,21 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 key={id}
                 type="button"
                 onClick={() => switchTab(id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl font-semibold text-sm whitespace-nowrap transition cursor-pointer ${
+                className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl font-semibold text-sm whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#2D6A4F] text-[#FFFDF8] dark:bg-[#3A8A67] shadow-sm border-b-2 border-[#1E4B37]'
+                    ? 'text-[#FFFDF8]'
                     : 'text-[#4F5B52] dark:text-[#B1BDB4] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0" />
-                <span>{label}</span>
+                {active && (
+                  <motion.span
+                    layoutId="desktop-nav-active"
+                    transition={{type: 'spring', stiffness: 420, damping: 32}}
+                    className="absolute inset-0 rounded-2xl bg-[#2D6A4F] dark:bg-[#3A8A67] shadow-sm border-b-2 border-[#1E4B37]"
+                  />
+                )}
+                <Icon className="w-5 h-5 shrink-0 relative z-10" />
+                <span className="relative z-10">{label}</span>
               </button>
             );
           })}
@@ -116,25 +141,42 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
 
         {/* Compact Learner Summary */}
         <div className="pt-4 border-t border-[#E7DEC9] dark:border-[#27332C] space-y-3">
-          <div className="flex items-center gap-2.5">
-            <BiblicalAvatar config={profile.avatar} size={42} />
-            <div className="min-w-0">
-              <div className="text-sm font-semibold truncate">{profile.displayName}</div>
-              <div className="text-xs text-[#2D6A4F] dark:text-[#66BA93] font-semibold truncate">
-                Lvl {level} · {rank.titleEn}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => switchTab('profile')}
+              className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85 transition cursor-pointer"
+            >
+              <BiblicalAvatar config={profile.avatar} size={42} />
+              <div className="min-w-0">
+                <div className="text-sm font-semibold truncate">{profile.displayName}</div>
+                <div className="text-xs text-[#2D6A4F] dark:text-[#66BA93] font-semibold truncate">
+                  Lvl {level} · {rank.titleEn}
+                </div>
               </div>
-            </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('settings')}
+              className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] transition cursor-pointer shrink-0"
+              aria-label="Open settings"
+              title="Settings"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
           </div>
           <div>
             <div className="text-xs flex justify-between text-[#6B766C] dark:text-[#98A69C] mb-1.5 tabular-nums">
-              <span>Daily Goal</span>
-              <span>
+              <span>{dailyPct >= 100 ? 'Daily Goal Met!' : 'Daily Goal'}</span>
+              <span className={dailyPct >= 100 ? 'text-[#2D6A4F] dark:text-[#66BA93] font-bold' : ''}>
                 {profile.todayXp} / {settings.dailyXpGoal} XP
               </span>
             </div>
             <div className="h-2 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
               <div
-                className="h-full bg-[#D98A2B] dark:bg-[#E7AD56] rounded-full transition-all duration-300"
+                className={`h-full rounded-full transition-all duration-500 ${
+                  dailyPct >= 100 ? 'bg-[#2D6A4F] dark:bg-[#49A078]' : 'bg-[#D98A2B] dark:bg-[#E7AD56]'
+                }`}
                 style={{width: `${dailyPct}%`}}
               />
             </div>
@@ -145,41 +187,58 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
         {/* Clean Single-Row Top Bar */}
-        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-4 lg:px-8 min-h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 lg:hidden">
-            <div className="w-8 h-8 rounded-xl bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
+        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-2.5 sm:px-4 lg:px-8 min-h-14 flex items-center justify-between gap-1.5 sm:gap-4">
+          <div className="flex items-center gap-1.5 sm:gap-2 lg:hidden min-w-0 shrink-0">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
               <BookHeart className="w-4 h-4" />
             </div>
-            <span className="font-serif font-bold text-base whitespace-nowrap shrink-0">SLOVO</span>
+            <span className="font-serif font-bold text-sm sm:text-base whitespace-nowrap shrink-0">SLOVO</span>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2 text-xs text-[#6B766C] dark:text-[#98A69C] whitespace-nowrap">
-            <span className="font-mono font-semibold text-[#222B24] dark:text-[#F4EFE6]">
-              {settings.ruTranslation}
-            </span>
-            <span aria-hidden="true">/</span>
-            <span className="font-mono font-semibold text-[#222B24] dark:text-[#F4EFE6]">
-              {settings.parallelTranslation}
-            </span>
+          <div className="hidden lg:flex items-center gap-3 text-xs text-[#6B766C] dark:text-[#98A69C] whitespace-nowrap">
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono font-semibold text-[#222B24] dark:text-[#F4EFE6]">
+                {settings.ruTranslation}
+              </span>
+              <span aria-hidden="true">/</span>
+              <span className="font-mono font-semibold text-[#222B24] dark:text-[#F4EFE6]">
+                {settings.parallelTranslation}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowQuickJump(true);
+              }}
+              className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-[#5C665E] dark:text-[#A4B2A8] transition cursor-pointer"
+              aria-label="Open Quick Jump (Cmd+K)"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Quick Jump...</span>
+              <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F3ECD9] dark:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C]">
+                ⌘K
+              </kbd>
+            </button>
           </div>
 
           {/* Unboxed Clean Numeric Metrics + Sound + Theme Switch */}
-          <div className="flex items-center gap-3.5 text-xs font-semibold tabular-nums">
+          <div className="flex items-center gap-1 sm:gap-3 text-xs font-semibold tabular-nums shrink-0">
             <div
-              className="flex items-center gap-1.5 text-[#C7791C] dark:text-[#E7AD56]"
+              className="flex items-center gap-1 sm:gap-1.5 text-[#C7791C] dark:text-[#E7AD56]"
               title="Daily Study Streak"
             >
-              <Flame className="w-4 h-4" />
+              <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>{profile.streak}</span>
             </div>
-            <span aria-hidden="true" className="text-[#DDD2B8] dark:text-[#334239]">
+            <span aria-hidden="true" className="hidden min-[380px]:inline text-[#DDD2B8] dark:text-[#334239]">
               ·
             </span>
             <div
-              className="flex items-center gap-1.5 text-[#2D6A4F] dark:text-[#66BA93]"
+              className="flex items-center gap-1 sm:gap-1.5 text-[#2D6A4F] dark:text-[#66BA93]"
               title="Grace Shields"
             >
-              <Shield className="w-4 h-4" />
+              <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>{profile.graceShields}</span>
             </div>
             <span aria-hidden="true" className="hidden sm:inline text-[#DDD2B8] dark:text-[#334239]">
@@ -192,11 +251,24 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
             <button
               type="button"
               onClick={() => {
+                playTapSound();
+                setShowQuickJump(true);
+              }}
+              className="lg:hidden p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+              aria-label="Quick Jump"
+              title="Quick Jump"
+            >
+              <Search className="w-4 h-4 text-[#556157] dark:text-[#B1BDB4]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 const next = !settings.soundEffects;
                 updateSettings({soundEffects: next});
                 if (next) playTapSound();
               }}
-              className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+              className="p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
               aria-label={settings.soundEffects ? 'Mute sound effects' : 'Enable sound effects'}
               title={settings.soundEffects ? 'Sound effects on' : 'Sound effects muted'}
             >
@@ -213,7 +285,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 playTapSound();
                 updateSettings({theme: settings.theme === 'dark' ? 'light' : 'dark'});
               }}
-              className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+              className="p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
               aria-label={settings.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             >
               {settings.theme === 'dark' ? (
@@ -261,21 +333,28 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 min-h-[58px] bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-1 pt-1 flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 min-h-[58px] bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-1 pt-1 flex items-center justify-around gap-0.5"
       >
-        {NAV_ITEMS.map(({id, label, icon: Icon}) => {
+        {NAV_ITEMS.map(({id, label, mobileLabel, icon: Icon}) => {
           const active = activeTab === id;
           return (
             <button
               key={id}
               type="button"
               onClick={() => switchTab(id)}
-              className={`flex flex-col items-center justify-center min-w-[48px] h-11 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
+              className={`relative flex-1 min-w-0 flex flex-col items-center justify-center px-0.5 min-h-[44px] py-1 rounded-xl text-[9.5px] sm:text-[11px] font-semibold transition cursor-pointer ${
                 active ? 'text-[#2D6A4F] dark:text-[#66BA93]' : 'text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
-              <Icon className="w-5 h-5 mb-0.5" />
-              <span className="whitespace-nowrap">{label}</span>
+              {active && (
+                <motion.span
+                  layoutId="mobile-nav-indicator"
+                  transition={{type: 'spring', stiffness: 450, damping: 32}}
+                  className="absolute -top-1 w-6 h-0.5 rounded-full bg-[#2D6A4F] dark:bg-[#66BA93]"
+                />
+              )}
+              <Icon className="w-4 h-4 sm:w-5 sm:h-5 mb-0.5 shrink-0" />
+              <span className="truncate max-w-full leading-tight">{mobileLabel ?? label}</span>
             </button>
           );
         })}
@@ -335,6 +414,20 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
           ))}
         </AnimatePresence>
       </div>
+
+      {showQuickJump && (
+        <QuickJumpModal
+          onClose={() => setShowQuickJump(false)}
+          onOpenGuidebook={(lvl) => setQuickGuidebookLevel(lvl)}
+        />
+      )}
+
+      {quickGuidebookLevel && (
+        <UnitGuidebookModal
+          level={quickGuidebookLevel}
+          onClose={() => setQuickGuidebookLevel(null)}
+        />
+      )}
     </div>
   );
 };

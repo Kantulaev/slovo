@@ -6,6 +6,9 @@ import {
   BookmarkCheck,
   BookmarkPlus,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Lightbulb,
   Loader2,
   Mic,
   Music,
@@ -22,12 +25,16 @@ import {
   ParsedWordToken,
 } from '../../types';
 import {CEFR_META, getNodeRoundMiniGames, getNodeRounds, LESSON_STEPS_COUNT} from '../../data/curriculum365';
+import {getBreakthroughForNode} from '../../data/russianBreakthroughs';
 import {formatVerseRef} from '../../data/books';
 import {fetchBatchVerses} from '../../services/bollsApi';
-import {speakRussian, stopSpeech} from '../../services/speechService';
+import {prefetchRussianAudio, speakRussian, stopSpeech} from '../../services/speechService';
 import {stressSentenceTokens, transliterateRussian} from '../../utils/russianLinguistics';
-import {playStepSound, playTapSound} from '../../utils/soundEffects';
+import {splitRussianSyllables} from '../../utils/russianGrammar';
+import {playCorrectSound, playGentleWrongSound, playStepSound, playTapSound} from '../../utils/soundEffects';
+import {fireBreakthroughSpark, fireLessonConfetti} from '../../utils/celebrationFx';
 import {useApp} from '../../store/AppContext';
+import {AnimatedMascot, MascotMood} from '../avatar/AnimatedMascot';
 import {WordInspectorSheet} from '../common/WordInspectorSheet';
 import {PronunciationModal} from '../common/PronunciationModal';
 import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
@@ -87,9 +94,20 @@ export const LessonPlayer: React.FC<Props> = ({
   const [companionMessage, setCompanionMessage] = useState<string>(
     'Take a peaceful breath — tap any Russian word to discover its root.'
   );
+  const [cleanStreak, setCleanStreak] = useState(0);
+  const [needsExtraSupport, setNeedsExtraSupport] = useState(false);
+  const [revealPhoneticsOverride, setRevealPhoneticsOverride] = useState(false);
+  const [showBreakthrough, setShowBreakthrough] = useState(!refreshMode && roundIndex === 0);
+  const [checkPickedIdx, setCheckPickedIdx] = useState<number | null>(null);
+
+  const breakthrough = useMemo(
+    () => getBreakthroughForNode(node.id, node.level),
+    [node.id, node.level]
+  );
 
   const activeCompanion =
     COMPANIONS_3D.find((c) => c.id === settings.selectedCompanion3D) ?? COMPANIONS_3D[0];
+  const liveMascotMood: MascotMood = speakingKey ? 'speaking' : companionMood;
 
   const rounds = useMemo(() => getNodeRounds(node), [node]);
   const roundCoords = rounds[roundIndex] ?? rounds[0];
@@ -150,6 +168,24 @@ export const LessonPlayer: React.FC<Props> = ({
   const activeStep = !isComplete ? steps[stepIdx] : null;
   const progressPct = Math.min(100, Math.round((stepIdx / totalSteps) * 100));
 
+  // Proactively pre-cache current & next verse audio into IndexedDB for 0ms playback
+  useEffect(() => {
+    if (verses.length === 0 || isComplete) return;
+    const upcomingSteps = [steps[stepIdx], steps[stepIdx + 1]].filter(Boolean);
+    for (const st of upcomingSteps) {
+      if (st.kind === 'verse') {
+        const v = verses[st.verseIdx];
+        if (v?.ruText) {
+          prefetchRussianAudio(v.ruText, {
+            engine: settings.ttsEngine,
+            geminiVoice: settings.geminiVoice,
+          });
+        }
+      }
+    }
+    setRevealPhoneticsOverride(false);
+  }, [stepIdx, verses, steps, isComplete, settings.ttsEngine, settings.geminiVoice]);
+
   const handleSpeak = async (text: string, slow = false, key = 'main') => {
     setSpeakingKey(key);
     setActiveWordIdx(0);
@@ -183,11 +219,15 @@ export const LessonPlayer: React.FC<Props> = ({
     setStepIdx(nextStep);
 
     if (outcome.score >= 80) {
+      setCleanStreak((s) => s + 1);
+      setNeedsExtraSupport(false);
       setCompanionMood('celebrate');
       setCompanionMessage(`Radiant work (${outcome.score}%)! Your Russian intuition is growing strong.`);
     } else {
+      setCleanStreak(0);
+      setNeedsExtraSupport(true);
       setCompanionMood('encourage');
-      setCompanionMessage('Grace over perfection — every quiet repetition plants the Word deeper.');
+      setCompanionMessage('Grace over perfection — syllable coaching is turned on for this next verse.');
     }
 
     if (nextStep >= totalSteps && !completedSaved) {
@@ -196,6 +236,7 @@ export const LessonPlayer: React.FC<Props> = ({
       const earnedXp = (refreshMode ? 30 : 45) + Math.round(avg * 0.3);
       completeCourseRound(node.id, roundIndex, earnedXp);
       setCompletedSaved(true);
+      fireLessonConfetti();
     } else {
       playStepSound();
     }
@@ -246,12 +287,12 @@ export const LessonPlayer: React.FC<Props> = ({
           <span>Path</span>
         </button>
 
-        <div className="flex-1">
-          <div className="flex items-center justify-between text-xs text-[#6B6153] dark:text-[#A9A093] mb-1.5">
-            <span className="font-semibold truncate">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#6B6153] dark:text-[#A9A093] mb-1.5">
+            <span className="font-semibold truncate min-w-0">
               {node.level} · {node.titleEn} · {refreshMode ? 'Gentle Refresh' : `Lesson ${roundIndex + 1}`}
             </span>
-            <span className="tabular-nums font-bold text-[#2D6A4F] dark:text-[#63C598] shrink-0 ml-2">
+            <span className="tabular-nums font-bold text-[#2D6A4F] dark:text-[#63C598] shrink-0">
               Step {Math.min(stepIdx + 1, totalSteps)} / {totalSteps}
             </span>
           </div>
@@ -266,9 +307,9 @@ export const LessonPlayer: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Inline Reading & Audio Comfort Toolbar (Stress, Phonetics, Voice, Ambient Sanctuary) */}
+      {/* Inline Reading & Audio Comfort Toolbar (Stress, Phonetics, Russian Coach, Voice, Ambient) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] text-xs">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => updateSettings({showStressMarks: !settings.showStressMarks})}
@@ -278,7 +319,7 @@ export const LessonPlayer: React.FC<Props> = ({
                 : 'border-[#EAE1CE] dark:border-[#2C3630] text-[#6B6153] dark:text-[#A9A093]'
             }`}
           >
-            Stress Marks {settings.showStressMarks ? 'On' : 'Off'}
+            Stress {settings.showStressMarks ? 'On' : 'Off'}
           </button>
           <button
             type="button"
@@ -290,6 +331,22 @@ export const LessonPlayer: React.FC<Props> = ({
             }`}
           >
             Phonetics {settings.showPhonetics ? 'On' : 'Off'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setShowBreakthrough((v) => !v);
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer ${
+              showBreakthrough
+                ? 'border-[#D98A2B] bg-[#FDF4E2] dark:bg-[#2C2212] text-[#8A5412] dark:text-[#F2C36B]'
+                : 'border-[#EAE1CE] dark:border-[#2C3630] text-[#6B6153] dark:text-[#A9A093] hover:border-[#D98A2B]'
+            }`}
+          >
+            <Lightbulb className="w-3.5 h-3.5" />
+            <span>Russian Coach</span>
+            {showBreakthrough ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
           </button>
         </div>
 
@@ -328,27 +385,156 @@ export const LessonPlayer: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Live Companion Reaction Strip */}
+      {/* Animated Expressive Companion Strip */}
       {!isComplete && (
         <motion.div
           key={companionMessage}
-          initial={{opacity: 0.7, y: -3}}
+          initial={{opacity: 0.8, y: -3}}
           animate={{opacity: 1, y: 0}}
-          className={`flex items-center gap-3 px-4 py-2.5 rounded-2xl border text-xs ${
+          className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border text-xs ${
             companionMood === 'celebrate'
-              ? 'border-[#2D6A4F]/35 bg-[#EBF5EE]/80 dark:bg-[#172D23]/70 text-[#1D4835] dark:text-[#A9E4C7]'
+              ? 'border-[#2D6A4F]/35 bg-[#EBF5EE]/85 dark:bg-[#172D23]/75 text-[#1D4835] dark:text-[#A9E4C7]'
               : companionMood === 'encourage'
-              ? 'border-[#D98A2B]/40 bg-[#FDF2DF]/80 dark:bg-[#2E2414]/70 text-[#7A4212] dark:text-[#F2C97D]'
+              ? 'border-[#D98A2B]/40 bg-[#FDF2DF]/85 dark:bg-[#2E2414]/75 text-[#7A4212] dark:text-[#F2C97D]'
               : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#5C5449] dark:text-[#B4ACA0]'
           }`}
         >
-          <Sparkles className="w-4 h-4 shrink-0 text-[#D98A2B] dark:text-[#F2B84B]" />
-          <span>
+          <AnimatedMascot
+            character={settings.selectedCompanion3D}
+            mood={liveMascotMood}
+            size={48}
+            onTapCheer={() => {
+              setCompanionMood('celebrate');
+              setCompanionMessage(activeCompanion.greetingEn);
+              handleSpeak(activeCompanion.greetingRu, false, 'mascot');
+            }}
+          />
+          <div className="min-w-0 flex-1 leading-relaxed">
             <strong className="text-[#24211C] dark:text-[#F3EFE6]">{activeCompanion.nameEn}:</strong>{' '}
             {companionMessage}
-          </span>
+          </div>
         </motion.div>
       )}
+
+      {/* Interactive Russian Mastery Breakthrough Coach Card (Zero-to-C1 Targeted Hurdles) */}
+      <AnimatePresence>
+        {!isComplete && showBreakthrough && (
+          <motion.section
+            initial={{opacity: 0, height: 0}}
+            animate={{opacity: 1, height: 'auto'}}
+            exit={{opacity: 0, height: 0}}
+            transition={{duration: 0.22}}
+            className="overflow-hidden"
+            aria-label="Russian Mastery Breakthrough"
+          >
+            <div className="surface-card p-4 sm:p-5 border-l-4 border-l-[#D98A2B] space-y-3.5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#B86A11] dark:text-[#F2B84B]">
+                    <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                    <span>{breakthrough.badgeEn}</span>
+                  </div>
+                  <h2 className="font-serif text-base sm:text-lg font-bold text-[#24211C] dark:text-[#F3EFE6]">
+                    {breakthrough.titleEn}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setShowBreakthrough(false);
+                  }}
+                  className="text-xs font-semibold text-[#6B6153] dark:text-[#A9A093] hover:text-[#2D6A4F] cursor-pointer shrink-0"
+                >
+                  Hide
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs leading-relaxed">
+                <div className="p-3 rounded-xl bg-[#FDF4E2]/70 dark:bg-[#2A2213]/70 border border-[#E7C675]/60 dark:border-[#5C471E]">
+                  <div className="font-bold text-[#8A5412] dark:text-[#F2C36B] mb-0.5">Why Learners Get Stuck</div>
+                  <p className="text-[#4F3B19] dark:text-[#F2DFB6]">{breakthrough.trapEn}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#EBF5EE]/70 dark:bg-[#142A20]/70 border border-[#2D6A4F]/25">
+                  <div className="font-bold text-[#1D4835] dark:text-[#7AD4A6] mb-0.5">The Russian Key</div>
+                  <p className="text-[#234334] dark:text-[#CBEFD9]">{breakthrough.ruleEn}</p>
+                </div>
+              </div>
+
+              {/* Playable Russian Examples */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {breakthrough.examples.map((ex) => (
+                  <button
+                    key={ex.ru}
+                    type="button"
+                    onClick={() => handleSpeak(ex.ru, true, `bt-${ex.ru}`)}
+                    className="p-2.5 rounded-xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F] text-left flex items-center justify-between gap-2 transition cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-serif text-sm sm:text-base font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+                        {ex.ru}
+                      </div>
+                      <div className="text-[11px] text-[#6B6153] dark:text-[#A9A093]">
+                        <span className="font-mono">{ex.phonetic}</span> · {ex.en}
+                      </div>
+                      <div className="text-[11px] text-[#8A5412] dark:text-[#E7AD56] mt-0.5">{ex.noteEn}</div>
+                    </div>
+                    <Volume2 className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93] shrink-0" />
+                  </button>
+                ))}
+              </div>
+
+              {/* 1-Tap Quick Mastery Check */}
+              <div className="p-3 rounded-xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#EAE1CE] dark:border-[#2C3630] space-y-2">
+                <div className="text-xs font-bold text-[#24211C] dark:text-[#F3EFE6]">
+                  Quick Check: {breakthrough.quickCheck.promptEn}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {breakthrough.quickCheck.options.map((opt, oIdx) => {
+                    const picked = checkPickedIdx === oIdx;
+                    const isRight = oIdx === breakthrough.quickCheck.correctIndex;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => {
+                          setCheckPickedIdx(oIdx);
+                          if (isRight) {
+                            playCorrectSound();
+                            fireBreakthroughSpark();
+                            setCompanionMood('celebrate');
+                            setCompanionMessage(breakthrough.quickCheck.explainEn);
+                          } else {
+                            playGentleWrongSound();
+                            setCompanionMood('encourage');
+                            setCompanionMessage('Almost! Check the highlighted key rule and try again.');
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border text-left transition cursor-pointer ${
+                          checkPickedIdx === null
+                            ? 'bg-[#FFFDF8] dark:bg-[#1D2722] border-[#DFD4BC] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
+                            : isRight
+                            ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC] font-semibold'
+                            : picked
+                            ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#D98A2B] text-[#7A4212] dark:text-[#F2C97D]'
+                            : 'opacity-55 border-[#EAE1CE] dark:border-[#2C3630]'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+                {checkPickedIdx !== null && (
+                  <p className="text-xs text-[#2D6A4F] dark:text-[#66BA93] font-medium">
+                    {breakthrough.quickCheck.explainEn}
+                  </p>
+                )}
+              </div>
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence mode="wait">
         {/* Scripture Discovery Step */}
@@ -408,9 +594,36 @@ export const LessonPlayer: React.FC<Props> = ({
               </p>
 
               {settings.showPhonetics && (
-                <p className="text-xs sm:text-sm text-[#2D6A4F] dark:text-[#66BA93] font-medium tracking-wide">
-                  {transliterateRussian(currentVerse.ruText)}
-                </p>
+                cleanStreak >= 3 && !revealPhoneticsOverride ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      setRevealPhoneticsOverride(true);
+                    }}
+                    className="text-xs font-medium text-[#2D6A4F] dark:text-[#66BA93] bg-[#EBF5EE] dark:bg-[#172D23] px-3 py-1.5 rounded-xl cursor-pointer hover:opacity-90 transition"
+                  >
+                    Mastery Boost ({cleanStreak} in a row): Phonetics paused for pure Cyrillic · Tap to peek
+                  </button>
+                ) : (
+                  <p className="text-xs sm:text-sm text-[#2D6A4F] dark:text-[#66BA93] font-medium tracking-wide">
+                    {transliterateRussian(currentVerse.ruText)}
+                  </p>
+                )
+              )}
+
+              {needsExtraSupport && (
+                <div className="p-3 rounded-xl bg-[#FDF4E2] dark:bg-[#2A2213] border border-[#E7C675]/70 dark:border-[#5C471E] text-xs space-y-1">
+                  <div className="font-semibold text-[#8A5412] dark:text-[#F2C36B]">
+                    Gentle Syllable Coach
+                  </div>
+                  <p className="font-serif text-sm text-[#3F3116] dark:text-[#F5DFB0]">
+                    {stressSentenceTokens(currentVerse.ruTokens)
+                      .filter(Boolean)
+                      .map((w) => splitRussianSyllables(w))
+                      .join('  ')}
+                  </p>
+                </div>
               )}
 
               <p
@@ -568,7 +781,7 @@ export const LessonPlayer: React.FC<Props> = ({
             transition={{type: 'spring', stiffness: 260, damping: 22}}
             className="relative surface-card p-8 sm:p-10 text-center space-y-6 overflow-hidden"
           >
-            <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
+            <div className="relative w-28 h-28 mx-auto flex items-center justify-center">
               {CONFETTI_SPOTS.map((dot, idx) => (
                 <motion.span
                   key={idx}
@@ -579,17 +792,19 @@ export const LessonPlayer: React.FC<Props> = ({
                   style={{backgroundColor: dot.color}}
                 />
               ))}
-              <motion.div
-                initial={{scale: 0.5, rotate: -14}}
-                animate={{scale: 1, rotate: 0}}
-                transition={{type: 'spring', stiffness: 300, damping: 16}}
-                className="w-20 h-20 rounded-3xl bg-[#EBF5EE] dark:bg-[#172D23] text-[#2D6A4F] dark:text-[#63C598] flex items-center justify-center shadow-sm"
-              >
-                <CheckCircle2 className="w-11 h-11" />
-              </motion.div>
+              <AnimatedMascot
+                character={settings.selectedCompanion3D}
+                mood="celebrate"
+                size={96}
+                onTapCheer={() => fireLessonConfetti()}
+              />
             </div>
 
             <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#63C598]">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{breakthrough.badgeEn}</span>
+              </div>
               <h2 className="font-serif text-2xl sm:text-3xl font-bold">
                 Well done! {refreshMode ? 'Gentle Refresh Complete!' : `Lesson ${roundIndex + 1} Complete!`}
               </h2>

@@ -1,8 +1,9 @@
 import React, {useMemo, useState} from 'react';
-import {ArrowLeft, CheckCircle2, Eye, Layers, Volume2} from 'lucide-react';
+import {ArrowLeft, CheckCircle2, Download, Eye, Layers, Printer, Volume2} from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {getDueCards, SrsQuality} from '../../utils/srsAlgorithm';
-import {applyStressToSentence} from '../../utils/russianLinguistics';
+import {applyStressToSentence, transliterateRussian} from '../../utils/russianLinguistics';
+import {buildAnkiTsv} from '../../utils/russianGrammar';
 import {speakRussian} from '../../services/speechService';
 import {playCorrectSound, playGentleWrongSound, playTapSound} from '../../utils/soundEffects';
 
@@ -11,12 +12,31 @@ interface Props {
 }
 
 export const SrsReviewView: React.FC<Props> = ({onBack}) => {
-  const {srsCards, settings, reviewSrsCard} = useApp();
+  const {srsCards, settings, reviewSrsCard, notify} = useApp();
   const [revealed, setRevealed] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
 
   const dueCards = useMemo(() => getDueCards(srsCards), [srsCards]);
   const current = dueCards[0] ?? null;
+
+  const handleExportAnki = () => {
+    if (srsCards.length === 0) return;
+    playTapSound();
+    const tsv = buildAnkiTsv(srsCards);
+    const blob = new Blob([tsv], {type: 'text/tab-separated-values;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `slovo-srs-deck-${srsCards.length}.tsv`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify(`Exported ${srsCards.length} cards for Anki (.tsv)`, 'success');
+  };
+
+  const handlePrintSheet = () => {
+    playTapSound();
+    window.print();
+  };
 
   const handleGrade = (quality: SrsQuality) => {
     if (!current) return;
@@ -40,11 +60,25 @@ export const SrsReviewView: React.FC<Props> = ({onBack}) => {
         </div>
       </div>
 
-      <div className="space-y-1">
-        <h1 className="font-serif text-2xl sm:text-3xl font-bold">Spaced Repetition (SM-2+)</h1>
-        <p className="text-sm text-[#6B6153] dark:text-[#A9A093]">
-          Recall the meaning, listen to the Russian audio, and rate how easily it came to mind.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold">Spaced Repetition (SM-2+)</h1>
+          <p className="text-sm text-[#6B6153] dark:text-[#A9A093]">
+            Recall the meaning, listen to the Russian audio, and rate how easily it came to mind.
+          </p>
+        </div>
+        {srsCards.length > 0 && (
+          <div className="flex items-center gap-2 shrink-0 print:hidden">
+            <button type="button" onClick={handleExportAnki} className="btn-secondary text-xs py-1.5 px-3">
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Anki (.tsv)</span>
+            </button>
+            <button type="button" onClick={handlePrintSheet} className="btn-secondary text-xs py-1.5 px-3">
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print Sheet</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {!current ? (
@@ -168,6 +202,33 @@ export const SrsReviewView: React.FC<Props> = ({onBack}) => {
             </div>
           )}
         </div>
+      )}
+
+      {/* Printable Vocabulary Sheet (visible when printing) */}
+      {srsCards.length > 0 && (
+        <section className="hidden print:block space-y-3 pt-4">
+          <h2 className="font-serif text-xl font-bold">SLOVO Russian Scripture Study Sheet ({srsCards.length} items)</h2>
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-black/30">
+                <th className="py-1.5 pr-3">Russian (Stressed)</th>
+                <th className="py-1.5 pr-3">Phonetics</th>
+                <th className="py-1.5 pr-3">Meaning</th>
+                <th className="py-1.5">Ref</th>
+              </tr>
+            </thead>
+            <tbody>
+              {srsCards.map((c) => (
+                <tr key={c.id} className="border-b border-black/10">
+                  <td className="py-1.5 pr-3 font-serif font-semibold">{applyStressToSentence(c.frontRu)}</td>
+                  <td className="py-1.5 pr-3">{transliterateRussian(c.frontRu)}</td>
+                  <td className="py-1.5 pr-3">{c.backTranslation}</td>
+                  <td className="py-1.5">{c.contextRef || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       )}
     </div>
   );

@@ -197,6 +197,7 @@ function buildDavidShepherd(stoneTex: THREE.CanvasTexture): THREE.Group {
 
   // Golden Lyre (U-frame + crossbar + 4 resonant strings)
   const lyreGroup = new THREE.Group();
+  lyreGroup.name = 'david_lyre';
   lyreGroup.position.set(0.42, 1.38, 0.22);
   lyreGroup.rotation.y = -0.35;
   const lyreBase = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.07), goldMat);
@@ -288,6 +289,7 @@ function buildScribeWithScroll(stoneTex: THREE.CanvasTexture, scrollTex: THREE.C
 
   // Unfurled Sacred Scroll held in front (two wooden rollers + gold finials + parchment sheet)
   const scrollGroup = new THREE.Group();
+  scrollGroup.name = 'scribe_scroll';
   scrollGroup.position.set(0, 1.32, 0.44);
   scrollGroup.rotation.x = -0.22;
 
@@ -353,6 +355,7 @@ function buildDoveAndLantern(stoneTex: THREE.CanvasTexture): THREE.Group {
   g.add(lampBody);
 
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 12), flameMat);
+  flame.name = 'lamp_flame';
   flame.position.set(0.26, 1.34, 0);
   g.add(flame);
 
@@ -385,12 +388,14 @@ function buildDoveAndLantern(stoneTex: THREE.CanvasTexture): THREE.Group {
 
   const wingGeo = new THREE.ExtrudeGeometry(wingShape, {depth: 0.04, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2});
   const wingR = new THREE.Mesh(wingGeo, doveMat);
+  wingR.name = 'dove_wing_r';
   wingR.position.set(0.14, 0.08, 0.05);
   wingR.rotation.set(-0.22, -0.25, 0.32);
   wingR.castShadow = true;
   doveGroup.add(wingR);
 
   const wingL = new THREE.Mesh(wingGeo, doveMat);
+  wingL.name = 'dove_wing_l';
   wingL.scale.x = -1;
   wingL.position.set(-0.14, 0.08, 0.05);
   wingL.rotation.set(-0.22, 0.25, -0.32);
@@ -551,6 +556,8 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false, mood = 'id
   const requestRenderRef = useRef<(() => void) | null>(null);
   const resetCamRef = useRef<(() => void) | null>(null);
   const onSelectRef = useRef<(id: Companion3DId) => void>(() => {});
+  const onSpeakCompanionRef = useRef<(id: Companion3DId) => void>(() => {});
+  const tapBounceUntilRef = useRef<number>(0);
   const [speaking, setSpeaking] = useState(false);
   const [showGifts, setShowGifts] = useState(false);
 
@@ -558,7 +565,22 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false, mood = 'id
   const equippedSet = new Set(settings.equippedArtifacts ?? []);
 
   onSelectRef.current = (id: Companion3DId) => {
+    playTapSound();
     updateSettings({selectedCompanion3D: id});
+    tapBounceUntilRef.current = performance.now() + 850;
+    requestRenderRef.current?.();
+  };
+
+  onSpeakCompanionRef.current = (id: Companion3DId) => {
+    const info = COMPANIONS_3D.find((c) => c.id === id) ?? COMPANIONS_3D[0];
+    setSpeaking(true);
+    speakRussian(info.greetingRu, {
+      engine: settings.ttsEngine,
+      geminiVoice: settings.geminiVoice,
+      rate: settings.ttsRate,
+      voiceName: settings.ttsVoiceName,
+      onEnd: () => setSpeaking(false),
+    });
   };
 
   useEffect(() => {
@@ -618,7 +640,7 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false, mood = 'id
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -750,6 +772,7 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false, mood = 'id
         while (obj && obj.parent && obj.parent !== scene) obj = obj.parent;
         if (obj && (obj.name === 'david' || obj.name === 'scribe' || obj.name === 'dove')) {
           onSelectRef.current(obj.name);
+          onSpeakCompanionRef.current(obj.name);
         }
       }
     };
@@ -780,7 +803,21 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false, mood = 'id
       frameId = window.setTimeout(poll, 5);
     }
 
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const enableAmbientLoop = !isSoftwareGl && !prefersReducedMotion;
+    const davidLyre = david.getObjectByName('david_lyre');
+    const scribeScroll = scribe.getObjectByName('scribe_scroll');
+    const doveActor = dove.getObjectByName('dove_actor');
+    const doveWingR = dove.getObjectByName('dove_wing_r');
+    const doveWingL = dove.getObjectByName('dove_wing_l');
+    const lampFlame = dove.getObjectByName('lamp_flame');
+    const baseRotY: Record<Companion3DId, number> = {david: 0.24, scribe: 0, dove: -0.24};
+    let elapsedSec = 0;
+
     function applyThemeAndSelection(dt: number): boolean {
+      elapsedSec += dt;
       const targetHex = themeRef.current === 'dark' ? 0x161d19 : 0xf7f1e4;
       const curBg = scene.background as THREE.Color;
       if (curBg.getHex() !== targetHex) {
@@ -802,19 +839,62 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false, mood = 'id
         artifactMap[aid].visible = eq.has(aid);
       });
 
-      // Subtle mood elevation on active companion
+      // Subtle mood elevation & joyful tap-bounce + gentle spin on active companion
       const activeGroup = actorMap[selectedRef.current];
-      const targetElevation = moodRef.current === 'celebrate' ? 0.16 : 0;
+      const nowMs = performance.now();
+      const bounceRemaining = Math.max(0, tapBounceUntilRef.current - nowMs);
+      const bouncePhase = bounceRemaining > 0 ? 1 - bounceRemaining / 850 : 0;
+      const bounceOffset = bounceRemaining > 0 ? Math.sin(bouncePhase * Math.PI) * 0.26 : 0;
+      const targetElevation = (moodRef.current === 'celebrate' ? 0.16 : 0) + bounceOffset;
+
       (Object.keys(actorMap) as Companion3DId[]).forEach((cid) => {
         const g = actorMap[cid];
-        const goalY = cid === selectedRef.current ? targetElevation : 0;
-        g.position.y = THREE.MathUtils.damp(g.position.y, goalY, 6, dt);
+        const idleBreath = enableAmbientLoop && cid === selectedRef.current ? Math.sin(elapsedSec * 2.1) * 0.03 : 0;
+        const goalY = (cid === selectedRef.current ? targetElevation : 0) + idleBreath;
+        g.position.y = THREE.MathUtils.damp(g.position.y, goalY, 10, dt);
+
+        const spinBoost =
+          cid === selectedRef.current && bounceRemaining > 0 ? Math.sin(bouncePhase * Math.PI * 2) * 0.28 : 0;
+        const gentleSway = enableAmbientLoop ? Math.sin(elapsedSec * 1.15 + (cid === 'david' ? 0 : cid === 'scribe' ? 2 : 4)) * 0.05 : 0;
+        g.rotation.y = THREE.MathUtils.damp(g.rotation.y, baseRotY[cid] + gentleSway + spinBoost, 8, dt);
       });
 
+      // Alive ambient character sub-animations (Dove wing flap, lamp flicker, David lyre & Ezra scroll sway)
+      if (enableAmbientLoop) {
+        const flapSpeed = selectedRef.current === 'dove' && bounceRemaining > 0 ? 12 : 3.2;
+        const flapAmp = selectedRef.current === 'dove' && bounceRemaining > 0 ? 0.34 : 0.14;
+        if (doveActor) {
+          doveActor.position.y = 1.92 + Math.sin(elapsedSec * 2.4) * 0.07;
+        }
+        if (doveWingR && doveWingL) {
+          const flap = Math.sin(elapsedSec * flapSpeed) * flapAmp;
+          doveWingR.rotation.z = 0.32 + flap;
+          doveWingL.rotation.z = -0.32 - flap;
+        }
+        if (lampFlame) {
+          const flicker = 1 + Math.sin(elapsedSec * 8.5) * 0.1 + Math.cos(elapsedSec * 13) * 0.06;
+          lampFlame.scale.set(1, flicker, 1);
+        }
+        if (davidLyre) {
+          davidLyre.rotation.z = Math.sin(elapsedSec * 2.2) * 0.06;
+        }
+        if (scribeScroll) {
+          scribeScroll.position.y = 1.32 + Math.sin(elapsedSec * 1.9) * 0.025;
+        }
+        if (artifactMap.bethlehem_stars.visible) {
+          artifactMap.bethlehem_stars.position.y = Math.sin(elapsedSec * 1.4) * 0.06;
+        }
+      }
+
+      const ringPulse = enableAmbientLoop ? Math.sin(elapsedSec * 2.6) * 0.025 : 0;
+      const ringScale = 1 + bounceOffset * 0.45 + (moodRef.current === 'celebrate' ? 0.08 : 0) + ringPulse;
+      selectRing.scale.set(ringScale, ringScale, 1);
       selectRing.position.x = THREE.MathUtils.damp(selectRing.position.x, activeGroup.position.x, 7, dt);
       selectRing.position.z = THREE.MathUtils.damp(selectRing.position.z, activeGroup.position.z, 7, dt);
 
       let stillMoving =
+        enableAmbientLoop ||
+        bounceRemaining > 0 ||
         Math.abs(selectRing.position.x - activeGroup.position.x) > 0.01 ||
         Math.abs(activeGroup.position.y - targetElevation) > 0.008;
 

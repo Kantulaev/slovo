@@ -41,6 +41,7 @@ export const FriendsView: React.FC = () => {
     removeFriend,
     createReadingCircle,
     joinReadingCircle,
+    logCircleProgress,
     sendCircleEncouragement,
     sendFriendEncouragement,
     notify,
@@ -234,14 +235,27 @@ export const FriendsView: React.FC = () => {
                       {circle.focusTheme} · {circle.members.length} readers
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyCircleLink(circle.inviteCode)}
-                    className="btn-secondary text-xs py-1.5 px-3"
-                  >
-                    <Share2 className="w-3.5 h-3.5" />
-                    <span>Copy Invite Link</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playCorrectSound();
+                        logCircleProgress(circle.id);
+                      }}
+                      className="btn-primary text-xs py-1.5 px-3"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Log +1 Verse Read</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCircleLink(circle.inviteCode)}
+                      className="btn-secondary text-xs py-1.5 px-3"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Copy Invite Link</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Shared Gentle Weekly Goal Progress */}

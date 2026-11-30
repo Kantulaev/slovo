@@ -6,6 +6,24 @@ import {detectTextDirection, parseBollsVerseHtml} from '../utils/htmlParser';
 
 const BOLLS_BASE = 'https://bolls.life';
 
+/** Safari-safe fetch timeout (works even on older iOS Safari < 16.4 without AbortSignal.timeout) */
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 8500
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url, init);
+  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {...init, signal: controller.signal});
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 interface RawBollsVerse {
   pk?: number;
   book?: number;
@@ -34,7 +52,7 @@ let cachedLanguages: BollsTranslationMeta[] | null = null;
 export async function fetchBollsTranslations(): Promise<BollsTranslationMeta[]> {
   if (cachedLanguages) return cachedLanguages;
   try {
-    const res = await fetch(`${BOLLS_BASE}/static/bolls/app/views/languages.json`);
+    const res = await fetchWithTimeout(`${BOLLS_BASE}/static/bolls/app/views/languages.json`, {}, 8000);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const list: BollsTranslationMeta[] = [];
@@ -79,7 +97,7 @@ export async function fetchTranslationBooks(
   translation: string
 ): Promise<Array<{bookid: number; name: string; chapters: number}>> {
   try {
-    const res = await fetch(`${BOLLS_BASE}/get-books/${encodeURIComponent(translation)}/`);
+    const res = await fetchWithTimeout(`${BOLLS_BASE}/get-books/${encodeURIComponent(translation)}/`, {}, 8000);
     if (!res.ok) throw new Error('Books fetch failed');
     return await res.json();
   } catch {
@@ -122,7 +140,7 @@ export async function fetchChapterRaw(
       return sorted;
     }
 
-    const res = await fetch(`${BOLLS_BASE}/get-text/${encodeURIComponent(translation)}/${book}/${chapter}/`);
+    const res = await fetchWithTimeout(`${BOLLS_BASE}/get-text/${encodeURIComponent(translation)}/${book}/${chapter}/`, {}, 9000);
     if (!res.ok) throw new Error(`Bolls chapter error ${res.status}`);
     const rows: RawBollsVerse[] = await res.json();
     if (memoryChapterCache.size >= MAX_MEM_CHAPTERS) {
@@ -208,11 +226,11 @@ export async function fetchParallelSelectedVerses(
   chapter: number,
   verses: number[]
 ): Promise<RawBollsVerse[][]> {
-  const res = await fetch('/api/bolls/get-parallel-verses', {
+  const res = await fetchWithTimeout('/api/bolls/get-parallel-verses', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({translations, verses, book, chapter}),
-  });
+  }, 9000);
   if (!res.ok) throw new Error(`Parallel verses HTTP ${res.status}`);
   return await res.json();
 }
@@ -262,11 +280,11 @@ export async function fetchBatchVerses(
 
   if (payload.length > 0) {
     try {
-      const res = await fetch('/api/bolls/get-verses', {
+      const res = await fetchWithTimeout('/api/bolls/get-verses', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(payload),
-      });
+      }, 9000);
       if (res.ok) {
         const batches: RawBollsVerse[][] = await res.json();
         batches.forEach((groupVerses, idx) => {
@@ -304,22 +322,32 @@ export async function fetchBatchVerses(
   });
 }
 
+export interface BollsSearchHit {
+  book: number;
+  chapter: number;
+  verse: number;
+  text: string;
+}
+
 /** GET /v2/find/{translation}?search=... with offline IndexedDB fallback */
 export async function searchBollsText(
   translation: string,
-  query: string
-): Promise<Array<{book: number; chapter: number; verse: number; text: string}>> {
+  query: string,
+  limit = 30
+): Promise<BollsSearchHit[]> {
   const q = query.trim();
   if (q.length < 2) return [];
 
   try {
-    const res = await fetch(
-      `${BOLLS_BASE}/v2/find/${encodeURIComponent(translation)}?search=${encodeURIComponent(q)}&limit=30`
+    const res = await fetchWithTimeout(
+      `${BOLLS_BASE}/v2/find/${encodeURIComponent(translation)}?search=${encodeURIComponent(q)}&limit=${limit}`,
+      {},
+      8500
     );
     if (res.ok) {
       const data = await res.json();
       const rows = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
-      return rows.slice(0, 30).map((r: RawBollsVerse) => ({
+      return rows.slice(0, limit).map((r: RawBollsVerse) => ({
         book: r.book ?? 1,
         chapter: r.chapter ?? 1,
         verse: r.verse,
@@ -328,20 +356,67 @@ export async function searchBollsText(
     }
   } catch {
     const low = q.toLowerCase();
-    const matches: Array<{book: number; chapter: number; verse: number; text: string}> = [];
+    const matches: BollsSearchHit[] = [];
     await db.offlineVerses
       .where('translation')
       .equals(translation)
       .each((row) => {
-        if (matches.length >= 30) return;
+        if (matches.length >= limit) return;
         const plain = parseBollsVerseHtml(row.text).plainText;
         if (plain.toLowerCase().includes(low)) {
           matches.push({book: row.book, chapter: row.chapter, verse: row.verse, text: plain});
         }
       });
+    if (matches.length > 0) return matches;
+
+    // Seed verse fallback so concordance still responds offline
+    for (const s of SEED_MAP.values()) {
+      if (matches.length >= limit) break;
+      const plain = parseBollsVerseHtml(s.ru).plainText;
+      if (plain.toLowerCase().includes(low) || s.en.toLowerCase().includes(low)) {
+        matches.push({book: s.book, chapter: s.chapter, verse: s.verse, text: plain});
+      }
+    }
     return matches;
   }
   return [];
+}
+
+/** High-limit Bible-wide concordance search for Scholar Mode */
+export async function searchBollsConcordance(
+  translation: string,
+  query: string,
+  limit = 60
+): Promise<BollsSearchHit[]> {
+  return searchBollsText(translation, query, limit);
+}
+
+/** Fetches a single verse across multiple translations in parallel for Scholar Synopsis */
+export async function fetchVerseMultiTranslation(
+  book: number,
+  chapter: number,
+  verse: number,
+  translationCodes: string[]
+): Promise<Array<{code: string; text: string; dir: 'ltr' | 'rtl'}>> {
+  const uniqueCodes = Array.from(new Set(translationCodes.filter(Boolean)));
+  const results = await Promise.all(
+    uniqueCodes.map(async (code) => {
+      try {
+        const rows = await fetchChapterRaw(code, book, chapter);
+        const found = rows.find((r) => r.verse === verse);
+        if (!found) return null;
+        const plain = parseBollsVerseHtml(found.text).plainText;
+        return {
+          code,
+          text: plain,
+          dir: detectTextDirection(plain),
+        };
+      } catch {
+        return null;
+      }
+    })
+  );
+  return results.filter((x): x is {code: string; text: string; dir: 'ltr' | 'rtl'} => Boolean(x && x.text));
 }
 
 /** GET /get-random-verse/{translation}/ */
@@ -350,7 +425,7 @@ export async function fetchRandomVerse(
   parallelTranslation: string
 ): Promise<BibleVerseItem> {
   try {
-    const res = await fetch(`${BOLLS_BASE}/get-random-verse/${encodeURIComponent(ruTranslation)}/`);
+    const res = await fetchWithTimeout(`${BOLLS_BASE}/get-random-verse/${encodeURIComponent(ruTranslation)}/`, {}, 7000);
     if (res.ok) {
       const v: RawBollsVerse = await res.json();
       if (v.book && v.chapter && v.verse) {
@@ -387,8 +462,10 @@ export async function fetchDictionaryDefinition(
   if (localExact) return [localExact.entry];
 
   try {
-    const res = await fetch(
-      `${BOLLS_BASE}/dictionary-definition/${encodeURIComponent(dict)}/${encodeURIComponent(cleanQ)}/`
+    const res = await fetchWithTimeout(
+      `${BOLLS_BASE}/dictionary-definition/${encodeURIComponent(dict)}/${encodeURIComponent(cleanQ)}/`,
+      {},
+      7500
     );
     if (!res.ok) return [];
     const data = await res.json();

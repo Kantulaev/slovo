@@ -1,13 +1,37 @@
-import React, {useMemo, useState} from 'react';
-import {Award, BookOpen, Check, Cloud, Flame, HardDrive, LogIn, LogOut, Pencil, Shield} from 'lucide-react';
+import React, {Suspense, lazy, useMemo, useState} from 'react';
+import {
+  Award,
+  BookOpen,
+  Check,
+  Cloud,
+  Flame,
+  HardDrive,
+  LogIn,
+  LogOut,
+  Pencil,
+  Settings,
+  Share2,
+  Shield,
+  User,
+  Users,
+} from 'lucide-react';
 import {useApp} from '../../store/AppContext';
+import {ProfileSection} from '../../types';
 import {getLevelInfo, RANKS} from '../../data/progression';
 import {DEVOTIONAL_JOURNEYS} from '../../data/studyData';
 import {getTodayKey} from '../../utils/srsAlgorithm';
 import {BiblicalAvatar} from '../avatar/BiblicalAvatar';
 import {AvatarCustomizer} from '../avatar/AvatarCustomizer';
 import {RootTreeExplorer} from '../course/RootTreeExplorer';
+import {AchievementCardModal} from './AchievementCardModal';
 import {playTapSound} from '../../utils/soundEffects';
+
+const FriendsView = lazy(() =>
+  import('../friends/FriendsView').then((m) => ({default: m.FriendsView}))
+);
+const SettingsView = lazy(() =>
+  import('../settings/SettingsView').then((m) => ({default: m.SettingsView}))
+);
 
 function getLast28Days(): string[] {
   const days: string[] = [];
@@ -20,10 +44,20 @@ function getLast28Days(): string[] {
   return days;
 }
 
+const SubViewFallback: React.FC = () => (
+  <div className="surface-card p-6 space-y-3">
+    <div className="h-5 w-48 rounded-lg skeleton-shimmer" />
+    <div className="h-24 w-full rounded-xl skeleton-shimmer" />
+  </div>
+);
+
 export const ProfileView: React.FC = () => {
   const {
     profile,
     settings,
+    friends,
+    profileSection,
+    setProfileSection,
     updateDisplayName,
     updateAvatar,
     handleGoogleSignIn,
@@ -33,11 +67,16 @@ export const ProfileView: React.FC = () => {
 
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(profile.displayName);
+  const [showShareCard, setShowShareCard] = useState(false);
 
   const levelInfo = getLevelInfo(profile.xp);
   const last28 = useMemo(() => getLast28Days(), []);
   const activeSet = useMemo(() => new Set(profile.activeDates), [profile.activeDates]);
   const shieldedSet = useMemo(() => new Set(profile.shieldedDates), [profile.shieldedDates]);
+  const incomingFriendsCount = useMemo(
+    () => friends.filter((f) => f.status === 'incoming').length,
+    [friends]
+  );
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,244 +86,350 @@ export const ProfileView: React.FC = () => {
     setEditingName(false);
   };
 
+  const SECTION_TABS: Array<{
+    id: ProfileSection;
+    label: string;
+    icon: React.FC<{className?: string}>;
+    badge?: number;
+  }> = [
+    {id: 'overview', label: 'Overview', icon: User},
+    {id: 'fellowship', label: 'Fellowship', icon: Users, badge: incomingFriendsCount},
+    {id: 'settings', label: 'Settings', icon: Settings},
+  ];
+
   return (
     <div className="space-y-6">
-      {/* Identity & Account Sync Header */}
-      <section className="surface-card p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="flex items-center gap-4 min-w-0">
-          <BiblicalAvatar config={profile.avatar} size={76} />
-          <div className="space-y-1 min-w-0">
-            {editingName ? (
-              <form onSubmit={handleSaveName} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                  maxLength={50}
-                  className="px-3 py-1.5 rounded-xl border border-[#2D6A4F] bg-[#FFFDF8] dark:bg-[#151C18] text-sm font-semibold"
-                  autoFocus
-                />
-                <button type="submit" className="btn-primary text-xs py-1.5 px-2.5">
-                  <Check className="w-3.5 h-3.5" />
-                </button>
-              </form>
-            ) : (
-              <div className="flex items-center gap-2">
-                <h1 className="font-serif text-2xl font-bold truncate">{profile.displayName}</h1>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playTapSound();
-                    setDraftName(profile.displayName);
-                    setEditingName(true);
-                  }}
-                  className="p-1.5 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] cursor-pointer"
-                  aria-label="Edit display name"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            <div className="text-sm font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
-              Level {levelInfo.level} · {levelInfo.rank.titleEn}
-            </div>
-
-            <div className="flex items-center gap-2 text-xs text-[#6B766C] dark:text-[#98A69C]">
-              {profile.isGuest ? (
-                <>
-                  <HardDrive className="w-3.5 h-3.5" />
-                  <span>Local Guest Mode (IndexedDB)</span>
-                </>
-              ) : (
-                <>
-                  <Cloud className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
-                  <span>Firebase Cloud Sync · {profile.email}</span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          {profile.isGuest ? (
+      {/* Unified Profile Hub Segmented Bar (Overview · Fellowship · Settings) */}
+      <div
+        role="tablist"
+        aria-label="Profile sections"
+        className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#F3ECD9]/80 dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C]"
+      >
+        {SECTION_TABS.map(({id, label, icon: Icon, badge}) => {
+          const active = profileSection === id;
+          return (
             <button
+              key={id}
               type="button"
-              onClick={handleGoogleSignIn}
-              disabled={!isCloudEnabled}
-              className="btn-primary text-xs py-2.5 px-4 disabled:opacity-50"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                playTapSound();
+                setProfileSection(id);
+              }}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer ${
+                active
+                  ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-[#FFFDF8] shadow-xs'
+                  : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
+              }`}
             >
-              <LogIn className="w-4 h-4" />
-              <span>Sign in with Google</span>
-            </button>
-          ) : (
-            <button type="button" onClick={handleSignOut} className="btn-secondary text-xs py-2.5 px-4">
-              <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* Key Metrics + XP Progress Bar */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="surface-card p-5 space-y-3 md:col-span-2">
-          <div className="flex items-center justify-between text-xs text-[#6B766C] dark:text-[#98A69C]">
-            <span className="font-semibold text-[#222B24] dark:text-[#F4EFE6]">
-              Level Progress ({levelInfo.level} / 20)
-            </span>
-            <span className="tabular-nums">
-              {profile.xp} / {levelInfo.nextThreshold} XP
-            </span>
-          </div>
-          <div className="h-2.5 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
-            <div
-              className="h-full bg-[#2D6A4F] dark:bg-[#66BA93] rounded-full transition-all duration-300"
-              style={{width: `${levelInfo.progressPct}%`}}
-            />
-          </div>
-          <div className="grid grid-cols-3 gap-3 pt-2 text-center">
-            <div className="p-3 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32]">
-              <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">Today</div>
-              <div className="text-lg font-bold tabular-nums mt-0.5">
-                {profile.todayXp} / {settings.dailyXpGoal}
-              </div>
-            </div>
-            <div className="p-3 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32]">
-              <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">Streak</div>
-              <div className="text-lg font-bold text-[#C7791C] dark:text-[#E7AD56] tabular-nums mt-0.5 flex items-center justify-center gap-1">
-                <Flame className="w-4 h-4" />
-                {profile.streak}d
-              </div>
-            </div>
-            <div className="p-3 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32]">
-              <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">Grace Shields</div>
-              <div className="text-lg font-bold text-[#2D6A4F] dark:text-[#66BA93] tabular-nums mt-0.5 flex items-center justify-center gap-1">
-                <Shield className="w-4 h-4" />
-                {profile.graceShields} / 5
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 28-Day Streak Calendar */}
-        <div className="surface-card p-5 space-y-3">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold">28-Day Devotional Calendar</span>
-            <span className="text-[#6B766C] dark:text-[#98A69C] tabular-nums">Best: {profile.bestStreak}d</span>
-          </div>
-          <div className="grid grid-cols-7 gap-1.5">
-            {last28.map((dateKey) => {
-              const isActive = activeSet.has(dateKey);
-              const isShielded = shieldedSet.has(dateKey);
-              return (
-                <div
-                  key={dateKey}
-                  title={`${dateKey}${isActive ? ' · Completed study' : isShielded ? ' · Protected by Grace Shield' : ''}`}
-                  className={`aspect-square rounded-lg border text-[10px] font-mono flex items-center justify-center tabular-nums ${
-                    isActive
-                      ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white font-bold'
-                      : isShielded
-                      ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#E7AD56] text-[#9A5E14] dark:text-[#E7AD56]'
-                      : 'bg-[#F7F1E4] dark:bg-[#151C18] border-[#E7DEC9] dark:border-[#2C3A32] text-[#7D877E]'
+              <Icon className="w-4 h-4 shrink-0" />
+              <span>{label}</span>
+              {badge && badge > 0 ? (
+                <span
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${
+                    active ? 'bg-white/25 text-white' : 'bg-[#D98A2B] text-white'
                   }`}
                 >
-                  {dateKey.slice(-2)}
-                </div>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-3 text-[11px] text-[#6B766C] dark:text-[#98A69C]">
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded bg-[#2D6A4F] inline-block" /> Active
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded bg-[#E7AD56] inline-block" /> Grace Shield
-            </span>
-          </div>
-        </div>
-      </section>
+                  {badge}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
 
-      {/* 10 Thematic Ranks */}
-      <section className="surface-card p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <Award className="w-5 h-5 text-[#D98A2B] dark:text-[#E7AD56]" />
-          <h2 className="font-serif text-lg font-bold">10 Pilgrim Ranks</h2>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-          {RANKS.map((r) => {
-            const reached = levelInfo.level >= r.minLevel;
-            return (
-              <div
-                key={r.index}
-                className={`p-3 rounded-2xl border text-xs space-y-0.5 ${
-                  reached
-                    ? 'bg-[#F7F1E4] dark:bg-[#151C18] border-[#2D6A4F]/40'
-                    : 'border-[#EFE7D4] dark:border-[#25312A] opacity-55'
-                }`}
-              >
-                <div className="font-semibold" style={{color: reached ? r.badgeColor : undefined}}>
-                  {r.titleEn}
+      {/* Fellowship Sub-View */}
+      {profileSection === 'fellowship' && (
+        <Suspense fallback={<SubViewFallback />}>
+          <FriendsView />
+        </Suspense>
+      )}
+
+      {/* Settings Sub-View */}
+      {profileSection === 'settings' && (
+        <Suspense fallback={<SubViewFallback />}>
+          <SettingsView />
+        </Suspense>
+      )}
+
+      {/* Overview Sub-View */}
+      {profileSection === 'overview' && (
+        <div className="space-y-6">
+          {/* Identity & Account Sync Header */}
+          <section className="surface-card p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="flex items-center gap-4 min-w-0">
+              <BiblicalAvatar config={profile.avatar} size={76} />
+              <div className="space-y-1 min-w-0">
+                {editingName ? (
+                  <form onSubmit={handleSaveName} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={draftName}
+                      onChange={(e) => setDraftName(e.target.value)}
+                      maxLength={50}
+                      className="px-3 py-1.5 rounded-xl border border-[#2D6A4F] bg-[#FFFDF8] dark:bg-[#151C18] text-sm font-semibold"
+                      autoFocus
+                    />
+                    <button type="submit" className="btn-primary text-xs py-1.5 px-2.5">
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <h1 className="font-serif text-2xl font-bold truncate">{profile.displayName}</h1>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        setDraftName(profile.displayName);
+                        setEditingName(true);
+                      }}
+                      className="p-1.5 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] cursor-pointer"
+                      aria-label="Edit display name"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                <div className="text-sm font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+                  Level {levelInfo.level} · {levelInfo.rank.titleEn}
                 </div>
-                <div className="text-[#6B766C] dark:text-[#98A69C] tabular-nums">Lvl {r.minLevel}+</div>
+
+                <div className="flex items-center gap-2 text-xs text-[#6B766C] dark:text-[#98A69C]">
+                  {profile.isGuest ? (
+                    <>
+                      <HardDrive className="w-3.5 h-3.5" />
+                      <span>Local Guest Mode (IndexedDB)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Cloud className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
+                      <span>Firebase Cloud Sync · {profile.email}</span>
+                    </>
+                  )}
+                </div>
               </div>
-            );
-          })}
-        </div>
-      </section>
+            </div>
 
-      {/* 7-Day Reading Journey Badges */}
-      <section className="surface-card p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <BookOpen className="w-5 h-5 text-[#2D6A4F] dark:text-[#66BA93]" />
-          <h2 className="font-serif text-lg font-bold">7-Day Journey Badges</h2>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {DEVOTIONAL_JOURNEYS.map((j) => {
-            const doneCount = profile.journeyProgress?.[j.id]?.length ?? 0;
-            const complete = doneCount >= 7;
-            return (
-              <div
-                key={j.id}
-                className={`p-3.5 rounded-2xl border space-y-1.5 ${
-                  complete
-                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
-                    : 'bg-[#F7F1E4]/70 dark:bg-[#151C18] border-[#E7DEC9] dark:border-[#2C3A32]'
-                }`}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setProfileSection('fellowship');
+                }}
+                className="btn-secondary text-xs py-2.5 px-3.5"
               >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold" style={{color: j.accent}}>
-                    {j.badgeTitleEn}
-                  </span>
-                  <span className="tabular-nums text-[#6B766C] dark:text-[#98A69C]">{doneCount}/7</span>
+                <Users className="w-4 h-4" />
+                <span>Fellowship</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setProfileSection('settings');
+                }}
+                className="btn-secondary text-xs py-2.5 px-3.5"
+              >
+                <Settings className="w-4 h-4" />
+                <span>Settings</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setShowShareCard(true);
+                }}
+                className="btn-secondary text-xs py-2.5 px-3.5"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Share</span>
+              </button>
+              {profile.isGuest ? (
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={!isCloudEnabled}
+                  title="Merges your local XP, streak, and SRS cards safely with your Google account"
+                  className="btn-primary text-xs py-2.5 px-4 disabled:opacity-50"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Sign in with Google</span>
+                </button>
+              ) : (
+                <button type="button" onClick={handleSignOut} className="btn-secondary text-xs py-2.5 px-4">
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign Out</span>
+                </button>
+              )}
+            </div>
+          </section>
+
+          {showShareCard && <AchievementCardModal onClose={() => setShowShareCard(false)} />}
+
+          {/* Key Metrics + XP Progress Bar */}
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="surface-card p-5 space-y-3 md:col-span-2">
+              <div className="flex items-center justify-between text-xs text-[#6B766C] dark:text-[#98A69C]">
+                <span className="font-semibold text-[#222B24] dark:text-[#F4EFE6]">
+                  Level Progress ({levelInfo.level} / 20)
+                </span>
+                <span className="tabular-nums">
+                  {profile.xp} / {levelInfo.nextThreshold} XP
+                </span>
+              </div>
+              <div className="h-2.5 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
+                <div
+                  className="h-full bg-[#2D6A4F] dark:bg-[#66BA93] rounded-full transition-all duration-300"
+                  style={{width: `${levelInfo.progressPct}%`}}
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-3 pt-2 text-center">
+                <div className="p-3 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32]">
+                  <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">Today</div>
+                  <div className="text-lg font-bold tabular-nums mt-0.5">
+                    {profile.todayXp} / {settings.dailyXpGoal}
+                  </div>
                 </div>
-                <div className="text-xs font-medium text-[#222B24] dark:text-[#F4EFE6]">{j.titleEn}</div>
-                <div className="h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                <div className="p-3 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32]">
+                  <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">Streak</div>
+                  <div className="text-lg font-bold text-[#C7791C] dark:text-[#E7AD56] tabular-nums mt-0.5 flex items-center justify-center gap-1">
+                    <Flame className="w-4 h-4" />
+                    {profile.streak}d
+                  </div>
+                </div>
+                <div className="p-3 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32]">
+                  <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">Grace Shields</div>
+                  <div className="text-lg font-bold text-[#2D6A4F] dark:text-[#66BA93] tabular-nums mt-0.5 flex items-center justify-center gap-1">
+                    <Shield className="w-4 h-4" />
+                    {profile.graceShields} / 5
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 28-Day Streak Calendar */}
+            <div className="surface-card p-5 space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold">28-Day Devotional Calendar</span>
+                <span className="text-[#6B766C] dark:text-[#98A69C] tabular-nums">Best: {profile.bestStreak}d</span>
+              </div>
+              <div className="grid grid-cols-7 gap-1.5">
+                {last28.map((dateKey) => {
+                  const isActive = activeSet.has(dateKey);
+                  const isShielded = shieldedSet.has(dateKey);
+                  return (
+                    <div
+                      key={dateKey}
+                      title={`${dateKey}${isActive ? ' · Completed study' : isShielded ? ' · Protected by Grace Shield' : ''}`}
+                      className={`aspect-square rounded-lg border text-[10px] font-mono flex items-center justify-center tabular-nums ${
+                        isActive
+                          ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white font-bold'
+                          : isShielded
+                          ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#E7AD56] text-[#9A5E14] dark:text-[#E7AD56]'
+                          : 'bg-[#F7F1E4] dark:bg-[#151C18] border-[#E7DEC9] dark:border-[#2C3A32] text-[#7D877E]'
+                      }`}
+                    >
+                      {dateKey.slice(-2)}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-3 text-[11px] text-[#6B766C] dark:text-[#98A69C]">
+                <span className="flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded bg-[#2D6A4F] inline-block" /> Active
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded bg-[#E7AD56] inline-block" /> Grace Shield
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* 10 Thematic Ranks */}
+          <section className="surface-card p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Award className="w-5 h-5 text-[#D98A2B] dark:text-[#E7AD56]" />
+              <h2 className="font-serif text-lg font-bold">10 Pilgrim Ranks</h2>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {RANKS.map((r) => {
+                const reached = levelInfo.level >= r.minLevel;
+                return (
                   <div
-                    className="h-full rounded-full transition-all"
-                    style={{width: `${Math.round((doneCount / 7) * 100)}%`, backgroundColor: j.accent}}
-                  />
-                </div>
-              </div>
-            );
-          })}
+                    key={r.index}
+                    className={`p-3 rounded-2xl border text-xs space-y-0.5 ${
+                      reached
+                        ? 'bg-[#F7F1E4] dark:bg-[#151C18] border-[#2D6A4F]/40'
+                        : 'border-[#EFE7D4] dark:border-[#25312A] opacity-55'
+                    }`}
+                  >
+                    <div className="font-semibold" style={{color: reached ? r.badgeColor : undefined}}>
+                      {r.titleEn}
+                    </div>
+                    <div className="text-[#6B766C] dark:text-[#98A69C] tabular-nums">Lvl {r.minLevel}+</div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 7-Day Reading Journey Badges */}
+          <section className="surface-card p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <BookOpen className="w-5 h-5 text-[#2D6A4F] dark:text-[#66BA93]" />
+              <h2 className="font-serif text-lg font-bold">7-Day Journey Badges</h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {DEVOTIONAL_JOURNEYS.map((j) => {
+                const doneCount = profile.journeyProgress?.[j.id]?.length ?? 0;
+                const complete = doneCount >= 7;
+                return (
+                  <div
+                    key={j.id}
+                    className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                      complete
+                        ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
+                        : 'bg-[#F7F1E4]/70 dark:bg-[#151C18] border-[#E7DEC9] dark:border-[#2C3A32]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold" style={{color: j.accent}}>
+                        {j.badgeTitleEn}
+                      </span>
+                      <span className="tabular-nums text-[#6B766C] dark:text-[#98A69C]">{doneCount}/7</span>
+                    </div>
+                    <div className="text-xs font-medium text-[#222B24] dark:text-[#F4EFE6]">{j.titleEn}</div>
+                    <div className="h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{width: `${Math.round((doneCount / 7) * 100)}%`, backgroundColor: j.accent}}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Living Roots Lexicon */}
+          <section className="surface-card p-5">
+            <RootTreeExplorer embedded />
+          </section>
+
+          {/* Customizable Biblical SVG Avatar */}
+          <section className="space-y-3">
+            <h2 className="font-serif text-xl font-bold">Biblical Avatar Studio</h2>
+            <AvatarCustomizer
+              avatar={profile.avatar}
+              unlockedIds={profile.unlockedAvatarItems}
+              onChange={updateAvatar}
+            />
+          </section>
         </div>
-      </section>
-
-      {/* Living Roots Lexicon */}
-      <section className="surface-card p-5">
-        <RootTreeExplorer embedded />
-      </section>
-
-      {/* Customizable Biblical SVG Avatar */}
-      <section className="space-y-3">
-        <h2 className="font-serif text-xl font-bold">Biblical Avatar Studio</h2>
-        <AvatarCustomizer
-          avatar={profile.avatar}
-          unlockedIds={profile.unlockedAvatarItems}
-          onChange={updateAvatar}
-        />
-      </section>
+      )}
     </div>
   );
 };

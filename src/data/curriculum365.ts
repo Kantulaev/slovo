@@ -3,13 +3,30 @@ import {ALL_GAME_IDS} from './gamesCatalog';
 
 /**
  * Enriched Duolingo-style Scripture Curriculum across 6 CEFR Levels (A0 -> C1).
- * - 26 stepping-stone path circles along 6 warm thematic units
- * - 3 to 5 lessons inside EVERY circle (104 total lessons)
+ * - 28 stepping-stone path circles along 6 warm thematic units
+ * - 3 to 5 lessons inside EVERY circle (111 total lessons)
  * - 5 to 8 canonical Bible verses per lesson sharing recurring Russian keywords in varied contexts
- * - Over 600 unique canonical verses with 1:1 BTI <-> BSB alignment
+ * - Over 700 unique canonical verses with 1:1 BTI <-> BSB alignment
  */
 export const COURSE_NODES: CourseNodeDef[] = [
   // ==================== A0: FIRST WORDS OF LIGHT ====================
+  {
+    id: 'a0-0',
+    level: 'A0',
+    titleRu: 'Первые звуки кириллицы',
+    titleEn: 'Cyrillic False Friends & First Sounds',
+    subtitleEn: 'Absolute zero warm-up: decode В/Н/Р/С/У/Х in 2–5 word verses',
+    keyWordsRu: ['Слово', 'свет', 'мир', 'хлеб', 'Бог'],
+    lessonsCount: 3,
+    themeIcon: 'Compass',
+    rewardType: 'grace_shield',
+    rewardId: 'shield_a0_start',
+    verses: [
+      [43, 11, 35], [52, 5, 16], [52, 5, 17], [62, 4, 8], [1, 1, 1], [1, 1, 3],
+      [43, 1, 1], [43, 1, 4], [43, 1, 5], [43, 8, 12], [43, 14, 6], [43, 6, 35],
+      [50, 4, 4], [45, 12, 12], [19, 150, 1], [19, 150, 6], [62, 1, 5], [43, 20, 19],
+    ],
+  },
   {
     id: 'a0-1',
     level: 'A0',
@@ -324,6 +341,24 @@ export const COURSE_NODES: CourseNodeDef[] = [
       [21, 4, 10], [21, 4, 11], [21, 4, 12], [21, 9, 10], [33, 6, 8], [44, 20, 35],
     ],
   },
+  {
+    id: 'b1-6',
+    level: 'B1',
+    titleRu: 'Вид глагола в живой речи',
+    titleEn: 'Verbal Aspect in Living Action',
+    subtitleEn: 'Master Imperfective vs. Perfective pairs across Gospels & Acts',
+    keyWordsRu: ['искать', 'найти', 'слушать', 'услышать', 'видеть'],
+    lessonsCount: 4,
+    themeIcon: 'Flame',
+    rewardType: 'grace_shield',
+    rewardId: 'shield_b1_aspect',
+    verses: [
+      [40, 7, 7], [40, 7, 8], [40, 7, 9], [40, 7, 10], [40, 7, 11], [42, 11, 13],
+      [43, 1, 38], [43, 1, 39], [43, 1, 43], [43, 1, 46], [43, 1, 50], [43, 1, 51],
+      [43, 9, 25], [43, 10, 3], [43, 10, 4], [43, 10, 16], [43, 10, 27], [43, 10, 28],
+      [44, 1, 8], [44, 2, 42], [44, 2, 46], [44, 2, 47], [44, 4, 12], [44, 17, 27],
+    ],
+  },
 
   // ==================== B2: WISDOM & EPISTLES ====================
   {
@@ -584,14 +619,24 @@ export function getNodeRounds(node: CourseNodeDef): VerseCoord[][] {
 }
 
 /**
- * Deterministic 5 unique non-repeating mini-games for each 10-step lesson!
- * Guarantees variety within a lesson AND rotates across lessons in the same circle.
+ * Deterministic 5 unique non-repeating mini-games for each 10-step lesson,
+ * smoothly weighted by CEFR level so A0 focuses on phonics/audio/recognition
+ * while B1–C1 bring in richer context, roots, cloze, and syntax mastery.
  */
 export function getNodeRoundMiniGames(
   nodeId: string,
   roundIndex: number
 ): [MiniGameId, MiniGameId, MiniGameId, MiniGameId, MiniGameId] {
-  const pool = [...ALL_GAME_IDS];
+  const isBeginner = nodeId.startsWith('a0-') || nodeId.startsWith('a1-');
+  const isAdvanced = nodeId.startsWith('b2-') || nodeId.startsWith('c1-');
+
+  const priorityPool: MiniGameId[] = isBeginner
+    ? ['meaning-flash', 'audio-echo', 'memory-pairs', 'stress-hunter', 'scribe-spelling', 'word-catcher', 'verse-mosaic']
+    : isAdvanced
+    ? ['context-detective', 'scroll-cloze', 'root-tree', 'verse-mosaic', 'stress-hunter', 'audio-echo', 'meaning-flash']
+    : [...ALL_GAME_IDS];
+
+  const pool = [...priorityPool];
   let seed = 2166136261;
   const key = `${nodeId}:${roundIndex}`;
   for (let i = 0; i < key.length; i++) {

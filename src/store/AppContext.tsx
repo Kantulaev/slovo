@@ -11,6 +11,7 @@ import {
   HighlightColor,
   MiniGameId,
   MistakeItem,
+  ProfileSection,
   ReadingCircle,
   SrsCard,
   UserProfile,
@@ -79,6 +80,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   ruFontSize: 20,
   parallelFontFamily: 'serif',
   parallelFontSize: 18,
+  uiScale: 'normal',
   selectedCompanion3D: 'david',
   equippedArtifacts: ['olive_wreath'],
 };
@@ -201,6 +203,8 @@ interface AppContextValue {
   ready: boolean;
   activeTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
+  profileSection: ProfileSection;
+  setProfileSection: (section: ProfileSection) => void;
   profile: UserProfile;
   settings: AppSettings;
   mistakes: MistakeItem[];
@@ -247,11 +251,15 @@ interface AppContextValue {
   removeVerseAnnotation: (coordKey: string) => void;
   createReadingCircle: (name: string, focusTheme: string) => ReadingCircle;
   joinReadingCircle: (code: string) => boolean;
+  logCircleProgress: (circleId: string) => void;
   sendCircleEncouragement: (circleId: string, memberUid: string, type: EncouragementType) => void;
   sendFriendEncouragement: (friendName: string, type: EncouragementType) => void;
   sendFriendRequest: (code: string) => Promise<void>;
   acceptFriend: (uid: string) => void;
   removeFriend: (uid: string) => void;
+  readerTarget: {bookId: number; chapter: number; verse?: number} | null;
+  jumpToBibleChapter: (bookId: number, chapter: number, verse?: number) => void;
+  clearReaderTarget: () => void;
   handleGoogleSignIn: () => Promise<void>;
   handleSignOut: () => Promise<void>;
   isCloudEnabled: boolean;
@@ -261,8 +269,26 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
   const [ready, setReady] = useState(false);
-  const [activeTab, setActiveTab] = useState<AppTab>('course');
+  const [activeTab, setActiveTabRaw] = useState<AppTab>('course');
+  const [profileSection, setProfileSection] = useState<ProfileSection>('overview');
   const [profile, setProfile] = useState<UserProfile>(createFreshProfile);
+
+  const setActiveTab = useCallback((tab: AppTab) => {
+    if (tab === 'friends') {
+      setProfileSection('fellowship');
+      setActiveTabRaw('profile');
+      return;
+    }
+    if (tab === 'settings') {
+      setProfileSection('settings');
+      setActiveTabRaw('profile');
+      return;
+    }
+    if (tab === 'profile') {
+      setProfileSection('overview');
+    }
+    setActiveTabRaw(tab);
+  }, []);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [mistakes, setMistakes] = useState<MistakeItem[]>([]);
   const [srsCards, setSrsCards] = useState<SrsCard[]>([]);
@@ -271,6 +297,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [annotations, setAnnotations] = useState<Record<string, VerseAnnotation>>({});
   const [circles, setCircles] = useState<ReadingCircle[]>([]);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
+  const [readerTarget, setReaderTarget] = useState<{bookId: number; chapter: number; verse?: number} | null>(null);
 
   const syncTimer = useRef<number | null>(null);
   const pendingSyncProfileRef = useRef<UserProfile | null>(null);
@@ -377,8 +404,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     const root = document.documentElement;
     root.classList.toggle('dark', settings.theme === 'dark');
     root.dir = settings.uiLang === 'ar' ? 'rtl' : 'ltr';
+    root.dataset.uiScale = settings.uiScale ?? 'normal';
     setSoundEffectsEnabled(settings.soundEffects);
-  }, [settings.theme, settings.uiLang, settings.soundEffects]);
+  }, [settings.theme, settings.uiLang, settings.uiScale, settings.soundEffects]);
 
   // Ambient sanctuary audio lifecycle
   useEffect(() => {
@@ -469,9 +497,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Spark free-tier protection: only attach real-time friend request listener when signed in,
-  // viewing the Fellowship tab, and page is visible (zero idle background reads!).
+  // viewing the Fellowship section inside Profile, and page is visible (zero idle background reads!).
   useEffect(() => {
-    if (!isFirebaseConfigured || profile.isGuest || activeTab !== 'friends') return;
+    if (!isFirebaseConfigured || profile.isGuest || !(activeTab === 'profile' && profileSection === 'fellowship')) return;
     let unsub: (() => void) | null = null;
 
     const attach = () => {
@@ -517,7 +545,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       document.removeEventListener('visibilitychange', onVisibility);
       detach();
     };
-  }, [activeTab, profile.isGuest, profile.uid]);
+  }, [activeTab, profileSection, profile.isGuest, profile.uid]);
 
   const flushPendingCloudSync = useCallback(() => {
     const pending = pendingSyncProfileRef.current;
@@ -1011,6 +1039,35 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [circles, profile.displayName, profile.streak, notify]
   );
 
+  const logCircleProgress = useCallback(
+    (circleId: string) => {
+      setCircles((prev) =>
+        prev.map((c) => {
+          if (c.id !== circleId) return c;
+          const updated: ReadingCircle = {
+            ...c,
+            members: c.members.map((m) =>
+              m.uid === 'self' ? {...m, weeklyVerses: m.weeklyVerses + 1} : m
+            ),
+          };
+          db.readingCircles.put(updated).catch(() => {});
+          return updated;
+        })
+      );
+      awardXp(5, 'Reading Circle check-in');
+    },
+    [awardXp]
+  );
+
+  const jumpToBibleChapter = useCallback((bookId: number, chapter: number, verse?: number) => {
+    setReaderTarget({bookId, chapter, verse});
+    setActiveTab('reader');
+  }, []);
+
+  const clearReaderTarget = useCallback(() => {
+    setReaderTarget(null);
+  }, []);
+
   const sendCircleEncouragement = useCallback(
     (circleId: string, memberUid: string, type: EncouragementType) => {
       setCircles((prev) =>
@@ -1153,6 +1210,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         ready,
         activeTab,
         setActiveTab,
+        profileSection,
+        setProfileSection,
         profile,
         settings,
         mistakes,
@@ -1184,11 +1243,15 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         removeVerseAnnotation,
         createReadingCircle,
         joinReadingCircle,
+        logCircleProgress,
         sendCircleEncouragement,
         sendFriendEncouragement,
         sendFriendRequest,
         acceptFriend,
         removeFriend,
+        readerTarget,
+        jumpToBibleChapter,
+        clearReaderTarget,
         handleGoogleSignIn,
         handleSignOut,
         isCloudEnabled: isFirebaseConfigured,

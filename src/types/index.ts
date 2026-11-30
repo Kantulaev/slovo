@@ -1,6 +1,7 @@
 export type CEFRLevel = 'A0' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
 export type UILanguage = 'ru' | 'en' | 'es' | 'ar';
 export type AppTab = 'course' | 'reader' | 'games' | 'friends' | 'profile' | 'settings';
+export type ProfileSection = 'overview' | 'fellowship' | 'settings';
 
 export type MiniGameId =
   | 'verse-mosaic'
@@ -203,6 +204,7 @@ export interface AppSettings {
   ruFontSize: number;
   parallelFontFamily: 'serif' | 'sans' | 'arabic' | 'hebrew' | 'cjk';
   parallelFontSize: number;
+  uiScale: 'normal' | 'comfortable' | 'large';
   selectedCompanion3D: Companion3DId;
   equippedArtifacts: Artifact3DId[];
 }

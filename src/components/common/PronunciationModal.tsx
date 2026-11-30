@@ -1,6 +1,6 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {motion} from 'framer-motion';
-import {Mic, MicOff, Volume2, X, CheckCircle2, Loader2, Sparkles} from 'lucide-react';
+import {Mic, MicOff, Volume2, X, CheckCircle2, Loader2, Sparkles, Play, Repeat} from 'lucide-react';
 import {applyStressToSentence} from '../../utils/russianLinguistics';
 import {
   evaluatePronunciationWithGemini,
@@ -13,6 +13,7 @@ import {
 } from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
+import {RussianVirtualKeyboard} from './RussianVirtualKeyboard';
 
 interface Props {
   ruText: string;
@@ -29,11 +30,48 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
   const [result, setResult] = useState<GeminiPronunciationResult | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [manualInput, setManualInput] = useState('');
+  const [userAudioUrl, setUserAudioUrl] = useState<string | null>(null);
+  const [comparingAB, setComparingAB] = useState(false);
 
   const stopSttRef = useRef<(() => void) | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+
+  useEffect(() => {
+    return () => {
+      if (userAudioUrl) URL.revokeObjectURL(userAudioUrl);
+    };
+  }, [userAudioUrl]);
+
+  const playUserRecording = () => {
+    if (!userAudioUrl) return;
+    playTapSound();
+    const el = new Audio(userAudioUrl);
+    el.setAttribute('playsinline', '');
+    el.play().catch(() => {});
+  };
+
+  const handleCompareAB = async () => {
+    if (!userAudioUrl || comparingAB) return;
+    playTapSound();
+    setComparingAB(true);
+    await speakRussian(ruText, {
+      engine: settings.ttsEngine,
+      geminiVoice: settings.geminiVoice,
+      rate: settings.ttsRate,
+      voiceName: settings.ttsVoiceName,
+      onEnd: () => {
+        window.setTimeout(() => {
+          const el = new Audio(userAudioUrl);
+          el.setAttribute('playsinline', '');
+          el.onended = () => setComparingAB(false);
+          el.onerror = () => setComparingAB(false);
+          el.play().catch(() => setComparingAB(false));
+        }, 320);
+      },
+    });
+  };
 
   const sttSupported = isSpeechRecognitionSupported();
   const mediaSupported = isMediaRecorderSupported();
@@ -92,6 +130,10 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
         recorder.onstop = async () => {
           const blob = new Blob(chunksRef.current, {type: activeMime});
           if (blob.size < 400) return;
+          setUserAudioUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return URL.createObjectURL(blob);
+          });
           setEvaluating(true);
           try {
             const base64 = await blobToBase64(blob);
@@ -314,21 +356,55 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">Heard: “{result.transcript}”</p>
             )}
 
-            <div className="flex flex-wrap gap-1.5">
-              {result.words.map((w, idx) => (
-                <span
-                  key={idx}
-                  className={`px-2 py-0.5 rounded-md text-sm font-serif ${
-                    w.status === 'match'
-                      ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200'
-                      : w.status === 'close'
-                      ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'
-                      : 'bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-200'
-                  }`}
+            {userAudioUrl && (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={playUserRecording} className="btn-secondary text-xs py-1.5 px-3">
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Play My Voice</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCompareAB}
+                  disabled={comparingAB}
+                  className="btn-secondary text-xs py-1.5 px-3"
                 >
-                  {w.word}
-                </span>
-              ))}
+                  <Repeat className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
+                  <span>{comparingAB ? 'Comparing Native → Mine...' : 'Compare A/B (Native → Mine)'}</span>
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">
+                Tap any word below to hear its slow pronunciation:
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {result.words.map((w, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      speakRussian(w.word, {
+                        engine: settings.ttsEngine,
+                        geminiVoice: settings.geminiVoice,
+                        slow: true,
+                        voiceName: settings.ttsVoiceName,
+                      });
+                    }}
+                    title="Tap to hear this word slowly"
+                    className={`px-2 py-0.5 rounded-md text-sm font-serif cursor-pointer hover:opacity-85 transition ${
+                      w.status === 'match'
+                        ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200'
+                        : w.status === 'close'
+                        ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'
+                        : 'bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-200'
+                    }`}
+                  >
+                    {w.word}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <p className="text-sm text-[#3F4A41] dark:text-[#D1DACF] leading-relaxed">
@@ -372,6 +448,10 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               Check
             </button>
           </div>
+          <RussianVirtualKeyboard
+            onInsert={(ch) => setManualInput((v) => v + ch)}
+            onBackspace={() => setManualInput((v) => v.slice(0, -1))}
+          />
           <button
             type="button"
             onClick={() => {

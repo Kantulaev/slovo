@@ -7,6 +7,7 @@ import {
   stressWordInSentence,
   transliterateRussian,
 } from '../../utils/russianLinguistics';
+import {analyzeRussianWordForm} from '../../utils/russianGrammar';
 import {fetchDictionaryDefinition} from '../../services/bollsApi';
 import {fetchGeminiWordInsight, GeminiWordInsight, speakRussian} from '../../services/speechService';
 import {findCrossVerseExamples} from '../../utils/studyEnhancements';
@@ -38,6 +39,7 @@ export const WordInspectorSheet: React.FC<Props> = ({
   const stressed = stressWordInSentence(token.clean, verseRuText);
   const translit = transliterateRussian(token.clean);
   const grammar = analyzeRussianGrammar(token.clean);
+  const morph = analyzeRussianWordForm(token.clean, verseRuText);
   const crossExamples = findCrossVerseExamples(token.clean, verseRef, 2);
 
   useEffect(() => {
@@ -176,15 +178,56 @@ export const WordInspectorSheet: React.FC<Props> = ({
           )}
         </div>
 
-        {/* Grammar Hint */}
-        <div className="pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32] text-sm space-y-1">
-          <div className="text-xs font-semibold text-[#6B766C] dark:text-[#98A69C]">
-            Morphology · {grammar.posEn}
+        {/* Contextual Grammar, Case Ending & Mini Paradigm Table */}
+        <div className="pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32] text-sm space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#6B766C] dark:text-[#98A69C]">
+              Why This Form · <strong className="text-[#2D6A4F] dark:text-[#66BA93]">{morph.caseOrTenseEn}</strong>
+            </span>
+            <span className="text-xs font-mono px-2 py-0.5 rounded-lg bg-[#F3ECD9] dark:bg-[#222C26] text-[#4F5B52] dark:text-[#C5D1C8]">
+              {morph.syllables}
+            </span>
           </div>
-          <p className="text-sm text-[#3F4A41] dark:text-[#D1DACF]">
-            Transliteration: <span className="font-mono">{translit}</span> · Part of speech:{' '}
-            <strong>{grammar.posEn}</strong>.
+          <p className="text-sm text-[#3F4A41] dark:text-[#D1DACF] leading-relaxed">
+            {morph.whyHereEn}
           </p>
+
+          {morph.paradigm.length > 0 && (
+            <details className="rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] p-3">
+              <summary className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer select-none">
+                {morph.paradigmTitle} ({morph.paradigm.length} forms · tap any to listen)
+              </summary>
+              <div className="mt-2.5 divide-y divide-[#EAE1CE] dark:divide-[#27332C]">
+                {morph.paradigm.map((row) => (
+                  <button
+                    key={`${row.label}-${row.form}`}
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      speakRussian(row.form.split('/')[0].trim(), {
+                        engine: settings.ttsEngine,
+                        geminiVoice: settings.geminiVoice,
+                        rate: settings.ttsRate,
+                        voiceName: settings.ttsVoiceName,
+                      });
+                    }}
+                    className="w-full py-1.5 px-1 flex items-center justify-between gap-2 text-left hover:bg-[#F3ECD9]/60 dark:hover:bg-[#1E2822] rounded-lg transition cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-serif text-sm font-bold text-[#222B24] dark:text-[#F4EFE6]">
+                        {row.form}
+                      </span>
+                      <span className="ml-2 text-[11px] text-[#6B766C] dark:text-[#98A69C]">{row.label}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[11px] text-[#8C968E] hidden sm:inline">{row.hint}</span>
+                      <Volume2 className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
 
         {/* Optional Gemini Contextual Insight */}

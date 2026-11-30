@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {CheckCircle2, Mic, MicOff, RotateCcw, Sparkles, Volume2, X} from 'lucide-react';
+import {CheckCircle2, Mic, MicOff, Play, Repeat, RotateCcw, Sparkles, Volume2, X} from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {splitVerseIntoPhrases} from '../../utils/studyEnhancements';
 import {
@@ -17,7 +17,8 @@ import {
   startRussianRecognition,
   stopSpeech,
 } from '../../services/speechService';
-import {playCorrectSound} from '../../utils/soundEffects';
+import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
+import {RussianVirtualKeyboard} from './RussianVirtualKeyboard';
 
 interface ShadowingStudioModalProps {
   ruText: string;
@@ -52,6 +53,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
   const [typedFallback, setTypedFallback] = useState('');
   const [result, setResult] = useState<GeminiPronunciationResult | null>(null);
   const [completedCount, setCompletedCount] = useState(0);
+  const [userAudioUrl, setUserAudioUrl] = useState<string | null>(null);
+  const [comparingAB, setComparingAB] = useState(false);
 
   const stopRecRef = useRef<(() => void) | null>(null);
   const mediaRecRef = useRef<MediaRecorder | null>(null);
@@ -72,11 +75,43 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (userAudioUrl) URL.revokeObjectURL(userAudioUrl);
+    };
+  }, [userAudioUrl]);
+
   const resetPhraseState = () => {
     setResult(null);
     setTranscript('');
     setTypedFallback('');
+    setUserAudioUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
     setPhase('ready');
+  };
+
+  const handleCompareAB = async () => {
+    if (!userAudioUrl || comparingAB) return;
+    playTapSound();
+    setComparingAB(true);
+    await speakRussian(currentPhrase, {
+      slow: true,
+      rate: 0.8,
+      engine: settings.ttsEngine,
+      geminiVoice: settings.geminiVoice,
+      voiceName: settings.ttsVoiceName,
+      onEnd: () => {
+        window.setTimeout(() => {
+          const el = new Audio(userAudioUrl);
+          el.setAttribute('playsinline', '');
+          el.onended = () => setComparingAB(false);
+          el.onerror = () => setComparingAB(false);
+          el.play().catch(() => setComparingAB(false));
+        }, 300);
+      },
+    });
   };
 
   const handleGuidedEcho = async () => {
@@ -127,6 +162,12 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
           stream.getTracks().forEach((t) => t.stop());
           setPhase('checking');
           const blob = new Blob(chunksRef.current, {type: activeMime});
+          if (blob.size > 300) {
+            setUserAudioUrl((prev) => {
+              if (prev) URL.revokeObjectURL(prev);
+              return URL.createObjectURL(blob);
+            });
+          }
           const reader = new FileReader();
           reader.onloadend = async () => {
             const base64 = String(reader.result || '').split(',')[1] || '';
@@ -331,45 +372,90 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
           </div>
         )}
 
-        {/* Quiet-room text practice fallback */}
-        <div className="flex gap-2 mb-4">
-          <input
-            type="text"
-            value={typedFallback}
-            onChange={(e) => setTypedFallback(e.target.value)}
-            placeholder="No mic? Type what you heard in Russian..."
-            className="flex-1 rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-surface)] px-3 py-2 text-sm text-[var(--slovo-ink)]"
+        {/* Quiet-room text practice fallback + Russian Virtual Keyboard */}
+        <div className="space-y-2 mb-4">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={typedFallback}
+              onChange={(e) => setTypedFallback(e.target.value)}
+              placeholder="No mic? Type what you heard in Russian..."
+              className="flex-1 rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-surface)] px-3 py-2 text-sm text-[var(--slovo-ink)]"
+            />
+            <button
+              onClick={handleCheckTyped}
+              disabled={!typedFallback.trim() || phase === 'checking'}
+              className="px-3.5 py-2 rounded-xl border border-[var(--slovo-border)] text-sm font-medium text-[var(--slovo-ink)] hover:border-[var(--slovo-primary)] disabled:opacity-40 cursor-pointer"
+            >
+              Check
+            </button>
+          </div>
+          <RussianVirtualKeyboard
+            onInsert={(ch) => setTypedFallback((v) => v + ch)}
+            onBackspace={() => setTypedFallback((v) => v.slice(0, -1))}
           />
-          <button
-            onClick={handleCheckTyped}
-            disabled={!typedFallback.trim() || phase === 'checking'}
-            className="px-3.5 py-2 rounded-xl border border-[var(--slovo-border)] text-sm font-medium text-[var(--slovo-ink)] hover:border-[var(--slovo-primary)] disabled:opacity-40"
-          >
-            Check
-          </button>
         </div>
 
         {/* Evaluation Result */}
         {result && (
-          <div className="rounded-2xl border border-[var(--slovo-primary)]/30 bg-[var(--slovo-primary)]/8 p-4 mb-4">
-            <div className="flex items-center justify-between mb-1.5">
+          <div className="rounded-2xl border border-[var(--slovo-primary)]/30 bg-[var(--slovo-primary)]/8 p-4 mb-4 space-y-2.5">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--slovo-primary)]">
                 <Sparkles className="w-4 h-4" />
                 Clarity Score: {result.score}%
               </div>
               <button
                 onClick={resetPhraseState}
-                className="text-xs text-[var(--slovo-muted)] hover:text-[var(--slovo-ink)] flex items-center gap-1"
+                className="text-xs text-[var(--slovo-muted)] hover:text-[var(--slovo-ink)] flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Retry
               </button>
             </div>
-            <p className="text-sm text-[var(--slovo-ink)] mb-2">{result.feedbackRu}</p>
+
+            {userAudioUrl && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    const el = new Audio(userAudioUrl);
+                    el.setAttribute('playsinline', '');
+                    el.play().catch(() => {});
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Play Mine</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCompareAB}
+                  disabled={comparingAB}
+                  className="px-3 py-1.5 rounded-xl border border-[var(--slovo-primary)]/40 bg-[var(--slovo-card)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Repeat className="w-3.5 h-3.5 text-[var(--slovo-primary)]" />
+                  <span>{comparingAB ? 'Comparing...' : 'Compare Native → Mine'}</span>
+                </button>
+              </div>
+            )}
+
+            <p className="text-sm text-[var(--slovo-ink)]">{result.feedbackRu}</p>
             <div className="flex flex-wrap gap-1.5">
               {result.words.map((w, i) => (
-                <span
+                <button
                   key={i}
-                  className={`px-2 py-0.5 rounded-lg text-xs font-medium ${
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    speakRussian(w.word, {
+                      slow: true,
+                      engine: settings.ttsEngine,
+                      geminiVoice: settings.geminiVoice,
+                      voiceName: settings.ttsVoiceName,
+                    });
+                  }}
+                  title="Tap to hear slowly"
+                  className={`px-2 py-0.5 rounded-lg text-xs font-medium cursor-pointer hover:opacity-85 transition ${
                     w.status === 'match'
                       ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                       : w.status === 'close'
@@ -378,7 +464,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   }`}
                 >
                   {w.word}
-                </span>
+                </button>
               ))}
             </div>
           </div>

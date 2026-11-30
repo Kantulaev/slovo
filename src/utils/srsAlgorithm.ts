@@ -75,6 +75,16 @@ export function daysDiff(fromKey: string, toKey: string): number {
   return Math.round((b - a) / DAY_MS);
 }
 
+export function addDaysToKey(dateKey: string, deltaDays: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  if (!y || !m || !d) return dateKey;
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
 export function applyStreakActivity(
   profile: UserProfile,
   todayKey: string
@@ -100,9 +110,8 @@ export function applyStreakActivity(
       if (graceShields >= missed) {
         graceShields -= missed;
         usedShields = missed;
-        const start = new Date(`${profile.lastActiveDate}T00:00:00Z`).getTime();
         for (let i = 1; i <= missed; i++) {
-          shieldedDates.add(getTodayKey(new Date(start + i * DAY_MS)));
+          shieldedDates.add(addDaysToKey(profile.lastActiveDate, i));
         }
         streak += 1;
       } else {

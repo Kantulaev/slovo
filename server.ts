@@ -10,6 +10,19 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 
+const SAFE_TRANSLATION_RE = /^[A-Za-z0-9_-]{2,20}$/;
+const ALLOWED_AUDIO_MIMES = new Set([
+  'audio/webm',
+  'audio/webm;codecs=opus',
+  'audio/mp4',
+  'audio/ogg',
+  'audio/ogg;codecs=opus',
+  'audio/wav',
+  'audio/mpeg',
+]);
+const ALLOWED_UI_LANGS = new Set(['en', 'ru', 'es', 'ar', 'zh', 'fr', 'de']);
+const ALLOWED_GEMINI_VOICES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
+
 function getAiClient(apiVersion: 'v1beta' | 'v1alpha' = 'v1beta'): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
@@ -24,14 +37,80 @@ function getAiClient(apiVersion: 'v1beta' | 'v1alpha' = 'v1beta'): GoogleGenAI |
   });
 }
 
-// Small in-memory LRU-like cache for Gemini TTS clips to keep playback instant and free-tier friendly
+// Shared server-side LRU caches (zero AI cost on repeated popular verses & words)
 const ttsCache = new Map<string, string>();
-const MAX_TTS_CACHE = 80;
+const MAX_TTS_CACHE = 250;
+
+const wordInsightCache = new Map<string, Record<string, unknown>>();
+const MAX_WORD_CACHE = 300;
+
+function lruGet<T>(cache: Map<string, T>, key: string): T | undefined {
+  const val = cache.get(key);
+  if (val === undefined) return undefined;
+  cache.delete(key);
+  cache.set(key, val);
+  return val;
+}
+
+function lruSet<T>(cache: Map<string, T>, key: string, value: T, maxSize: number): void {
+  if (cache.size >= maxSize) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+  cache.set(key, value);
+}
+
+// Lightweight zero-dependency sliding-window rate limiter per IP
+const rateBuckets = new Map<string, number[]>();
+function isRateLimited(bucketKey: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const prev = rateBuckets.get(bucketKey) ?? [];
+  const fresh = prev.filter((ts) => now - ts < windowMs);
+  if (fresh.length >= limit) {
+    rateBuckets.set(bucketKey, fresh);
+    return true;
+  }
+  fresh.push(now);
+  rateBuckets.set(bucketKey, fresh);
+  if (rateBuckets.size > 600) {
+    const oldestKey = rateBuckets.keys().next().value;
+    if (oldestKey) rateBuckets.delete(oldestKey);
+  }
+  return false;
+}
+
+function safeJsonParse(raw: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function getClientIp(req: express.Request): string {
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
 
 async function createServer() {
   const app = express();
+  app.disable('x-powered-by');
   const httpServer = http.createServer(app);
-  app.use(express.json({limit: '12mb'}));
+
+  // Baseline security headers (iframe-compatible for preview & PWA)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
+
+  // Strict default JSON body limit (pronunciation route overrides to 8mb for audio blobs)
+  const defaultJson = express.json({limit: '256kb'});
+  const audioJson = express.json({limit: '8mb'});
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -40,62 +119,120 @@ async function createServer() {
     });
   });
 
-  // Server-side proxy for Bolls Bible API POST endpoints (avoids browser CORS preflight rejection)
-  app.post('/api/bolls/get-verses', async (req, res) => {
+  // Validated server-side proxy for Bolls Bible API batch verses
+  app.post('/api/bolls/get-verses', defaultJson, async (req, res) => {
     try {
+      if (isRateLimited(`bolls:${getClientIp(req)}`, 120, 60_000)) {
+        return res.status(429).json({error: 'Too many Scripture requests. Please wait a moment.'});
+      }
       if (!Array.isArray(req.body) || req.body.length === 0 || req.body.length > 60) {
         return res.status(400).json({error: 'Invalid verses batch payload'});
       }
+
+      const sanitized: Array<{translation: string; book: number; chapter: number; verses: number[]}> = [];
+      for (const item of req.body) {
+        if (!item || typeof item !== 'object') {
+          return res.status(400).json({error: 'Malformed batch entry'});
+        }
+        const {translation, book, chapter, verses} = item as Record<string, unknown>;
+        if (
+          typeof translation !== 'string' ||
+          !SAFE_TRANSLATION_RE.test(translation) ||
+          !Number.isInteger(book) ||
+          (book as number) < 1 ||
+          (book as number) > 66 ||
+          !Number.isInteger(chapter) ||
+          (chapter as number) < 1 ||
+          (chapter as number) > 150 ||
+          !Array.isArray(verses) ||
+          verses.length === 0 ||
+          verses.length > 60 ||
+          !verses.every((v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 176)
+        ) {
+          return res.status(400).json({error: 'Invalid Bible coordinate in batch request'});
+        }
+        sanitized.push({
+          translation,
+          book: book as number,
+          chapter: chapter as number,
+          verses: verses as number[],
+        });
+      }
+
       const upstream = await fetch('https://bolls.life/get-verses/', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(req.body),
+        body: JSON.stringify(sanitized),
+        signal: AbortSignal.timeout(12_000),
       });
       if (!upstream.ok) {
-        return res.status(upstream.status).json({error: `Bolls upstream HTTP ${upstream.status}`});
+        return res.status(502).json({error: 'Scripture service temporarily unavailable'});
       }
       const data = await upstream.json();
       return res.json(data);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Bolls proxy error';
-      return res.status(502).json({error: msg});
+    } catch {
+      return res.status(502).json({error: 'Could not reach Scripture service'});
     }
   });
 
-  app.post('/api/bolls/get-parallel-verses', async (req, res) => {
+  // Validated server-side proxy for Bolls parallel verses
+  app.post('/api/bolls/get-parallel-verses', defaultJson, async (req, res) => {
     try {
-      const {translations, verses, book, chapter} = req.body ?? {};
-      if (!Array.isArray(translations) || !Array.isArray(verses) || !Number.isInteger(book) || !Number.isInteger(chapter)) {
+      if (isRateLimited(`bolls:${getClientIp(req)}`, 120, 60_000)) {
+        return res.status(429).json({error: 'Too many Scripture requests. Please wait a moment.'});
+      }
+      const {translations, verses, book, chapter} = (req.body ?? {}) as Record<string, unknown>;
+      if (
+        !Array.isArray(translations) ||
+        translations.length === 0 ||
+        translations.length > 5 ||
+        !translations.every((t) => typeof t === 'string' && SAFE_TRANSLATION_RE.test(t)) ||
+        !Array.isArray(verses) ||
+        verses.length === 0 ||
+        verses.length > 176 ||
+        !verses.every((v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 176) ||
+        !Number.isInteger(book) ||
+        (book as number) < 1 ||
+        (book as number) > 66 ||
+        !Number.isInteger(chapter) ||
+        (chapter as number) < 1 ||
+        (chapter as number) > 150
+      ) {
         return res.status(400).json({error: 'Invalid parallel verses payload'});
       }
+
       const upstream = await fetch('https://bolls.life/get-parallel-verses/', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({translations, verses, book, chapter}),
+        body: JSON.stringify({
+          translations,
+          verses,
+          book,
+          chapter,
+        }),
+        signal: AbortSignal.timeout(12_000),
       });
       if (!upstream.ok) {
-        return res.status(upstream.status).json({error: `Bolls upstream HTTP ${upstream.status}`});
+        return res.status(502).json({error: 'Scripture service temporarily unavailable'});
       }
       const data = await upstream.json();
       return res.json(data);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Bolls proxy error';
-      return res.status(502).json({error: msg});
+    } catch {
+      return res.status(502).json({error: 'Could not reach Scripture service'});
     }
   });
 
   /**
    * POST /api/gemini/tts
-   * Free-tier Gemini 3.8 Flash Lite TTS for clear Russian scripture pronunciation.
+   * Gemini 3.8 Flash Lite TTS for clear Russian Scripture pronunciation.
    * Returns base64 WAV audio (audio/wav, 24kHz mono 16-bit).
    */
-  app.post('/api/gemini/tts', async (req, res) => {
+  app.post('/api/gemini/tts', defaultJson, async (req, res) => {
     try {
       const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
       const slow = Boolean(req.body?.slow);
       const voiceName =
-        typeof req.body?.voiceName === 'string' &&
-        ['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr'].includes(req.body.voiceName)
+        typeof req.body?.voiceName === 'string' && ALLOWED_GEMINI_VOICES.has(req.body.voiceName)
           ? req.body.voiceName
           : 'Kore';
 
@@ -112,9 +249,16 @@ async function createServer() {
       }
 
       const cacheKey = `${voiceName}:${slow ? 'slow' : 'norm'}:${text}`;
-      const cached = ttsCache.get(cacheKey);
+      const cached = lruGet(ttsCache, cacheKey);
       if (cached) {
         return res.json({audioBase64: cached, mimeType: 'audio/wav', cached: true});
+      }
+
+      if (isRateLimited(`tts:${getClientIp(req)}`, 55, 60_000)) {
+        return res.status(429).json({
+          error: 'RATE_LIMITED',
+          message: 'Too many TTS requests — falling back to built-in browser voice.',
+        });
       }
 
       const stylePrompt = slow
@@ -150,38 +294,42 @@ async function createServer() {
       const base64Audio = inlineData?.data;
       const mimeType = inlineData?.mimeType || 'audio/wav';
       if (!base64Audio) {
-        return res.status(502).json({error: 'Gemini did not return audio data.'});
+        return res.status(502).json({error: 'Voice generation did not return audio data.'});
       }
 
-      if (ttsCache.size >= MAX_TTS_CACHE) {
-        const firstKey = ttsCache.keys().next().value;
-        if (firstKey) ttsCache.delete(firstKey);
-      }
-      ttsCache.set(cacheKey, base64Audio);
+      lruSet(ttsCache, cacheKey, base64Audio, MAX_TTS_CACHE);
 
       return res.json({audioBase64: base64Audio, mimeType, cached: false});
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'TTS generation failed';
-      console.error('Gemini TTS error:', msg);
-      return res.status(500).json({error: msg});
+      console.error('Gemini TTS error:', err instanceof Error ? err.message : 'unknown');
+      return res.status(500).json({error: 'Voice service is briefly busy — using browser speech.'});
     }
   });
 
   /**
    * POST /api/gemini/pronunciation
-   * Checks Russian pronunciation using:
-   *  1) gemini-3.5-transcribe (if audioBase64 is uploaded from MediaRecorder)
-   *  2) gemini-4-hydrogen (structured JSON evaluation with warm tutor feedback & stress tips)
+   * Evaluates spoken Russian using gemini-3.5-transcribe + gemini-4-hydrogen.
    */
-  app.post('/api/gemini/pronunciation', async (req, res) => {
+  app.post('/api/gemini/pronunciation', audioJson, async (req, res) => {
     try {
       const targetText = typeof req.body?.targetText === 'string' ? req.body.targetText.trim() : '';
       const audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64 : '';
-      const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/webm';
-      let transcript = typeof req.body?.transcript === 'string' ? req.body.transcript.trim() : '';
+      const rawMime = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim().toLowerCase() : 'audio/webm';
+      const mimeType = ALLOWED_AUDIO_MIMES.has(rawMime) ? rawMime : 'audio/webm';
+      let transcript = typeof req.body?.transcript === 'string' ? req.body.transcript.trim().slice(0, 900) : '';
 
       if (!targetText || targetText.length > 700) {
         return res.status(400).json({error: 'Invalid target verse.'});
+      }
+      if (audioBase64.length > 6_000_000) {
+        return res.status(413).json({error: 'Audio recording is too large. Please record a shorter clip.'});
+      }
+
+      if (isRateLimited(`pron:${getClientIp(req)}`, 24, 60_000)) {
+        return res.status(429).json({
+          error: 'RATE_LIMITED',
+          message: 'Please pause a moment — using local pronunciation scoring.',
+        });
       }
 
       const ai = getAiClient('v1beta');
@@ -209,7 +357,7 @@ async function createServer() {
             ],
           },
         });
-        transcript = (transResp.text ?? '').trim();
+        transcript = (transResp.text ?? '').trim().slice(0, 900);
       }
 
       if (!transcript) {
@@ -248,33 +396,46 @@ async function createServer() {
         },
       });
 
-      const parsed = JSON.parse((evalResp.text ?? '{}').trim());
+      const parsed = safeJsonParse((evalResp.text ?? '{}').trim());
       return res.json({
         transcript,
         score: typeof parsed.score === 'number' ? Math.max(0, Math.min(100, parsed.score)) : 75,
-        feedbackRu: parsed.feedbackRu || 'Wonderful effort! Keep practicing Russian word stress gently.',
+        feedbackRu:
+          typeof parsed.feedbackRu === 'string' && parsed.feedbackRu
+            ? parsed.feedbackRu
+            : 'Wonderful effort! Keep practicing Russian word stress gently.',
         stressTips: Array.isArray(parsed.stressTips) ? parsed.stressTips.slice(0, 3) : [],
         words: Array.isArray(parsed.words) ? parsed.words : [],
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Pronunciation check failed';
-      console.error('Gemini pronunciation error:', msg);
-      return res.status(500).json({error: msg});
+      console.error('Gemini pronunciation error:', err instanceof Error ? err.message : 'unknown');
+      return res.status(500).json({error: 'Pronunciation coach is briefly busy — using local scoring.'});
     }
   });
 
   /**
    * POST /api/gemini/word-insight
-   * Concise Russian biblical word grammar & root breakdown using free-tier gemini-4-hydrogen.
+   * Concise Russian biblical word grammar & root breakdown with LRU caching.
    */
-  app.post('/api/gemini/word-insight', async (req, res) => {
+  app.post('/api/gemini/word-insight', defaultJson, async (req, res) => {
     try {
       const word = typeof req.body?.word === 'string' ? req.body.word.trim() : '';
-      const verseText = typeof req.body?.verseText === 'string' ? req.body.verseText.trim() : '';
-      const uiLang = typeof req.body?.uiLang === 'string' ? req.body.uiLang : 'en';
+      const verseText = typeof req.body?.verseText === 'string' ? req.body.verseText.trim().slice(0, 800) : '';
+      const rawLang = typeof req.body?.uiLang === 'string' ? req.body.uiLang.trim().toLowerCase() : 'en';
+      const uiLang = ALLOWED_UI_LANGS.has(rawLang) ? rawLang : 'en';
 
       if (!word || word.length > 60) {
         return res.status(400).json({error: 'Invalid word.'});
+      }
+
+      const cacheKey = `${uiLang}:${word.toLowerCase()}:${verseText.slice(0, 90).toLowerCase()}`;
+      const cached = lruGet(wordInsightCache, cacheKey);
+      if (cached) {
+        return res.json(cached);
+      }
+
+      if (isRateLimited(`word:${getClientIp(req)}`, 40, 60_000)) {
+        return res.status(429).json({error: 'Too many word lookup requests. Please wait a moment.'});
       }
 
       const ai = getAiClient('v1beta');
@@ -303,12 +464,12 @@ async function createServer() {
         },
       });
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeJsonParse((response.text ?? '{}').trim());
+      lruSet(wordInsightCache, cacheKey, parsed, MAX_WORD_CACHE);
       return res.json(parsed);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Word insight failed';
-      console.error('Gemini word-insight error:', msg);
-      return res.status(500).json({error: msg});
+      console.error('Gemini word-insight error:', err instanceof Error ? err.message : 'unknown');
+      return res.status(500).json({error: 'Word insight temporarily unavailable.'});
     }
   });
 
