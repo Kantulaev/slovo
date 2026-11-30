@@ -63,6 +63,7 @@ export const ProfileView: React.FC = () => {
     handleGoogleSignIn,
     handleSignOut,
     isCloudEnabled,
+    t,
   } = useApp();
 
   const [editingName, setEditingName] = useState(false);
@@ -92,9 +93,9 @@ export const ProfileView: React.FC = () => {
     icon: React.FC<{className?: string}>;
     badge?: number;
   }> = [
-    {id: 'overview', label: 'Overview', icon: User},
-    {id: 'fellowship', label: 'Fellowship', icon: Users, badge: incomingFriendsCount},
-    {id: 'settings', label: 'Settings', icon: Settings},
+    {id: 'overview', label: t('profile.overview'), icon: User},
+    {id: 'fellowship', label: t('profile.fellowship'), icon: Users, badge: incomingFriendsCount},
+    {id: 'settings', label: t('profile.settings'), icon: Settings},
   ];
 
   return (
@@ -223,7 +224,7 @@ export const ProfileView: React.FC = () => {
                 className="btn-secondary text-xs py-2.5 px-3.5"
               >
                 <Users className="w-4 h-4" />
-                <span>Fellowship</span>
+                <span>{t('profile.fellowship')}</span>
               </button>
               <button
                 type="button"
@@ -234,7 +235,7 @@ export const ProfileView: React.FC = () => {
                 className="btn-secondary text-xs py-2.5 px-3.5"
               >
                 <Settings className="w-4 h-4" />
-                <span>Settings</span>
+                <span>{t('profile.settings')}</span>
               </button>
               <button
                 type="button"

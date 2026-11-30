@@ -51,7 +51,7 @@ const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
   SearchCheck,
 };
 
-function pickSampleVerses(count = 8): BibleVerseItem[] {
+function pickSampleVerses(count = 12): BibleVerseItem[] {
   const shuffled = [...SEED_VERSES].sort(() => Math.random() - 0.5).slice(0, count);
   return shuffled.map((s) => {
     const parsed = parseBollsVerseHtml(s.ru);
@@ -71,7 +71,7 @@ const DOMAIN_FILTERS: Array<'all' | BrainDomain> = ['all', 'memory', 'attention'
 const DIFFICULTIES: GameDifficulty[] = ['gentle', 'standard', 'scholar'];
 
 export const GameHubView: React.FC = () => {
-  const {gameStats, recordGameResult, profile, markDailyMixDone} = useApp();
+  const {gameStats, recordGameResult, profile, markDailyMixDone, t} = useApp();
   const [activeGame, setActiveGame] = useState<MiniGameId | null>(null);
   const [sessionSeed, setSessionSeed] = useState(0);
   const [activeVerses, setActiveVerses] = useState<BibleVerseItem[]>([]);
@@ -119,7 +119,7 @@ export const GameHubView: React.FC = () => {
     playTapSound();
     setMixQueue(null);
     setLastResult(null);
-    setActiveVerses(pickSampleVerses(8));
+    setActiveVerses(pickSampleVerses(12));
     setSessionSeed((s) => s + 1);
     setActiveGame(id);
   };
@@ -129,7 +129,7 @@ export const GameHubView: React.FC = () => {
     setLastResult(null);
     setMixQueue([...dailyMixIds]);
     setMixStep(0);
-    setActiveVerses(pickSampleVerses(8));
+    setActiveVerses(pickSampleVerses(12));
     setSessionSeed((s) => s + 1);
     setActiveGame(dailyMixIds[0]);
   };
@@ -150,7 +150,7 @@ export const GameHubView: React.FC = () => {
       if (mixStep + 1 < mixQueue.length) {
         const nextIdx = mixStep + 1;
         setMixStep(nextIdx);
-        setActiveVerses(pickSampleVerses(8));
+        setActiveVerses(pickSampleVerses(12));
         setSessionSeed((s) => s + 1);
         setActiveGame(mixQueue[nextIdx]);
         return;
@@ -234,16 +234,15 @@ export const GameHubView: React.FC = () => {
       {/* Header + Difficulty Switcher */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="font-serif text-3xl font-bold">Scripture Brain Gym</h1>
-          <p className="text-sm text-[#6B766C] dark:text-[#98A69C] mt-1">
-            10 cognitive Russian Bible workouts targeting memory, attention, auditory rhythm, and linguistic logic
-          </p>
+          <h1 className="font-serif text-3xl font-bold">{t('games.title')}</h1>
+          <p className="text-sm text-[#6B766C] dark:text-[#98A69C] mt-1">{t('games.subtitle')}</p>
         </div>
 
         <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#F3ECD9]/80 dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C] self-start md:self-auto">
           {DIFFICULTIES.map((d) => {
             const cfg = DIFFICULTY_CONFIGS[d];
             const active = difficulty === d;
+            const diffLabel = d === 'gentle' ? t('games.gentle') : d === 'scholar' ? t('games.scholar') : t('games.standard');
             return (
               <button
                 key={d}
@@ -259,8 +258,7 @@ export const GameHubView: React.FC = () => {
                     : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
                 }`}
               >
-                {cfg.label}
-                {cfg.xpMultiplier > 1 ? ` · ${cfg.xpMultiplier}×` : ''}
+                {diffLabel} ({cfg.roundsPerSession})
               </button>
             );
           })}
@@ -296,7 +294,7 @@ export const GameHubView: React.FC = () => {
                 onClick={() => launchSingle(lastResult.gameId!)}
                 className="btn-primary text-xs py-2 px-3.5"
               >
-                <RotateCcw className="w-3.5 h-3.5" /> Play Again
+                <RotateCcw className="w-3.5 h-3.5" /> {t('games.playAgain')}
               </button>
             )}
             <button
@@ -315,9 +313,9 @@ export const GameHubView: React.FC = () => {
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#C7791C] dark:text-[#E7AD56]">
             <Sparkles className="w-4 h-4" />
-            <span>Today&apos;s Whole-Brain Workout · 3 Distinct Cognitive Areas · +50% XP</span>
+            <span>3 Distinct Cognitive Areas · +50% XP</span>
           </div>
-          <h2 className="font-serif text-2xl font-bold">Daily Brain Mix</h2>
+          <h2 className="font-serif text-2xl font-bold">{t('games.dailyMix')}</h2>
           <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]">
             {dailyMixIds
               .map((id) => {
@@ -330,7 +328,7 @@ export const GameHubView: React.FC = () => {
 
         <button type="button" onClick={launchDailyMix} className="btn-gold px-6 py-3 shrink-0">
           <Play className="w-4 h-4" />
-          <span>{mixAlreadyDone ? 'Replay Daily Mix' : 'Start Daily Mix'}</span>
+          <span>{t('games.playNow')}</span>
         </button>
       </section>
 
@@ -438,7 +436,7 @@ export const GameHubView: React.FC = () => {
                   onClick={() => launchSingle(game.id)}
                   className="btn-primary text-xs py-1.5 px-3.5"
                 >
-                  <Play className="w-3.5 h-3.5" /> Play
+                  <Play className="w-3.5 h-3.5" /> {t('games.playNow')}
                 </button>
               </div>
             </article>

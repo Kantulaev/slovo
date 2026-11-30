@@ -62,6 +62,7 @@ import {
   CURATED_ORIGINAL_EXEGESIS,
   getOriginalTranslationCandidates,
   normalizeRussianToken,
+  ParsedOriginalToken,
   ParsedOriginalVerse,
   parseOriginalVerseTokens,
   tokenMatchesScholarHighlight,
@@ -144,6 +145,7 @@ export const ParallelBibleView: React.FC = () => {
     removeVerseAnnotation,
     readerTarget,
     clearReaderTarget,
+    t,
   } = useApp();
   const [bookId, setBookId] = useState(43); // Gospel of John
   const [chapter, setChapter] = useState(1);
@@ -168,12 +170,13 @@ export const ParallelBibleView: React.FC = () => {
   const [shadowVerse, setShadowVerse] = useState<BibleVerseItem | null>(null);
   const [cardVerse, setCardVerse] = useState<BibleVerseItem | null>(null);
 
-  // Professor / Scholar Exegesis Mode state (cleanly hidden until toggled ON)
+  // Professor / Scholar Strong's Mode state (cleanly hidden until toggled ON)
   const [scholarMode, setScholarMode] = useState(false);
   const [showOriginalColumn, setShowOriginalColumn] = useState(true);
-  const [scholarTab, setScholarTab] = useState<ScholarTab>('concordance');
+  const [scholarTab, setScholarTab] = useState<ScholarTab>('root');
   const [scholarVerse, setScholarVerse] = useState<BibleVerseItem | null>(null);
   const [scholarToken, setScholarToken] = useState<ParsedWordToken | null>(null);
+  const [scholarOriginalToken, setScholarOriginalToken] = useState<ParsedOriginalToken | null>(null);
   const [scholarHighlightLemma, setScholarHighlightLemma] = useState<string | null>(null);
   const [originalMap, setOriginalMap] = useState<Record<number, ParsedOriginalVerse>>({});
   const [originalCodeUsed, setOriginalCodeUsed] = useState<string>('');
@@ -747,12 +750,12 @@ export const ParallelBibleView: React.FC = () => {
               {settings.readerMode === 'columns' ? (
                 <>
                   <Columns2 className="w-3.5 h-3.5" />
-                  <span>Columns</span>
+                  <span>{t('bible.columns')}</span>
                 </>
               ) : (
                 <>
                   <Rows2 className="w-3.5 h-3.5" />
-                  <span>Stacked</span>
+                  <span>{t('bible.stacked')}</span>
                 </>
               )}
             </button>
@@ -769,7 +772,7 @@ export const ParallelBibleView: React.FC = () => {
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
-              Stress: {settings.showStressMarks ? 'On' : 'Off'}
+              {t('bible.stress')}: {settings.showStressMarks ? t('bible.on') : t('bible.off')}
             </button>
 
             <button
@@ -784,7 +787,7 @@ export const ParallelBibleView: React.FC = () => {
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
-              Phonetics: {settings.showPhonetics ? 'On' : 'Off'}
+              {t('bible.phonetics')}: {settings.showPhonetics ? t('bible.on') : t('bible.off')}
             </button>
 
             <button
@@ -798,7 +801,7 @@ export const ParallelBibleView: React.FC = () => {
               }`}
             >
               {chapterPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{chapterPlaying ? 'Pause Audio' : 'Listen Chapter'}</span>
+              <span>{chapterPlaying ? 'Pause' : t('bible.listenChapter')}</span>
             </button>
 
             <button
@@ -814,7 +817,7 @@ export const ParallelBibleView: React.FC = () => {
               }`}
             >
               <BookMarked className="w-3.5 h-3.5" />
-              <span>My Journal ({allAnnotationsList.length})</span>
+              <span>{t('bible.journal')} ({allAnnotationsList.length})</span>
             </button>
 
             <button
@@ -830,7 +833,7 @@ export const ParallelBibleView: React.FC = () => {
               }`}
             >
               <Highlighter className="w-3.5 h-3.5" />
-              <span>In Chapter ({chapterAnnotatedCount})</span>
+              <span>({chapterAnnotatedCount})</span>
             </button>
 
             <button
@@ -842,12 +845,12 @@ export const ParallelBibleView: React.FC = () => {
               className="btn-secondary text-xs py-1.5 px-3"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Fonts</span>
+              <span>{t('bible.fonts')}</span>
             </button>
 
             <button type="button" onClick={handleRandom} className="btn-secondary text-xs py-1.5 px-3">
               <Shuffle className="w-3.5 h-3.5" />
-              <span>Random</span>
+              <span>{t('bible.random')}</span>
             </button>
 
             <button
@@ -859,7 +862,7 @@ export const ParallelBibleView: React.FC = () => {
               className="btn-secondary text-xs py-1.5 px-3"
             >
               <HardDrive className="w-3.5 h-3.5" />
-              <span>Offline Packs</span>
+              <span>{t('bible.offlinePacks')}</span>
             </button>
 
             <button
@@ -873,10 +876,10 @@ export const ParallelBibleView: React.FC = () => {
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white shadow-xs'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#2D6A4F] dark:text-[#66BA93] hover:border-[#2D6A4F]'
               }`}
-              title="Toggle Professor / Scholar Exegesis Mode (Original Hebrew/Greek, Bible-wide Concordance, Multi-Version Synopsis)"
+              title={t('scholar.tapHint')}
             >
               <GraduationCap className="w-3.5 h-3.5" />
-              <span>{scholarMode ? 'Scholar Mode: On' : 'Scholar Mode'}</span>
+              <span>{scholarMode ? `${t('bible.scholarMode')}: ${t('bible.on')}` : t('bible.scholarMode')}</span>
             </button>
 
             <button
@@ -889,7 +892,7 @@ export const ParallelBibleView: React.FC = () => {
               title="Enter distraction-free Sanctuary Focus Mode"
             >
               <Maximize2 className="w-3.5 h-3.5" />
-              <span>Focus</span>
+              <span>{t('bible.focus')}</span>
             </button>
           </div>
 
@@ -900,12 +903,12 @@ export const ParallelBibleView: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Russian or English..."
+                placeholder={t('bible.searchPlaceholder')}
                 className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-xs focus:outline-none focus:border-[#2D6A4F]"
               />
             </div>
             <button type="submit" disabled={searching} className="btn-primary text-xs py-1.5 px-3">
-              {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Search'}
+              {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t('bible.search')}
             </button>
           </form>
         </div>
@@ -1408,8 +1411,9 @@ export const ParallelBibleView: React.FC = () => {
                                         if (scholarMode) {
                                           setScholarVerse(v);
                                           setScholarToken(tok);
+                                          setScholarOriginalToken(null);
                                           setScholarHighlightLemma(normalizeRussianToken(tok.clean));
-                                          if (scholarTab === 'chapter') setScholarTab('concordance');
+                                          setScholarTab('root');
                                         } else {
                                           setInspected({token: tok, verse: v});
                                         }
@@ -1496,48 +1500,61 @@ export const ParallelBibleView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Original Hebrew (OT) / Koine Greek (NT) Strip when Scholar Mode is ON */}
+                {/* Original Hebrew (OT) / Koine Greek (NT) Strip when Pro Study Mode is ON */}
                 {showOrigInCard && originalText && (
                   <div className="ml-8 p-3 rounded-xl bg-[#FDF4E2]/55 dark:bg-[#241E13]/75 border border-[#E7C675]/45 dark:border-[#5C471E]/55 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-[#9A5E14] dark:text-[#E7AD56]">
                       <span>
-                        {originalMeta.label} · {originalCodeUsed}
-                        {originalText.tokens.some((t) => t.morphLabel) ? ' · hover word for grammar' : ''}
+                        {originalMeta.label} · {originalCodeUsed} · {t('scholar.clickOriginalHint')}
                       </span>
                       <button
                         type="button"
                         onClick={() => {
                           playTapSound();
                           setScholarVerse(v);
-                          setScholarTab('synopsis');
+                          setScholarTab('compare');
                         }}
-                        className="font-sans normal-case font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer"
+                        className="font-sans normal-case font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer shrink-0"
                       >
-                        Compare 5+ versions →
+                        {t('scholar.tabCompare')} →
                       </button>
                     </div>
                     <p
                       dir={originalMeta.dir}
                       className="font-serif text-base sm:text-lg leading-relaxed text-[#2A261F] dark:text-[#F4EFE6]"
                     >
-                      {originalText.tokens.map((ot, oIdx) => (
-                        <React.Fragment key={oIdx}>
-                          <span
-                            title={
-                              ot.morphLabel
-                                ? `${ot.morphLabel} (${ot.morphCode})${ot.strongs ? ` · ${ot.strongs}` : ''}`
-                                : ot.strongs
-                            }
-                            className={
-                              ot.morphLabel || ot.strongs
-                                ? 'rounded px-0.5 -mx-0.5 hover:bg-[#FCE8B2] dark:hover:bg-[#4A3815] transition cursor-help'
-                                : undefined
-                            }
-                          >
-                            {ot.word}
-                          </span>{' '}
-                        </React.Fragment>
-                      ))}
+                      {originalText.tokens.map((ot, oIdx) => {
+                        const isSelectedOrig =
+                          scholarVerse?.verse === v.verse &&
+                          scholarOriginalToken?.word === ot.word &&
+                          scholarOriginalToken?.strongs === ot.strongs;
+                        return (
+                          <React.Fragment key={oIdx}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playTapSound();
+                                setScholarVerse(v);
+                                setScholarOriginalToken(ot);
+                                setScholarToken(null);
+                                setScholarTab('root');
+                              }}
+                              title={
+                                ot.morphLabel
+                                  ? `${ot.morphLabel} (${ot.morphCode})${ot.strongs ? ` · ${ot.strongs}` : ''}`
+                                  : ot.strongs || t('scholar.clickOriginalHint')
+                              }
+                              className={`inline rounded px-1 -mx-0.5 transition cursor-pointer ${
+                                isSelectedOrig
+                                  ? 'bg-[#D98A2B]/35 text-[#1D4835] dark:text-[#FFE3A3] font-semibold ring-1 ring-[#D98A2B]/60'
+                                  : 'hover:bg-[#FCE8B2] dark:hover:bg-[#4A3815]'
+                              }`}
+                            >
+                              {ot.word}
+                            </button>{' '}
+                          </React.Fragment>
+                        );
+                      })}
                     </p>
                   </div>
                 )}
@@ -1610,7 +1627,7 @@ export const ParallelBibleView: React.FC = () => {
                       }`}
                     >
                       <Volume2 className="w-3.5 h-3.5" />
-                      <span>Listen</span>
+                      <span>{t('bible.listen')}</span>
                     </button>
 
                     <button
@@ -1618,7 +1635,7 @@ export const ParallelBibleView: React.FC = () => {
                       onClick={() => handleSpeakVerse(v, true)}
                       className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
                     >
-                      <span>Slow</span>
+                      <span>{t('bible.slow')}</span>
                     </button>
 
                     <button
@@ -1630,7 +1647,7 @@ export const ParallelBibleView: React.FC = () => {
                       className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
                     >
                       <Mic className="w-3.5 h-3.5" />
-                      <span>Shadow</span>
+                      <span>{t('bible.shadow')}</span>
                     </button>
 
                     <button
@@ -1642,7 +1659,7 @@ export const ParallelBibleView: React.FC = () => {
                       className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
                     >
                       <Share2 className="w-3.5 h-3.5" />
-                      <span>Card</span>
+                      <span>{t('bible.card')}</span>
                     </button>
 
                     <button
@@ -1670,7 +1687,7 @@ export const ParallelBibleView: React.FC = () => {
                         onClick={() => {
                           playTapSound();
                           setScholarVerse(v);
-                          setScholarTab('lexicon');
+                          setScholarTab('root');
                         }}
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg transition cursor-pointer font-semibold ${
                           isScholarSelected
@@ -1679,7 +1696,7 @@ export const ParallelBibleView: React.FC = () => {
                         }`}
                       >
                         <GraduationCap className="w-3.5 h-3.5" />
-                        <span>Exegesis</span>
+                        <span>Strong&apos;s</span>
                       </button>
                     )}
                   </div>
@@ -1760,7 +1777,7 @@ export const ParallelBibleView: React.FC = () => {
           )}
         </div>
 
-        {/* Docked Scholar Exegesis Workbench */}
+        {/* Docked Strong's Word Study Workbench */}
         {scholarMode && (
           <ScholarWorkbench
             bookId={bookId}
@@ -1770,6 +1787,10 @@ export const ParallelBibleView: React.FC = () => {
             verses={verses}
             selectedVerse={scholarVerse}
             selectedToken={scholarToken}
+            selectedOriginalToken={scholarOriginalToken}
+            originalVerseTokens={
+              scholarVerse ? originalMap[scholarVerse.verse]?.tokens : originalMap[1]?.tokens
+            }
             activeTab={scholarTab}
             onTabChange={setScholarTab}
             originalCodeUsed={originalCodeUsed}
@@ -1796,10 +1817,10 @@ export const ParallelBibleView: React.FC = () => {
       <div className={`flex items-center justify-between pt-2 ${chapterPlayerOpen ? 'pb-20' : ''}`}>
         <button type="button" onClick={handlePrevChapter} className="btn-secondary text-xs">
           <ChevronLeft className="w-4 h-4" />
-          <span>Previous Chapter</span>
+          <span>{t('bible.prevChapter')}</span>
         </button>
         <button type="button" onClick={handleNextChapter} className="btn-primary text-xs">
-          <span>Next Chapter</span>
+          <span>{t('bible.nextChapter')}</span>
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>

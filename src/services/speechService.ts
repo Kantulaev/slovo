@@ -34,8 +34,8 @@ let activeSpeakToken = 0;
 // In-memory LRU caches for instant replay (decoded AudioBuffers + raw base64/mime)
 const decodedBufferCache = new Map<string, AudioBuffer>();
 const rawAudioCache = new Map<string, {base64: string; mimeType: string}>();
-const inflightTtsPrefetches = new Map<string, Promise<void>>();
 const MAX_AUDIO_CACHE = 60;
+let geminiTtsCooldownUntil = 0;
 
 function getSharedAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -370,7 +370,8 @@ export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promis
     return 'web-speech';
   }
 
-  const preferGemini = (opts?.engine ?? 'gemini-auto') === 'gemini-auto';
+  const preferGemini =
+    (opts?.engine ?? 'web-speech') === 'gemini-auto' && Date.now() >= geminiTtsCooldownUntil;
   const gVoice = opts?.geminiVoice ?? 'Kore';
   const slow = Boolean(opts?.slow || (opts?.rate !== undefined && opts.rate <= 0.72));
 
@@ -417,9 +418,18 @@ export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promis
           if (timeoutId !== null) window.clearTimeout(timeoutId);
         }
         if (token !== activeSpeakToken) return 'gemini';
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          if (res.status === 429) geminiTtsCooldownUntil = Date.now() + 60 * 60_000;
+          throw new Error(`HTTP ${res.status}`);
+        }
         const json = await res.json();
-        if (!json.audioBase64) throw new Error('No audio returned');
+        if (json?.quotaLimited) {
+          geminiTtsCooldownUntil = Date.now() + 60 * 60_000;
+        }
+        if (!json?.audioBase64) {
+          speakWithWebSpeech(clean, opts, token);
+          return 'web-speech';
+        }
         raw = {base64: json.audioBase64, mimeType: json.mimeType || 'audio/wav'};
         if (rawAudioCache.size >= MAX_AUDIO_CACHE) {
           const oldest = rawAudioCache.keys().next().value;
@@ -499,51 +509,27 @@ export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promis
 }
 
 /**
- * Quietly preloads & caches the next lesson step or Bible verse audio into IndexedDB + RAM
- * so playback feels instantaneous when the learner clicks Listen or auto-advances.
+ * Loads already-cached offline audio clips from IndexedDB into RAM without spending remote API quota.
  */
 export function prefetchRussianAudio(
   text: string,
   opts?: {engine?: 'gemini-auto' | 'web-speech'; geminiVoice?: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr'; slow?: boolean}
 ): void {
-  if ((opts?.engine ?? 'gemini-auto') !== 'gemini-auto') return;
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  if ((opts?.engine ?? 'web-speech') !== 'gemini-auto') return;
   const clean = stripStress(text).trim();
   if (!clean || clean.length > 500) return;
-
   const gVoice = opts?.geminiVoice ?? 'Kore';
   const slow = Boolean(opts?.slow);
   const cacheKey = `${gVoice}:${slow ? 'slow' : 'norm'}:${clean}`;
-  if (rawAudioCache.has(cacheKey) || decodedBufferCache.has(cacheKey) || inflightTtsPrefetches.has(cacheKey)) {
-    return;
-  }
+  if (rawAudioCache.has(cacheKey) || decodedBufferCache.has(cacheKey)) return;
 
-  const job = (async () => {
-    try {
-      const existing = await getCachedAudio(cacheKey);
+  getCachedAudio(cacheKey)
+    .then((existing) => {
       if (existing?.audioBase64) {
         rawAudioCache.set(cacheKey, {base64: existing.audioBase64, mimeType: existing.mimeType || 'audio/wav'});
-        return;
       }
-      const res = await fetch('/api/gemini/tts', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({text: clean, slow, voiceName: gVoice}),
-      });
-      if (!res.ok) return;
-      const json = await res.json();
-      if (!json?.audioBase64) return;
-      const mimeType = json.mimeType || 'audio/wav';
-      rawAudioCache.set(cacheKey, {base64: json.audioBase64, mimeType});
-      await putCachedAudio(cacheKey, json.audioBase64, mimeType);
-    } catch {
-      // Silent background prefetch failure is harmless
-    } finally {
-      inflightTtsPrefetches.delete(cacheKey);
-    }
-  })();
-
-  inflightTtsPrefetches.set(cacheKey, job);
+    })
+    .catch(() => {});
 }
 
 // ==================== Speech Recognition & Safari-Safe Audio Recording ====================

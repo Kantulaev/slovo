@@ -298,11 +298,11 @@ export function decodeGreekMorphTag(code: string): string {
 export function parseOriginalVerseTokens(rawHtml: string): ParsedOriginalVerse {
   if (!rawHtml) return {cleanText: '', tokens: []};
 
-  // Mark <S>...</S> tags with a safe separator before stripping HTML
+  // Mark <S>...</S> and <m>...</m> tags with safe delimiters before stripping HTML
   const normalized = rawHtml
     .replace(/<sup[^>]*>[\s\S]*?<\/sup>/gi, '')
-    .replace(/<S>\s*([HG]\d+)\s*<\/S>/gi, '|$1|')
-    .replace(/<S>\s*([A-Z][A-Z0-9-]{1,12})\s*<\/S>/g, '{$1}')
+    .replace(/<S>\s*([HG]?\d{1,5})\s*<\/S>/gi, '|$1|')
+    .replace(/<(?:S|m)>\s*([A-Z][A-Z0-9-]{1,14})\s*<\/(?:S|m)>/gi, '{$1}')
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
@@ -310,34 +310,61 @@ export function parseOriginalVerseTokens(rawHtml: string): ParsedOriginalVerse {
     .replace(/\s+/g, ' ')
     .trim();
 
+  const isHebrewVerse = /[\u0590-\u05FF]/.test(normalized);
   const rawWords = normalized.split(/\s+/).filter(Boolean);
   const tokens: ParsedOriginalToken[] = [];
 
-  // Safari-safe (no lookbehind): matches optional non-ASCII word + punctuation, then Robinson morph code (e.g. λόγος,N-NSM, ἘνPREP, ἦνV-IAI-3S, ADV-N), plus optional trailing punctuation
-  const robinsonRegex =
-    /^(.*[^\x00-\x7F][,;:.·?!—»"']*|)(?:\{([A-Z][A-Z0-9-]{1,14})\}|((?:PREP|CONJ|ADV|PRT|INJ|COND|HEB|ARAM)(?:-[A-Z0-9]{1,4})?|(?:[NVATPRDCFIX](?:-[A-Z0-9]{1,6}){1,3})))([,;:.·?!—»"']*)$/;
+  const formatStrongs = (raw: string): string => {
+    const clean = raw.trim().toUpperCase();
+    if (/^[HG]\d+$/.test(clean)) return clean;
+    return `${isHebrewVerse ? 'H' : 'G'}${clean}`;
+  };
+
+  // Safari-safe (no lookbehind): strips trailing Robinson morph code (e.g. PREP, N-DSF, V-IAI-3S, ADV-N)
+  const robinsonSuffixRegex =
+    /^(.*?)(?:\{([A-Z][A-Z0-9-]{1,14})\}|((?:PREP|CONJ|ADV|PRT|INJ|COND|HEB|ARAM)(?:-[A-Z0-9]{1,4})?|(?:[NVATPRDCFIX](?:-[A-Z0-9]{1,6}){1,3})))([,;:.·?!—»"'׃־]*)$/;
+
+  // Strips trailing inline Strong's numbers glued directly to Greek/Hebrew words (e.g. Ἐν1722, λόγος,3056, בְּרֵאשִׁית7225)
+  const strongsSuffixRegex =
+    /^(.*[^\x00-\x7F][,;:.·?!—»"'׃־]*|)(?:[HG]?(\d{1,5}))([,;:.·?!—»"'׃־]*)$/;
 
   for (const chunk of rawWords) {
     let working = chunk;
     let strongs: string | undefined;
     let morphCode: string | undefined;
 
-    const strongsMatch = working.match(/\|([HG]\d+)\|/i);
-    if (strongsMatch) {
-      strongs = strongsMatch[1].toUpperCase();
-      working = working.replace(/\|[HG]\d+\|/gi, '');
+    // 1. Extract explicit |G3056| or |3056| tags from <S>...</S>
+    const strongsDelimMatch = working.match(/\|([HG]?\d{1,5})\|/i);
+    if (strongsDelimMatch) {
+      strongs = formatStrongs(strongsDelimMatch[1]);
+      working = working.replace(/\|[HG]?\d{1,5}\|/gi, '');
     }
 
-    const morphMatch = working.match(robinsonRegex);
+    // 2. Extract trailing Robinson morphology tag (e.g. PREP, N-DSF, V-IAI-3S, T-NSM)
+    const morphMatch = working.match(robinsonSuffixRegex);
     if (morphMatch) {
-      morphCode = (morphMatch[2] || morphMatch[3] || '').trim();
-      working = `${morphMatch[1] || ''}${morphMatch[4] || ''}`.trim();
+      const prefix = morphMatch[1] || '';
+      const hasNonAsciiOrDigits = /[^\x00-\x7F]|\d/.test(prefix) || prefix === '';
+      if (hasNonAsciiOrDigits) {
+        morphCode = (morphMatch[2] || morphMatch[3] || '').trim().toUpperCase();
+        working = `${prefix}${morphMatch[4] || ''}`.trim();
+      }
     }
 
-    // Fallback cleanup for any remaining brace tags
+    // 3. Extract inline numeric Strong's numbers glued to Greek/Hebrew words (loop in case of compound Hebrew tags)
+    for (let pass = 0; pass < 3; pass++) {
+      const inlineStrongsMatch = working.match(strongsSuffixRegex);
+      if (!inlineStrongsMatch) break;
+      const prefix = inlineStrongsMatch[1] || '';
+      // Avoid stripping pure ASCII numbers unless standalone after a word
+      if (!prefix && !morphCode && tokens.length === 0) break;
+      if (!strongs) strongs = formatStrongs(inlineStrongsMatch[2]);
+      working = `${prefix}${inlineStrongsMatch[3] || ''}`.trim();
+    }
+
+    // Fallback cleanup for any remaining brace/pipe metadata
     working = working.replace(/\{[^}]+\}/g, '').replace(/\|[^|]+\|/g, '').trim();
     if (!working) {
-      // Attach standalone morph/Strong's token to preceding word if present
       if (tokens.length > 0 && (morphCode || strongs)) {
         const prev = tokens[tokens.length - 1];
         if (strongs && !prev.strongs) prev.strongs = strongs;
@@ -669,6 +696,145 @@ export const CURATED_ORIGINAL_EXEGESIS: Record<string, CuratedChapterExegesis> =
     },
   },
 };
+
+export interface ConciseStrongsRoot {
+  strongs: string;
+  language: 'Hebrew' | 'Greek';
+  lemma: string;
+  translit: string;
+  coreMeaning: string;
+  insight: string;
+  ruStems: string[];
+  enKeyword: string;
+}
+
+export const CURATED_STRONGS_ROOTS: ConciseStrongsRoot[] = [
+  // Greek (NT)
+  {strongs: 'G3056', language: 'Greek', lemma: 'Λόγος', translit: 'Lógos', coreMeaning: 'Word, divine speech, living reason', insight: 'John opens with the exact Greek term philosophers used for cosmic order—and reveals it is a Person.', ruStems: ['слов', 'слове'], enKeyword: 'Word'},
+  {strongs: 'G746', language: 'Greek', lemma: 'ἀρχή', translit: 'archḗ', coreMeaning: 'Beginning, origin, first principle', insight: 'Echoes the Greek Septuagint opening of Genesis 1:1 ("En archē"), linking new creation to Genesis.', ruStems: ['начал'], enKeyword: 'beginning'},
+  {strongs: 'G2316', language: 'Greek', lemma: 'Θεός', translit: 'Theós', coreMeaning: 'God, supreme Deity', insight: 'In John 1:1c, placing Theos before the verb stresses divine essence without blurring Father and Son.', ruStems: ['бог', 'бож'], enKeyword: 'God'},
+  {strongs: 'G2222', language: 'Greek', lemma: 'ζωή', translit: 'zōḗ', coreMeaning: 'Eternal, spiritual vitality (not mere biology)', insight: 'Greek distinguishes bios (physical existence) from zōē (abundant, uncreated divine life).', ruStems: ['жизн', 'жив'], enKeyword: 'life'},
+  {strongs: 'G5457', language: 'Greek', lemma: 'φῶς', translit: 'phōs', coreMeaning: 'Light, illumination, moral radiance', insight: 'Root of English "photo" and "phosphorus"—in Scripture, light actively exposes and overcomes darkness.', ruStems: ['свет', 'свеч', 'просвет'], enKeyword: 'light'},
+  {strongs: 'G4653', language: 'Greek', lemma: 'σκοτία', translit: 'skotía', coreMeaning: 'Darkness, spiritual blindness', insight: 'John contrasts skotia with phōs: darkness cannot extinguish or even comprehend the light.', ruStems: ['тьм', 'темн'], enKeyword: 'darkness'},
+  {strongs: 'G26', language: 'Greek', lemma: 'ἀγάπη', translit: 'agápē', coreMeaning: 'Self-giving, covenant love', insight: 'In 1 Cor 13 Paul defines agapē with 15 action verbs, not adjectives—biblical love is a choice in action.', ruStems: ['любов', 'люб'], enKeyword: 'love'},
+  {strongs: 'G5485', language: 'Greek', lemma: 'χάρις', translit: 'cháris', coreMeaning: 'Grace, unmerited favor, joyful gift', insight: 'Shares a root with chara (joy)—grace is God’s delight-filled generosity, never a cold transaction.', ruStems: ['благодат', 'милост'], enKeyword: 'grace'},
+  {strongs: 'G225', language: 'Greek', lemma: 'ἀλήθεια', translit: 'alḗtheia', coreMeaning: 'Truth, reality unveiled', insight: 'Literally "un-concealment" (a- + lēthē)—truth is reality brought out of hiding into the open.', ruStems: ['истин', 'правд'], enKeyword: 'truth'},
+  {strongs: 'G4102', language: 'Greek', lemma: 'πίστις', translit: 'pístis', coreMeaning: 'Faith, steadfast trust, loyalty', insight: 'Means active relational faithfulness—not merely agreeing with an idea, but entrusting your life.', ruStems: ['вер', 'веру'], enKeyword: 'faith'},
+  {strongs: 'G1515', language: 'Greek', lemma: 'εἰρήνη', translit: 'eirḗnē', coreMeaning: 'Peace, wholeness, harmony', insight: 'Translates Hebrew Shalom—not merely the absence of conflict, but deep restoration and well-being.', ruStems: ['мир'], enKeyword: 'peace'},
+  {strongs: 'G4151', language: 'Greek', lemma: 'πνεῦμα', translit: 'pneûma', coreMeaning: 'Spirit, breath, living wind', insight: 'Exact counterpart of Hebrew ruaḥ; Jesus uses its double meaning ("wind / Spirit") in John 3:8.', ruStems: ['дух', 'душ'], enKeyword: 'Spirit'},
+  {strongs: 'G2588', language: 'Greek', lemma: 'καρδία', translit: 'kardía', coreMeaning: 'Heart, inner mind, will & emotions', insight: 'In biblical thought the heart is not just feelings—it is the command center of thought, memory, and choice.', ruStems: ['сердц', 'сердеч'], enKeyword: 'heart'},
+  {strongs: 'G3598', language: 'Greek', lemma: 'ὁδός', translit: 'hodós', coreMeaning: 'Way, road, manner of life', insight: 'Early followers of Jesus were first called people of "The Way" (Acts 9:2)—faith as a daily walk.', ruStems: ['пут', 'дорог', 'стез'], enKeyword: 'way'},
+  {strongs: 'G3107', language: 'Greek', lemma: 'μακάριος', translit: 'makários', coreMeaning: 'Blessed, deeply flourishing', insight: 'Opens both the Septuagint Psalm 1 and all 9 Beatitudes—inner flourishing rooted in God’s presence.', ruStems: ['блажен'], enKeyword: 'blessed'},
+  {strongs: 'G932', language: 'Greek', lemma: 'βασιλεία', translit: 'basileía', coreMeaning: 'Kingdom, royal reign', insight: 'Points first to God’s active reign rather than a territory on a map.', ruStems: ['царств'], enKeyword: 'kingdom'},
+  {strongs: 'G1391', language: 'Greek', lemma: 'δόξα', translit: 'dóxa', coreMeaning: 'Glory, radiant splendor, honor', insight: 'Translates Hebrew kavod ("weight/substance")—God’s tangible, luminous presence.', ruStems: ['слав', 'прослав'], enKeyword: 'glory'},
+  {strongs: 'G5479', language: 'Greek', lemma: 'χαρά', translit: 'chará', coreMeaning: 'Joy, deep gladness', insight: 'Closely kin to charis (grace): joy is the natural response to receiving undeserved grace.', ruStems: ['радост', 'раду'], enKeyword: 'joy'},
+  {strongs: 'G1680', language: 'Greek', lemma: 'ἐλπίς', translit: 'elpís', coreMeaning: 'Hope, confident expectation', insight: 'Never means wishful guessing ("I hope so"); in the NT it means anchored certainty in God’s promise.', ruStems: ['надежд', 'наде'], enKeyword: 'hope'},
+  {strongs: 'G4991', language: 'Greek', lemma: 'σωτηρία', translit: 'sōtēría', coreMeaning: 'Salvation, rescue, healing wholeness', insight: 'Covers both eternal deliverance and present restoration—same root as "to heal / make whole".', ruStems: ['спас'], enKeyword: 'salvation'},
+  {strongs: 'G3772', language: 'Greek', lemma: 'οὐρανός', translit: 'ouranós', coreMeaning: 'Heaven, sky, realm of God', insight: 'Often plural in Matthew ("heavens"), echoing Hebrew shamayim.', ruStems: ['неб'], enKeyword: 'heaven'},
+  {strongs: 'G1093', language: 'Greek', lemma: 'γῆ', translit: 'gē', coreMeaning: 'Earth, land, soil', insight: 'Root of "geography" and "geology"—can mean the whole globe or a promised land.', ruStems: ['земл'], enKeyword: 'earth'},
+  {strongs: 'G444', language: 'Greek', lemma: 'ἄνθρωπος', translit: 'ánthrōpos', coreMeaning: 'Human being, mankind', insight: 'Inclusive of all humanity (root of "anthropology"); distinct from anēr (male).', ruStems: ['человек', 'люд'], enKeyword: 'man'},
+  {strongs: 'G2962', language: 'Greek', lemma: 'κύριος', translit: 'kýrios', coreMeaning: 'Lord, Master, Sovereign', insight: 'The Septuagint used Kyrios over 6,000 times to render God’s covenant name YHWH.', ruStems: ['господ'], enKeyword: 'Lord'},
+  {strongs: 'G5207', language: 'Greek', lemma: 'υἱός', translit: 'huiós', coreMeaning: 'Son, heir, bearer of likeness', insight: 'In Semitic idiom, "son of peace/light" means someone whose character reflects that quality.', ruStems: ['сын'], enKeyword: 'Son'},
+  {strongs: 'G3962', language: 'Greek', lemma: 'πατήρ', translit: 'patḗr', coreMeaning: 'Father, source, loving protector', insight: 'Jesus addressed God intimately as Abba/Patēr—inviting believers into family closeness.', ruStems: ['отец', 'отц', 'отч'], enKeyword: 'Father'},
+  {strongs: 'G40', language: 'Greek', lemma: 'ἅγιος', translit: 'hágios', coreMeaning: 'Holy, set apart, sacred', insight: 'Core idea is "distinct and dedicated to God"—not distant coldness, but radiant purity.', ruStems: ['свят'], enKeyword: 'holy'},
+  {strongs: 'G4335', language: 'Greek', lemma: 'προσευχή', translit: 'proseuchḗ', coreMeaning: 'Prayer, turning toward God', insight: 'Combines pros (face-to-face toward) + euchē (vow/wish)—drawing near to God in trust.', ruStems: ['молитв', 'моли'], enKeyword: 'prayer'},
+  {strongs: 'G4678', language: 'Greek', lemma: 'σοφία', translit: 'sophía', coreMeaning: 'Wisdom, skillful insight for living', insight: 'Biblical wisdom is practical artistry in living well before God, not abstract trivia.', ruStems: ['мудр'], enKeyword: 'wisdom'},
+  {strongs: 'G4166', language: 'Greek', lemma: 'ποιμήν', translit: 'poimḗn', coreMeaning: 'Shepherd, guardian, guide', insight: 'Links Jesus ("Good Shepherd") directly to Psalm 23 ("The LORD is my Shepherd").', ruStems: ['пастыр'], enKeyword: 'shepherd'},
+  {strongs: 'G3686', language: 'Greek', lemma: 'ὄνομα', translit: 'ónoma', coreMeaning: 'Name, character, revealed authority', insight: 'In Scripture, a "name" sums up a person’s entire reputation, presence, and character.', ruStems: ['имя', 'имен'], enKeyword: 'name'},
+  {strongs: 'G4637', language: 'Greek', lemma: 'σκηνόω', translit: 'skēnóō', coreMeaning: 'Pitched a tent, tabernacled', insight: 'John 1:14 says the Word "pitched His tent" among us—echoing God’s glory filling the Exodus Tabernacle.', ruStems: ['обитал', 'обита'], enKeyword: 'dwelt'},
+
+  // Hebrew (OT)
+  {strongs: 'H7225', language: 'Hebrew', lemma: 'רֵאשִׁית', translit: 'rēʾšîṯ', coreMeaning: 'Beginning, firstfruits, chief part', insight: 'Built from rōʾš ("head")—Genesis 1:1 opens the Bible with the very first creative act of time.', ruStems: ['начал'], enKeyword: 'beginning'},
+  {strongs: 'H1254', language: 'Hebrew', lemma: 'בָּרָא', translit: 'bārāʾ', coreMeaning: 'Created effortlessly (divine creation)', insight: 'In the entire Hebrew Bible, only God is ever the subject of bārāʾ—never human artisans.', ruStems: ['сотвор', 'созда'], enKeyword: 'created'},
+  {strongs: 'H430', language: 'Hebrew', lemma: 'אֱלֹהִים', translit: 'ʾĕlōhîm', coreMeaning: 'God (plural of majesty)', insight: 'Grammatically plural yet paired with a singular verb (bārāʾ)—expressing infinite fullness & unity.', ruStems: ['бог', 'бож'], enKeyword: 'God'},
+  {strongs: 'H3068', language: 'Hebrew', lemma: 'יְהוָה', translit: 'YHWH', coreMeaning: 'The LORD — the Eternal "I AM"', insight: 'God’s personal covenant name revealed to Moses (Exod 3:14), emphasizing faithful presence.', ruStems: ['господ'], enKeyword: 'LORD'},
+  {strongs: 'H216', language: 'Hebrew', lemma: 'אוֹר', translit: 'ʾôr', coreMeaning: 'Light, dawn, radiant clarity', insight: 'The very first thing God speaks into existence in Genesis 1:3—order bursting into chaos.', ruStems: ['свет'], enKeyword: 'light'},
+  {strongs: 'H7307', language: 'Hebrew', lemma: 'רוּחַ', translit: 'rûaḥ', coreMeaning: 'Spirit, breath, wind', insight: 'Hovers over the primordial waters in Gen 1:2 like an eagle fluttering gently over its nest.', ruStems: ['дух'], enKeyword: 'Spirit'},
+  {strongs: 'H7965', language: 'Hebrew', lemma: 'שָׁלוֹם', translit: 'šālôm', coreMeaning: 'Shalom — wholeness, peace, harmony', insight: 'Means far more than ceasefire: complete flourishing of body, soul, and community.', ruStems: ['мир'], enKeyword: 'peace'},
+  {strongs: 'H2617', language: 'Hebrew', lemma: 'חֶסֶד', translit: 'ḥeseḏ', coreMeaning: 'Steadfast covenant love, loyal mercy', insight: 'One of the richest Hebrew words—often translated "lovingkindness", combining mercy + unbreakable loyalty.', ruStems: ['милост', 'благост'], enKeyword: 'mercy'},
+  {strongs: 'H7462', language: 'Hebrew', lemma: 'רֹעֶה', translit: 'rōʿeh', coreMeaning: 'Shepherd, One who tends & feeds', insight: 'Psalm 23:1 uses an active participle ("my shepherding One")—continuous, moment-by-moment care.', ruStems: ['пастыр'], enKeyword: 'shepherd'},
+  {strongs: 'H3820', language: 'Hebrew', lemma: 'לֵב', translit: 'lēḇ', coreMeaning: 'Heart, mind, inner core', insight: 'Proverbs 4:23 calls it the "wellspring of life"—the seat of wisdom, courage, and devotion.', ruStems: ['сердц'], enKeyword: 'heart'},
+  {strongs: 'H8064', language: 'Hebrew', lemma: 'שָׁמַיִם', translit: 'šāmayim', coreMeaning: 'Heavens, skies', insight: 'Always grammatically dual/plural in Hebrew, capturing the vast expanse above.', ruStems: ['неб'], enKeyword: 'heavens'},
+  {strongs: 'H776', language: 'Hebrew', lemma: 'אֶרֶץ', translit: 'ʾereṣ', coreMeaning: 'Earth, land, ground', insight: 'Paired with shamayim ("heavens and earth") as a Hebrew merism meaning the entire universe.', ruStems: ['земл'], enKeyword: 'earth'},
+  {strongs: 'H1697', language: 'Hebrew', lemma: 'דָּבָר', translit: 'dāḇār', coreMeaning: 'Word, speech, living deed', insight: 'In Hebrew, a spoken word (dāḇār) is also an event or reality—God’s word accomplishes what it declares.', ruStems: ['слов'], enKeyword: 'word'},
+  {strongs: 'H1870', language: 'Hebrew', lemma: 'דֶּרֶךְ', translit: 'dereḵ', coreMeaning: 'Way, road, life path', insight: 'Psalm 1 contrasts two paths (dereḵ)—daily habits slowly shape our spiritual destiny.', ruStems: ['пут', 'стез'], enKeyword: 'way'},
+  {strongs: 'H571', language: 'Hebrew', lemma: 'אֱמֶת', translit: 'ʾĕmeṯ', coreMeaning: 'Truth, reliability, rock-solid firmness', insight: 'Related to "Amen"—truth in Hebrew means something you can lean your full weight upon.', ruStems: ['истин', 'правд'], enKeyword: 'truth'},
+];
+
+const CURATED_BY_STRONGS = new Map<string, ConciseStrongsRoot>(
+  CURATED_STRONGS_ROOTS.map((r) => [r.strongs.toUpperCase(), r])
+);
+
+/**
+ * Resolves the best concise Hebrew (OT) or Greek (NT) Strong's root entry
+ * from either an explicit Strong's tag (e.g. clicking a Greek/Hebrew word)
+ * or a clicked Russian word in a verse.
+ */
+export function resolveStrongsRootForWord(params: {
+  strongs?: string;
+  ruWord?: string;
+  bookId: number;
+  origTokens?: ParsedOriginalToken[];
+}): ConciseStrongsRoot | null {
+  const {strongs, ruWord, bookId, origTokens} = params;
+  const preferredLang: 'Hebrew' | 'Greek' = bookId <= 39 ? 'Hebrew' : 'Greek';
+
+  if (strongs) {
+    const exact = CURATED_BY_STRONGS.get(strongs.trim().toUpperCase());
+    if (exact) return exact;
+  }
+
+  const normRu = ruWord ? normalizeRussianToken(ruWord) : '';
+  if (normRu.length >= 2) {
+    // 1. Prefer exact Testament language match first
+    const sameTestament = CURATED_STRONGS_ROOTS.find(
+      (r) => r.language === preferredLang && r.ruStems.some((st) => normRu.startsWith(st))
+    );
+    if (sameTestament) return sameTestament;
+
+    // 2. Otherwise match across either Testament
+    const anyTestament = CURATED_STRONGS_ROOTS.find((r) =>
+      r.ruStems.some((st) => normRu.startsWith(st))
+    );
+    if (anyTestament) return anyTestament;
+  }
+
+  // 3. If the verse has parsed original tokens with Strong's codes, check if one matches a curated root
+  if (origTokens && origTokens.length > 0 && !ruWord) {
+    for (const ot of origTokens) {
+      if (ot.strongs) {
+        const hit = CURATED_BY_STRONGS.get(ot.strongs.toUpperCase());
+        if (hit) return hit;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Distills verbose BDB / Thayer / RUSD raw dictionary walls into a clean, concise 1–2 line summary
+ * by stripping archaic AV- counts, outline numbers, and redundant formatting.
+ */
+export function summarizeLexiconEntry(rawDefinition?: string, shortDefinition?: string): string {
+  const source = (shortDefinition && shortDefinition.trim().length >= 4 ? shortDefinition : rawDefinition || '').trim();
+  if (!source) return '';
+
+  const cleaned = source
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\b(?:AV|KJV)\s*[-:—]\s*[^.;\n]+/gi, '')
+    .replace(/\b[HG]\d{1,5}\b/g, '')
+    .replace(/\(\s*\d+\s*\)/g, '')
+    .replace(/\b\d+[a-z]\d*\)/gi, '·')
+    .replace(/\s*[·;,]\s*[·;,]+/g, '; ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (cleaned.length <= 155) return cleaned;
+  const cut = cleaned.slice(0, 152);
+  const lastBreak = Math.max(cut.lastIndexOf(';'), cut.lastIndexOf(','), cut.lastIndexOf(' '));
+  return `${(lastBreak > 80 ? cut.slice(0, lastBreak) : cut).trim()}…`;
+}
 
 export function exportScholarStudyMarkdown(params: {
   bookNameEn: string;

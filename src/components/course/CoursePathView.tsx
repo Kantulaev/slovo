@@ -106,6 +106,7 @@ export const CoursePathView: React.FC = () => {
     settings,
     handleGoogleSignIn,
     isCloudEnabled,
+    t,
   } = useApp();
   const currentFrontierNode = useMemo(() => {
     const firstIncomplete = COURSE_NODES.find(
@@ -287,7 +288,7 @@ export const CoursePathView: React.FC = () => {
               className="btn-secondary text-xs py-2 px-3"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#D98A2B]" />
-              <span>{showSanctuaryDrawer ? 'Hide Sanctuary' : '3D Sanctuary'}</span>
+              <span>{showSanctuaryDrawer ? 'Hide 3D' : t('course.sanctuary3d')}</span>
             </button>
             <button
               type="button"
@@ -298,7 +299,7 @@ export const CoursePathView: React.FC = () => {
               className="btn-primary text-xs sm:text-sm py-2 px-4"
             >
               <Play className="w-4 h-4" />
-              <span>{completedLessonsCount === 0 ? 'Start Lesson 1' : 'Continue Path'}</span>
+              <span>{completedLessonsCount === 0 ? t('course.startLesson') : t('course.continuePath')}</span>
             </button>
           </div>
         </div>
@@ -339,7 +340,7 @@ export const CoursePathView: React.FC = () => {
               className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
             >
               <Layers className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#63C598]" />
-              <span>SRS</span>
+              <span>{t('course.srs')}</span>
               <span className="tabular-nums text-[#2D6A4F] dark:text-[#63C598]">{dueCount}</span>
             </button>
             <button
@@ -351,7 +352,7 @@ export const CoursePathView: React.FC = () => {
               className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#D98A2B] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
             >
               <HeartHandshake className="w-3.5 h-3.5 text-[#C67B1E] dark:text-[#F2B84B]" />
-              <span>Mistakes</span>
+              <span>{t('course.mistakes')}</span>
               <span className="tabular-nums text-[#C67B1E] dark:text-[#F2B84B]">{mistakes.length}</span>
             </button>
             <button
@@ -481,7 +482,7 @@ export const CoursePathView: React.FC = () => {
                     className="text-xs font-semibold bg-white/18 hover:bg-white/28 border border-white/25 rounded-xl px-3.5 py-2 inline-flex items-center gap-1.5 whitespace-nowrap transition cursor-pointer"
                   >
                     <BookOpen className="w-3.5 h-3.5" />
-                    <span>Guidebook</span>
+                    <span>{t('course.guidebook')}</span>
                   </button>
                   <div className="text-xs font-semibold bg-black/15 rounded-xl px-3.5 py-2 tabular-nums whitespace-nowrap">
                     {unitDone} / {unitTotal} lessons

@@ -20,8 +20,19 @@ const ALLOWED_AUDIO_MIMES = new Set([
   'audio/wav',
   'audio/mpeg',
 ]);
-const ALLOWED_UI_LANGS = new Set(['en', 'ru', 'es', 'ar', 'zh', 'fr', 'de']);
+const ALLOWED_UI_LANGS = new Set([
+  'en', 'ru', 'uk', 'es', 'pt', 'fr', 'de', 'it', 'pl', 'tr', 'ar', 'he', 'zh', 'ko', 'ja', 'hi', 'id', 'ro',
+]);
 const ALLOWED_GEMINI_VOICES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
+
+// Circuit breaker so free-tier 429 quotas never spam upstream or flood logs
+let ttsQuotaCooldownUntil = 0;
+let textQuotaCooldownUntil = 0;
+
+function isQuotaError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /429|RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(msg);
+}
 
 function getAiClient(apiVersion: 'v1beta' | 'v1alpha' = 'v1beta'): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -254,10 +265,19 @@ async function createServer() {
         return res.json({audioBase64: cached, mimeType: 'audio/wav', cached: true});
       }
 
-      if (isRateLimited(`tts:${getClientIp(req)}`, 55, 60_000)) {
-        return res.status(429).json({
-          error: 'RATE_LIMITED',
-          message: 'Too many TTS requests — falling back to built-in browser voice.',
+      if (Date.now() < ttsQuotaCooldownUntil) {
+        return res.json({
+          fallback: 'web-speech',
+          quotaLimited: true,
+          message: 'Using unlimited built-in browser speech.',
+        });
+      }
+
+      if (isRateLimited(`tts:${getClientIp(req)}`, 20, 60_000)) {
+        return res.json({
+          fallback: 'web-speech',
+          quotaLimited: true,
+          message: 'Using unlimited built-in browser speech.',
         });
       }
 
@@ -294,15 +314,26 @@ async function createServer() {
       const base64Audio = inlineData?.data;
       const mimeType = inlineData?.mimeType || 'audio/wav';
       if (!base64Audio) {
-        return res.status(502).json({error: 'Voice generation did not return audio data.'});
+        return res.json({fallback: 'web-speech', quotaLimited: false});
       }
 
       lruSet(ttsCache, cacheKey, base64Audio, MAX_TTS_CACHE);
 
       return res.json({audioBase64: base64Audio, mimeType, cached: false});
     } catch (err: unknown) {
-      console.error('Gemini TTS error:', err instanceof Error ? err.message : 'unknown');
-      return res.status(500).json({error: 'Voice service is briefly busy — using browser speech.'});
+      if (isQuotaError(err)) {
+        ttsQuotaCooldownUntil = Date.now() + 60 * 60_000;
+        return res.json({
+          fallback: 'web-speech',
+          quotaLimited: true,
+          message: 'Free AI voice daily limit reached — using unlimited browser speech.',
+        });
+      }
+      return res.json({
+        fallback: 'web-speech',
+        quotaLimited: false,
+        message: 'Using unlimited built-in browser speech.',
+      });
     }
   });
 
@@ -364,11 +395,18 @@ async function createServer() {
         return res.status(400).json({error: 'Could not recognize speech. Please try recording again.'});
       }
 
+      if (Date.now() < textQuotaCooldownUntil) {
+        return res.status(503).json({
+          error: 'QUOTA_COOLDOWN',
+          message: 'Using instant local pronunciation scoring.',
+        });
+      }
+
       const evalResp = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-3.1-flash-lite',
         contents: `Target Russian verse: "${targetText}"\nLearner spoke: "${transcript}"\nEvaluate pronunciation accuracy and word match warmly and encouragingly like a caring Russian tutor.`,
         config: {
-          thinkingConfig: {thinkingLevel: ThinkingLevel.LOW},
+          thinkingConfig: {thinkingLevel: ThinkingLevel.MINIMAL},
           systemInstruction:
             'You are a warm, encouraging Russian language tutor. Return JSON: score (0-100), feedbackRu (1-2 encouraging sentences in clear English), stressTips (1-2 concise tips in English highlighting Russian stress or tricky Cyrillic sounds), words (array for each word in the target verse with status match | close | miss).',
           responseMimeType: 'application/json',
@@ -408,8 +446,10 @@ async function createServer() {
         words: Array.isArray(parsed.words) ? parsed.words : [],
       });
     } catch (err: unknown) {
-      console.error('Gemini pronunciation error:', err instanceof Error ? err.message : 'unknown');
-      return res.status(500).json({error: 'Pronunciation coach is briefly busy — using local scoring.'});
+      if (isQuotaError(err)) {
+        textQuotaCooldownUntil = Date.now() + 15 * 60_000;
+      }
+      return res.status(503).json({error: 'Using local pronunciation scoring.'});
     }
   });
 
@@ -439,17 +479,17 @@ async function createServer() {
       }
 
       const ai = getAiClient('v1beta');
-      if (!ai) {
+      if (!ai || Date.now() < textQuotaCooldownUntil) {
         return res.status(503).json({error: 'GEMINI_UNAVAILABLE'});
       }
 
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-3.1-flash-lite',
         contents: `Russian word: "${word}"\nVerse context: "${verseText}"\nExplanation language: ${uiLang}`,
         config: {
-          thinkingConfig: {thinkingLevel: ThinkingLevel.LOW},
+          thinkingConfig: {thinkingLevel: ThinkingLevel.MINIMAL},
           systemInstruction:
-            'Provide a concise, warm, accurate breakdown of a Russian word from a Bible verse, written in English. Return JSON: lemma (Russian dictionary form with acute stress mark), root (Slavic/Russian root), grammarCase (case/tense/form in English), shortExplanation (1-2 warm sentences in English), relatedWords (3 related Russian words with brief English glosses).',
+            'Provide a concise, warm, accurate breakdown of a Russian word from a Bible verse, written in the requested explanation language. Return JSON: lemma (Russian dictionary form with acute stress mark), root (Slavic/Russian root), grammarCase (case/tense/form), shortExplanation (1-2 warm sentences), relatedWords (3 related Russian words with brief glosses).',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -468,8 +508,10 @@ async function createServer() {
       lruSet(wordInsightCache, cacheKey, parsed, MAX_WORD_CACHE);
       return res.json(parsed);
     } catch (err: unknown) {
-      console.error('Gemini word-insight error:', err instanceof Error ? err.message : 'unknown');
-      return res.status(500).json({error: 'Word insight temporarily unavailable.'});
+      if (isQuotaError(err)) {
+        textQuotaCooldownUntil = Date.now() + 15 * 60_000;
+      }
+      return res.status(503).json({error: 'Word insight temporarily unavailable.'});
     }
   });
 

@@ -1,5 +1,23 @@
 export type CEFRLevel = 'A0' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
-export type UILanguage = 'ru' | 'en' | 'es' | 'ar';
+export type UILanguage =
+  | 'en'
+  | 'ru'
+  | 'uk'
+  | 'es'
+  | 'pt'
+  | 'fr'
+  | 'de'
+  | 'it'
+  | 'pl'
+  | 'tr'
+  | 'ar'
+  | 'he'
+  | 'zh'
+  | 'ko'
+  | 'ja'
+  | 'hi'
+  | 'id'
+  | 'ro';
 export type AppTab = 'course' | 'reader' | 'games' | 'friends' | 'profile' | 'settings';
 export type ProfileSection = 'overview' | 'fellowship' | 'settings';
 

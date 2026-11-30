@@ -222,15 +222,21 @@ import {
   computeConcordanceStats,
   getOriginalTranslationCandidates,
   parseOriginalVerseTokens,
+  resolveStrongsRootForWord,
+  summarizeLexiconEntry,
   tokenMatchesScholarHighlight,
 } from './scholarUtils';
 import {
   computeComboBonus,
   computeStarRating,
+  DIFFICULTY_CONFIGS,
   pickBrainWorkoutMix,
   STRESS_CONTEXT_CHALLENGES,
 } from './gameLogic';
 import {GAMES_CATALOG} from '../data/gamesCatalog';
+import {groupTranslationsByLanguage, getLanguageMeta} from '../data/languageCatalog';
+import {isRtlLanguage, translate, UI_LANGUAGES} from './i18n';
+import {SEED_VERSES, BIBLICAL_ROOT_FAMILIES, CORE_WORD_PAIRS} from '../data/seedVerses';
 
 test('Scholar Mode utilities: chapter vocabulary analyzer, concordance OT/NT stats, Hebrew/Greek detection, and SBLGNT morph parser', () => {
   const sampleVerses = [
@@ -274,14 +280,47 @@ test('Scholar Mode utilities: chapter vocabulary analyzer, concordance OT/NT sta
   assert.equal(ntOrig.isHebrew, false);
   assert.equal(ntOrig.dir, 'ltr');
 
-  const parsedGreek = parseOriginalVerseTokens('ἘνPREP ἀρχῇN-DSF ἦνV-IAI-3S ὁT-NSM λόγος,N-NSM');
+  const parsedGreek = parseOriginalVerseTokens('Ἐν1722PREP ἀρχῇ746N-DSF ἦν1510V-IAI-3S ὁ3588T-NSM λόγος,3056N-NSM');
   assert.equal(parsedGreek.cleanText, 'Ἐν ἀρχῇ ἦν ὁ λόγος,');
+  assert.equal(parsedGreek.tokens[0].strongs, 'G1722');
+  assert.equal(parsedGreek.tokens[1].strongs, 'G746');
   assert.equal(parsedGreek.tokens[1].morphCode, 'N-DSF');
+  assert.equal(parsedGreek.tokens[4].strongs, 'G3056');
   assert.match(parsedGreek.tokens[1].morphLabel ?? '', /Noun · Dative Singular Feminine/);
   assert.match(parsedGreek.tokens[2].morphLabel ?? '', /Verb · Imperfect Active Indicative · 3p Singular/);
 });
 
-test('Brain Gym game logic: multi-domain daily mix, combo scoring, star ratings, and contextual stress homographs', () => {
+test('Concise Strongs root resolver and dictionary wall summarizer', () => {
+  const logosByRu = resolveStrongsRootForWord({ruWord: 'Слово', bookId: 43});
+  assert.equal(logosByRu?.strongs, 'G3056');
+  assert.equal(logosByRu?.language, 'Greek');
+
+  const dabarByRuOt = resolveStrongsRootForWord({ruWord: 'слово', bookId: 19});
+  assert.equal(dabarByRuOt?.strongs, 'H1697');
+  assert.equal(dabarByRuOt?.language, 'Hebrew');
+
+  const byCode = resolveStrongsRootForWord({strongs: 'G2316', bookId: 43});
+  assert.equal(byCode?.lemma, 'Θεός');
+
+  const summary = summarizeLexiconEntry(
+    '<p>1a) a word, uttered by a living voice; AV - word (218), saying (50), account (8); 2a1) divine reason</p>'
+  );
+  assert.ok(summary.length > 0 && summary.length <= 160);
+  assert.ok(!summary.includes('AV -'));
+  assert.ok(!summary.includes('<p>'));
+});
+
+test('Brain Gym game logic: longer rounds (6/8/10), multi-domain daily mix, combo scoring, star ratings, and offline JSON pack', () => {
+  assert.equal(DIFFICULTY_CONFIGS.gentle.roundsPerSession, 6);
+  assert.equal(DIFFICULTY_CONFIGS.standard.roundsPerSession, 8);
+  assert.equal(DIFFICULTY_CONFIGS.scholar.roundsPerSession, 10);
+  assert.equal(DIFFICULTY_CONFIGS.standard.memoryPairCount, 8);
+  assert.equal(DIFFICULTY_CONFIGS.scholar.catcherWaves, 6);
+
+  assert.ok(SEED_VERSES.length >= 90, `Expected 90+ offline JSON verses, got ${SEED_VERSES.length}`);
+  assert.ok(BIBLICAL_ROOT_FAMILIES.length >= 10);
+  assert.ok(CORE_WORD_PAIRS.length >= 30);
+
   const mix = pickBrainWorkoutMix('2026-11-30');
   assert.equal(mix.length, 3);
   const domains = mix.map((id) => GAMES_CATALOG.find((g) => g.id === id)?.brainDomain);
@@ -295,6 +334,36 @@ test('Brain Gym game logic: multi-domain daily mix, combo scoring, star ratings,
   assert.equal(computeComboBonus(4, 20).points, 40);
   assert.ok(STRESS_CONTEXT_CHALLENGES.length >= 12);
 });
+
+test('World Bible language catalog grouping and 18-language UI i18n with RTL detection', () => {
+  assert.equal(UI_LANGUAGES.length, 18);
+  assert.equal(translate('ru', 'nav.bible'), 'Библия');
+  assert.equal(translate('es', 'nav.learn'), 'Aprender');
+  assert.equal(translate('zh', 'nav.games'), '游戏');
+  assert.equal(isRtlLanguage('ar'), true);
+  assert.equal(isRtlLanguage('he'), true);
+  assert.equal(isRtlLanguage('ru'), false);
+
+  assert.equal(getLanguageMeta('Russian').flag, '🇷🇺');
+  assert.equal(getLanguageMeta('Español').flag, '🇪🇸');
+
+  const sampleTrs = [
+    {short_name: 'BTI', full_name: 'Russian BTI', language: 'Russian', updated: 0},
+    {short_name: 'SYNOD', full_name: 'Synodal', language: 'Русский', updated: 0},
+    {short_name: 'RV1960', full_name: 'Reina Valera 1960', language: 'Español', updated: 0},
+    {short_name: 'BSB', full_name: 'Berean Standard Bible', language: 'English', updated: 0},
+  ];
+  const groups = groupTranslationsByLanguage(sampleTrs, '', new Set(['BTI']), 'all');
+  assert.equal(groups.length, 3);
+  assert.equal(groups[0].key, 'ru');
+  assert.equal(groups[0].translations.length, 2);
+  assert.equal(groups[0].downloadedCount, 1);
+
+  const searchEs = groupTranslationsByLanguage(sampleTrs, 'valera', new Set(), 'all');
+  assert.equal(searchEs.length, 1);
+  assert.equal(searchEs[0].key, 'es');
+});
+
 
 
 

@@ -28,20 +28,21 @@ import {playTapSound} from '../../utils/soundEffects';
 import {QuickJumpModal} from '../common/QuickJumpModal';
 import {UnitGuidebookModal} from '../course/UnitGuidebookModal';
 
+import {I18nKey} from '../../utils/i18n';
+
 const NAV_ITEMS: Array<{
   id: AppTab;
-  label: string;
-  mobileLabel?: string;
+  labelKey: I18nKey;
   icon: React.FC<{className?: string}>;
 }> = [
-  {id: 'course', label: 'Learn', icon: Compass},
-  {id: 'reader', label: 'Bible', icon: BookOpen},
-  {id: 'games', label: 'Games', icon: Gamepad2},
-  {id: 'profile', label: 'Profile', icon: User},
+  {id: 'course', labelKey: 'nav.learn', icon: Compass},
+  {id: 'reader', labelKey: 'nav.bible', icon: BookOpen},
+  {id: 'games', labelKey: 'nav.games', icon: Gamepad2},
+  {id: 'profile', labelKey: 'nav.profile', icon: User},
 ];
 
 export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
-  const {activeTab, setActiveTab, profile, settings, updateSettings, toasts} = useApp();
+  const {activeTab, setActiveTab, profile, settings, updateSettings, toasts, t} = useApp();
   const {level, rank} = getLevelInfo(profile.xp);
   const dailyPct = Math.min(100, Math.round((profile.todayXp / settings.dailyXpGoal) * 100));
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
@@ -90,14 +91,15 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               SLOVO
             </span>
             <span className="text-[11px] text-[#6B766C] dark:text-[#98A69C] block">
-              Russian via Scripture
+              {t('brand.subtitle')}
             </span>
           </div>
         </div>
 
         <nav className="space-y-1.5 flex-1" aria-label="Main navigation">
-          {NAV_ITEMS.map(({id, label, icon: Icon}) => {
+          {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {
             const active = activeTab === id;
+            const label = t(labelKey);
             return (
               <button
                 key={id}
@@ -135,7 +137,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
             className="mb-3 w-full btn-secondary text-xs py-2"
           >
             <Download className="w-4 h-4" />
-            <span>Install App</span>
+            <span>{t('nav.installApp')}</span>
           </button>
         )}
 
@@ -159,15 +161,15 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               type="button"
               onClick={() => switchTab('settings')}
               className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] transition cursor-pointer shrink-0"
-              aria-label="Open settings"
-              title="Settings"
+              aria-label={t('profile.settings')}
+              title={t('profile.settings')}
             >
               <Settings className="w-4 h-4" />
             </button>
           </div>
           <div>
             <div className="text-xs flex justify-between text-[#6B766C] dark:text-[#98A69C] mb-1.5 tabular-nums">
-              <span>{dailyPct >= 100 ? 'Daily Goal Met!' : 'Daily Goal'}</span>
+              <span>{dailyPct >= 100 ? t('nav.dailyGoalMet') : t('nav.dailyGoal')}</span>
               <span className={dailyPct >= 100 ? 'text-[#2D6A4F] dark:text-[#66BA93] font-bold' : ''}>
                 {profile.todayXp} / {settings.dailyXpGoal} XP
               </span>
@@ -215,7 +217,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               aria-label="Open Quick Jump (Cmd+K)"
             >
               <Search className="w-3.5 h-3.5" />
-              <span>Quick Jump...</span>
+              <span>{t('nav.quickJump')}</span>
               <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F3ECD9] dark:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C]">
                 ⌘K
               </kbd>
@@ -302,7 +304,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
             <div className="flex items-center gap-2 text-[#6B4411] dark:text-[#F8DDA6]">
               <Bell className="w-4 h-4 shrink-0" />
               <span>
-                <strong>Time for your daily Russian verse!</strong> Just 2 peaceful minutes keeps your faith &amp; language growing.
+                <strong>{t('nav.reminderTitle')}</strong> {t('nav.reminderBody')}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -312,7 +314,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                   onClick={() => switchTab('course')}
                   className="px-2.5 py-1 rounded-lg bg-[#D98A2B] text-white font-semibold cursor-pointer"
                 >
-                  Open Path
+                  {t('nav.openPath')}
                 </button>
               )}
               <button
@@ -335,8 +337,9 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
         aria-label="Mobile navigation"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 min-h-[58px] bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-1 pt-1 flex items-center justify-around gap-0.5"
       >
-        {NAV_ITEMS.map(({id, label, mobileLabel, icon: Icon}) => {
+        {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {
           const active = activeTab === id;
+          const label = t(labelKey);
           return (
             <button
               key={id}
@@ -354,7 +357,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 />
               )}
               <Icon className="w-4 h-4 sm:w-5 sm:h-5 mb-0.5 shrink-0" />
-              <span className="truncate max-w-full leading-tight">{mobileLabel ?? label}</span>
+              <span className="truncate max-w-full leading-tight">{label}</span>
             </button>
           );
         })}
@@ -367,7 +370,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
           className="fixed bottom-16 lg:bottom-5 left-4 z-50 flex items-center gap-2 rounded-xl bg-[#D98A2B] text-white px-3.5 py-2 text-xs font-semibold shadow-md"
         >
           <WifiOff className="w-4 h-4" />
-          <span>Offline Mode · Using locally cached Scripture</span>
+          <span>{t('nav.offlineNotice')}</span>
         </div>
       )}
 

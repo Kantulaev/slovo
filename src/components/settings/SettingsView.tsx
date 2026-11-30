@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Cloud,
   Download,
+  Globe,
+  HardDrive,
   Heart,
   Moon,
   Music,
@@ -29,6 +31,8 @@ import {
 } from '../../db/dexieDb';
 import {usePWAInstall} from '../../hooks/usePWAInstall';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
+import {UI_LANGUAGE_MAP, UI_LANGUAGES} from '../../utils/i18n';
+import {OfflineManagerModal} from '../reader/OfflineManagerModal';
 
 const GEMINI_VOICES = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr'] as const;
 const DAILY_GOALS = [30, 50, 100, 150];
@@ -40,15 +44,17 @@ const AMBIENT_OPTIONS: Array<{id: AmbientSoundType; label: string; desc: string}
 ];
 
 export const SettingsView: React.FC = () => {
-  const {settings, updateSettings, notify} = useApp();
+  const {settings, updateSettings, notify, t} = useApp();
   const [translations, setTranslations] = useState<BollsTranslationMeta[]>(FALLBACK_TRANSLATIONS);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [audioStats, setAudioStats] = useState<{count: number; sizeBytes: number}>({count: 0, sizeBytes: 0});
   const [confirmReset, setConfirmReset] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [showOfflineModal, setShowOfflineModal] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const {isInstallable, isInstalled, install} = usePWAInstall();
   const firebaseInfo = getFirebaseCapabilities();
+  const currentUiLangMeta = UI_LANGUAGE_MAP.get(settings.uiLang) ?? UI_LANGUAGES[0];
 
   useEffect(() => {
     fetchBollsTranslations().then((list) => {
@@ -132,17 +138,104 @@ export const SettingsView: React.FC = () => {
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight">Settings &amp; Study Sanctuary</h1>
-        <p className="text-sm text-[#6B766C] dark:text-[#98A69C] mt-1">
-          Personalize your Bible translations, Russian audio &amp; sound effects, theme, daily goal, offline audio cache &amp; cloud sync.
-        </p>
+        <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight">{t('settings.title')}</h1>
+        <p className="text-sm text-[#6B766C] dark:text-[#98A69C] mt-1">{t('settings.subtitle')}</p>
       </div>
+
+      {/* Interface Language Selector with Flags */}
+      <section className="surface-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] flex items-center justify-center shrink-0">
+              <Globe className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-serif text-lg font-bold">{t('settings.uiLanguage')}</h2>
+              <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">{t('settings.uiLanguageDesc')}</p>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+            {currentUiLangMeta.flag} {currentUiLangMeta.nativeName}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+          {UI_LANGUAGES.map((lang) => {
+            const active = settings.uiLang === lang.code;
+            return (
+              <button
+                key={lang.code}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({uiLang: lang.code});
+                }}
+                className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2.5 min-w-0 ${
+                  active
+                    ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white border-transparent shadow-xs'
+                    : 'border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#2D6A4F]'
+                }`}
+              >
+                <span className="text-xl leading-none shrink-0" aria-hidden="true">
+                  {lang.flag}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate">{lang.nativeName}</div>
+                  <div className={`text-[10px] truncate ${active ? 'text-white/80' : 'text-[#6B766C] dark:text-[#98A69C]'}`}>
+                    {lang.englishName}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] flex flex-wrap items-center justify-between gap-2.5">
+          {currentUiLangMeta.suggestedBible &&
+            currentUiLangMeta.suggestedBible !== settings.parallelTranslation &&
+            currentUiLangMeta.code !== 'ru' && (
+              <button
+                type="button"
+                onClick={() => {
+                  playCorrectSound();
+                  updateSettings({
+                    parallelTranslation: currentUiLangMeta.suggestedBible,
+                    parallelDir: currentUiLangMeta.dir,
+                  });
+                  notify(
+                    `${t('settings.useBibleForLang')} ${currentUiLangMeta.suggestedBible}`,
+                    'success'
+                  );
+                }}
+                className="btn-secondary text-xs py-1.5 px-3"
+              >
+                <span>
+                  {currentUiLangMeta.flag} {t('settings.useBibleForLang')}{' '}
+                  <strong>{currentUiLangMeta.suggestedBible}</strong>
+                </span>
+              </button>
+            )}
+
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setShowOfflineModal(true);
+            }}
+            className="btn-primary text-xs py-1.5 px-3.5"
+          >
+            <HardDrive className="w-3.5 h-3.5" />
+            <span>{t('settings.manageOffline')}</span>
+          </button>
+        </div>
+      </section>
 
       {/* Appearance & Sound Effects */}
       <section className="surface-card p-5 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="font-semibold text-sm">Sanctuary Theme</div>
+            <div className="font-semibold text-sm">{t('settings.theme')}</div>
             <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
               Warm sunlit linen by day or peaceful forest evening by night
             </div>
@@ -161,7 +254,7 @@ export const SettingsView: React.FC = () => {
               }`}
             >
               <Sun className="w-3.5 h-3.5" />
-              <span>Light</span>
+              <span>{t('settings.light')}</span>
             </button>
             <button
               type="button"
@@ -176,14 +269,14 @@ export const SettingsView: React.FC = () => {
               }`}
             >
               <Moon className="w-3.5 h-3.5" />
-              <span>Dark</span>
+              <span>{t('settings.dark')}</span>
             </button>
           </div>
         </div>
 
         <div className="pt-4 border-t border-[#EFE7D4] dark:border-[#25312A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="font-semibold text-sm">Interface Text Size</div>
+            <div className="font-semibold text-sm">{t('settings.textSize')}</div>
             <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
               Comfortably scale buttons, labels, and lesson cards on phones, tablets, and desktops
             </div>
@@ -248,7 +341,20 @@ export const SettingsView: React.FC = () => {
 
       {/* Default Bible Translations */}
       <section className="surface-card p-5 space-y-4">
-        <h2 className="font-serif text-lg font-bold">Default Bible Translations</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-serif text-lg font-bold">{t('settings.bibleDefaults')}</h2>
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setShowOfflineModal(true);
+            }}
+            className="btn-secondary text-xs py-1.5 px-3"
+          >
+            <HardDrive className="w-3.5 h-3.5" />
+            <span>{t('bible.offlinePacks')}</span>
+          </button>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label className="space-y-1.5 text-xs">
             <span className="font-semibold block">Russian Study Translation (BTI default)</span>
@@ -373,16 +479,16 @@ export const SettingsView: React.FC = () => {
         )}
       </section>
 
-      {/* Speech & Gemini Audio */}
+      {/* Speech & Free Unlimited Audio */}
       <section className="surface-card p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#D98A2B] dark:text-[#E7AD56]" />
-            <h2 className="font-serif text-lg font-bold">Russian Voice &amp; Pronunciation (Gemini + Web Speech)</h2>
+            <h2 className="font-serif text-lg font-bold">{t('settings.voiceTitle')}</h2>
           </div>
           <button type="button" onClick={handleTestVoice} className="btn-secondary text-xs py-1.5 px-3">
             <Volume2 className="w-3.5 h-3.5" />
-            <span>Test Voice</span>
+            <span>{t('settings.testVoice')}</span>
           </button>
         </div>
 
@@ -394,19 +500,20 @@ export const SettingsView: React.FC = () => {
               onChange={(e) => updateSettings({ttsEngine: e.target.value as 'gemini-auto' | 'web-speech'})}
               className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-sm"
             >
-              <option value="gemini-auto">Gemini AI Voice (Auto + Web Speech offline)</option>
-              <option value="web-speech">Browser Web Speech API only</option>
+              <option value="web-speech">{t('settings.voiceUnlimited')}</option>
+              <option value="gemini-auto">{t('settings.voiceGeminiOptIn')}</option>
             </select>
           </label>
 
           <label className="space-y-1.5 text-xs">
-            <span className="font-semibold block">Gemini Voice Character</span>
+            <span className="font-semibold block">Optional AI Voice Character</span>
             <select
               value={settings.geminiVoice}
+              disabled={settings.ttsEngine === 'web-speech'}
               onChange={(e) =>
                 updateSettings({geminiVoice: e.target.value as (typeof GEMINI_VOICES)[number]})
               }
-              className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-sm"
+              className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-sm disabled:opacity-50"
             >
               {GEMINI_VOICES.map((v) => (
                 <option key={v} value={v}>
@@ -683,6 +790,9 @@ export const SettingsView: React.FC = () => {
           )}
         </div>
       </section>
+      {showOfflineModal && (
+        <OfflineManagerModal translations={translations} onClose={() => setShowOfflineModal(false)} />
+      )}
     </div>
   );
 };

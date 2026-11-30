@@ -148,6 +148,19 @@ export async function fetchChapterRaw(
       if (oldest) memoryChapterCache.delete(oldest);
     }
     memoryChapterCache.set(memKey, rows);
+
+    // Silently cache visited chapter into IndexedDB for instant offline re-reads
+    if (rows.length > 0) {
+      const toCache = rows.map((v) => ({
+        key: `${translation}:${book}:${chapter}:${v.verse}`,
+        translation,
+        book,
+        chapter,
+        verse: v.verse,
+        text: v.text ?? '',
+      }));
+      db.offlineVerses.bulkPut(toCache).catch(() => {});
+    }
     return rows;
   })();
 
@@ -251,15 +264,31 @@ export async function fetchBatchVerses(
   const missingRu: VerseCoord[] = [];
   const missingPar: VerseCoord[] = [];
 
+  const canUseJsonFastRu = ruTranslation === 'BTI';
+  const canUseJsonFastPar = parallelTranslation === 'BSB';
+
   for (const [book, chapter, verse] of coords) {
     const k = `${book}:${chapter}:${verse}`;
+    const seed = SEED_MAP.get(k);
+
     const ruRow = await db.offlineVerses.get(`${ruTranslation}:${k}`);
-    if (ruRow) ruMap.set(k, ruRow.text);
-    else missingRu.push([book, chapter, verse]);
+    if (ruRow) {
+      ruMap.set(k, ruRow.text);
+    } else if (canUseJsonFastRu && seed?.ru) {
+      // Instant 0ms load from bundled offline JSON pack
+      ruMap.set(k, seed.ru);
+    } else {
+      missingRu.push([book, chapter, verse]);
+    }
 
     const parRow = await db.offlineVerses.get(`${parallelTranslation}:${k}`);
-    if (parRow) parMap.set(k, parRow.text);
-    else missingPar.push([book, chapter, verse]);
+    if (parRow) {
+      parMap.set(k, parRow.text);
+    } else if (canUseJsonFastPar && seed?.en) {
+      parMap.set(k, seed.en);
+    } else {
+      missingPar.push([book, chapter, verse]);
+    }
   }
 
   const buildBatchPayload = (tr: string, list: VerseCoord[]) => {
@@ -329,7 +358,23 @@ export interface BollsSearchHit {
   text: string;
 }
 
-/** GET /v2/find/{translation}?search=... with offline IndexedDB fallback */
+/** Instant 0ms offline concordance search over bundled JSON flagship verses */
+export function searchOfflineSeedConcordance(query: string, limit = 30): BollsSearchHit[] {
+  const q = query.trim().replace(/\u0301/g, '').toLowerCase();
+  if (q.length < 2) return [];
+  const matches: BollsSearchHit[] = [];
+  for (const s of SEED_MAP.values()) {
+    if (matches.length >= limit) break;
+    const plain = parseBollsVerseHtml(s.ru).plainText;
+    const plainNoStress = plain.replace(/\u0301/g, '').toLowerCase();
+    if (plainNoStress.includes(q) || s.en.toLowerCase().includes(q)) {
+      matches.push({book: s.book, chapter: s.chapter, verse: s.verse, text: plain});
+    }
+  }
+  return matches;
+}
+
+/** GET /v2/find/{translation}?search=... with offline IndexedDB & bundled JSON fallback */
 export async function searchBollsText(
   translation: string,
   query: string,
@@ -342,44 +387,43 @@ export async function searchBollsText(
     const res = await fetchWithTimeout(
       `${BOLLS_BASE}/v2/find/${encodeURIComponent(translation)}?search=${encodeURIComponent(q)}&limit=${limit}`,
       {},
-      8500
+      4500
     );
     if (res.ok) {
       const data = await res.json();
       const rows = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
-      return rows.slice(0, limit).map((r: RawBollsVerse) => ({
-        book: r.book ?? 1,
-        chapter: r.chapter ?? 1,
-        verse: r.verse,
-        text: parseBollsVerseHtml(r.text).plainText,
-      }));
+      if (rows.length > 0) {
+        return rows.slice(0, limit).map((r: RawBollsVerse) => ({
+          book: r.book ?? 1,
+          chapter: r.chapter ?? 1,
+          verse: r.verse,
+          text: parseBollsVerseHtml(r.text).plainText,
+        }));
+      }
     }
   } catch {
-    const low = q.toLowerCase();
-    const matches: BollsSearchHit[] = [];
+    // Fall through to IndexedDB + bundled offline JSON
+  }
+
+  const low = q.replace(/\u0301/g, '').toLowerCase();
+  const matches: BollsSearchHit[] = [];
+  try {
     await db.offlineVerses
       .where('translation')
       .equals(translation)
       .each((row) => {
         if (matches.length >= limit) return;
         const plain = parseBollsVerseHtml(row.text).plainText;
-        if (plain.toLowerCase().includes(low)) {
+        if (plain.replace(/\u0301/g, '').toLowerCase().includes(low)) {
           matches.push({book: row.book, chapter: row.chapter, verse: row.verse, text: plain});
         }
       });
-    if (matches.length > 0) return matches;
-
-    // Seed verse fallback so concordance still responds offline
-    for (const s of SEED_MAP.values()) {
-      if (matches.length >= limit) break;
-      const plain = parseBollsVerseHtml(s.ru).plainText;
-      if (plain.toLowerCase().includes(low) || s.en.toLowerCase().includes(low)) {
-        matches.push({book: s.book, chapter: s.chapter, verse: s.verse, text: plain});
-      }
-    }
-    return matches;
+  } catch {
+    // IndexedDB unavailable
   }
-  return [];
+  if (matches.length > 0) return matches;
+
+  return searchOfflineSeedConcordance(q, limit);
 }
 
 /** High-limit Bible-wide concordance search for Scholar Mode */
@@ -389,6 +433,55 @@ export async function searchBollsConcordance(
   limit = 60
 ): Promise<BollsSearchHit[]> {
   return searchBollsText(translation, query, limit);
+}
+
+/**
+ * Strong's Concordance Bible-wide lookup:
+ * Searches by original Strong's tag (H#### / G####) when available or by Russian/English lemma,
+ * and returns clean, readable occurrences in the user's Bible translation with instant offline JSON fallback.
+ */
+export async function searchStrongsConcordance(params: {
+  strongs?: string;
+  ruWord?: string;
+  enGloss?: string;
+  ruTranslation: string;
+  parallelTranslation: string;
+  limit?: number;
+}): Promise<{hits: BollsSearchHit[]; searchedBy: 'strongs' | 'ru' | 'en'; queryUsed: string}> {
+  const {strongs, ruWord, enGloss, ruTranslation, parallelTranslation, limit = 50} = params;
+
+  // 1. Prefer Russian stem/word search in the user's primary Russian Bible so results are immediately readable
+  const cleanRu = (ruWord || '').replace(/\u0301/g, '').trim();
+  if (cleanRu.length >= 2) {
+    const stem = cleanRu.length >= 6 ? cleanRu.slice(0, Math.max(4, cleanRu.length - 2)) : cleanRu;
+    const ruHits = await searchBollsText(ruTranslation, stem, limit);
+    if (ruHits.length > 0) {
+      return {hits: ruHits, searchedBy: 'ru', queryUsed: stem};
+    }
+  }
+
+  // 2. If clicked directly on a Greek/Hebrew word with a Strong's number, query Strong's-tagged KJV/WLC/SBLGNT or English gloss
+  if (enGloss) {
+    const primaryGloss = enGloss.split(/[,;/]/)[0]?.trim();
+    if (primaryGloss && primaryGloss.length >= 2) {
+      const enHits = await searchBollsText(parallelTranslation, primaryGloss, limit);
+      if (enHits.length > 0) {
+        return {hits: enHits, searchedBy: 'en', queryUsed: primaryGloss};
+      }
+    }
+  }
+
+  if (strongs) {
+    const cleanCode = strongs.trim().toUpperCase();
+    const numeric = cleanCode.replace(/^[HG]/, '');
+    const origTr = cleanCode.startsWith('H') ? 'WLCa' : 'SBLGNT';
+    const origHits = await searchBollsText(origTr, numeric, Math.min(limit, 30));
+    if (origHits.length > 0) {
+      return {hits: origHits, searchedBy: 'strongs', queryUsed: cleanCode};
+    }
+  }
+
+  return {hits: [], searchedBy: 'ru', queryUsed: cleanRu || strongs || ''};
 }
 
 /** Fetches a single verse across multiple translations in parallel for Scholar Synopsis */

@@ -166,7 +166,7 @@ const VerseMosaicGame: React.FC<InternalGameProps> = ({
   onComplete,
 }) => {
   const diff = getDifficultyParams(difficulty);
-  const totalRounds = compactInLesson ? 1 : Math.min(3, diff.roundsPerSession);
+  const totalRounds = compactInLesson ? 1 : diff.roundsPerSession;
   const roundVerses = useMemo(() => ensureVersePool(verses, totalRounds).slice(0, totalRounds), [verses, totalRounds]);
 
   const [roundIdx, setRoundIdx] = useState(0);
@@ -519,7 +519,7 @@ const MeaningFlashGame: React.FC<InternalGameProps> = ({
   onComplete,
 }) => {
   const diff = getDifficultyParams(difficulty);
-  const totalCards = compactInLesson ? 4 : difficulty === 'scholar' ? 10 : difficulty === 'standard' ? 8 : 6;
+  const totalCards = compactInLesson ? 4 : difficulty === 'scholar' ? 12 : difficulty === 'standard' ? 10 : 8;
   const maxSec = diff.flashSecondsPerCard;
 
   const cards = useMemo(() => {
@@ -1096,19 +1096,20 @@ const ScribeSpellingGame: React.FC<InternalGameProps> = ({
   onComplete,
 }) => {
   const diff = getDifficultyParams(difficulty);
-  const totalRounds = compactInLesson ? 1 : Math.min(4, diff.roundsPerSession);
-  const wordPairs = useMemo(
-    () =>
-      shuffle(
-        CORE_WORD_PAIRS.filter((p) => {
-          const len = p.ru.length;
-          if (difficulty === 'gentle') return len >= 3 && len <= 6;
-          if (difficulty === 'scholar') return len >= 5 && len <= 10;
-          return len >= 4 && len <= 8;
-        })
-      ).slice(0, totalRounds),
-    [difficulty, totalRounds]
-  );
+  const totalRounds = compactInLesson ? 1 : diff.roundsPerSession;
+  const wordPairs = useMemo(() => {
+    const preferred = shuffle(
+      CORE_WORD_PAIRS.filter((p) => {
+        const len = p.ru.length;
+        if (difficulty === 'gentle') return len >= 3 && len <= 6;
+        if (difficulty === 'scholar') return len >= 5 && len <= 10;
+        return len >= 4 && len <= 8;
+      })
+    );
+    const seen = new Set(preferred.map((p) => p.ru));
+    const extras = shuffle(CORE_WORD_PAIRS.filter((p) => !seen.has(p.ru)));
+    return [...preferred, ...extras].slice(0, totalRounds);
+  }, [difficulty, totalRounds]);
 
   const [roundIdx, setRoundIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -1297,7 +1298,7 @@ const StressHunterGame: React.FC<InternalGameProps> = ({
   onComplete,
 }) => {
   const diff = getDifficultyParams(difficulty);
-  const totalRounds = compactInLesson ? 1 : Math.min(5, diff.roundsPerSession + 1);
+  const totalRounds = compactInLesson ? 1 : diff.roundsPerSession;
 
   const items = useMemo(() => {
     const out: Array<{
@@ -1308,6 +1309,7 @@ const StressHunterGame: React.FC<InternalGameProps> = ({
       contrastNote?: string;
       stressIdx: number;
     }> = [];
+    const seenWords = new Set<string>();
 
     if (compactInLesson && verses[0]) {
       const verseTokens = verses[0].ruText
@@ -1319,6 +1321,7 @@ const StressHunterGame: React.FC<InternalGameProps> = ({
         const stressed = stressWordInSentence(w, verses[0].ruText);
         const sIdx = getStressedVowelIndex(stressed);
         if (sIdx >= 0) {
+          seenWords.add(stripStress(w).toLowerCase());
           out.push({
             word: stripStress(w),
             stressed,
@@ -1333,7 +1336,8 @@ const StressHunterGame: React.FC<InternalGameProps> = ({
     for (const c of shuffle(STRESS_CONTEXT_CHALLENGES)) {
       if (out.length >= totalRounds) break;
       const sIdx = getStressedVowelIndex(c.stressed);
-      if (sIdx >= 0) {
+      if (sIdx >= 0 && !seenWords.has(c.word.toLowerCase())) {
+        seenWords.add(c.word.toLowerCase());
         out.push({
           word: c.word,
           stressed: c.stressed,
@@ -1342,6 +1346,34 @@ const StressHunterGame: React.FC<InternalGameProps> = ({
           contrastNote: c.contrastNote,
           stressIdx: sIdx,
         });
+      }
+    }
+
+    // Pad from verified stressed words inside loaded Scripture verses so 8–10 round sessions stay fresh
+    if (out.length < totalRounds) {
+      for (const v of shuffle(ensureVersePool(verses, totalRounds))) {
+        if (out.length >= totalRounds) break;
+        const candidates = v.ruText
+          .split(/\s+/)
+          .map((t) => t.replace(/[^а-яА-ЯёЁ]/g, ''))
+          .filter((w) => countVowels(w) >= 2 && hasVerifiedRussianStress(w));
+        for (const w of candidates) {
+          if (out.length >= totalRounds) break;
+          const cleanLower = stripStress(w).toLowerCase();
+          if (seenWords.has(cleanLower)) continue;
+          const stressed = stressWordInSentence(w, v.ruText);
+          const sIdx = getStressedVowelIndex(stressed);
+          if (sIdx >= 0) {
+            seenWords.add(cleanLower);
+            out.push({
+              word: stripStress(w),
+              stressed,
+              meaningEn: v.parallelText,
+              contextRu: v.ruText,
+              stressIdx: sIdx,
+            });
+          }
+        }
       }
     }
     return out;
@@ -1623,7 +1655,7 @@ const ContextDetectiveGame: React.FC<InternalGameProps> = ({
   onComplete,
 }) => {
   const diff = getDifficultyParams(difficulty);
-  const totalRounds = compactInLesson ? 1 : Math.min(4, diff.roundsPerSession);
+  const totalRounds = compactInLesson ? 1 : diff.roundsPerSession;
   const roundVerses = useMemo(() => ensureVersePool(verses, totalRounds).slice(0, totalRounds), [verses, totalRounds]);
 
   const [roundIdx, setRoundIdx] = useState(0);

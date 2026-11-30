@@ -49,6 +49,7 @@ import {
   setSoundEffectsEnabled,
 } from '../utils/soundEffects';
 import {setAmbientVolume, startAmbientSound, stopAmbientSound} from '../utils/ambientAudio';
+import {I18nKey, isRtlLanguage, translate, UI_LANGUAGE_MAP} from '../utils/i18n';
 
 export interface ToastMsg {
   id: string;
@@ -69,7 +70,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   soundEffects: true,
   ambientSound: 'off',
   ambientVolume: 0.35,
-  ttsEngine: 'gemini-auto',
+  ttsEngine: 'web-speech',
   geminiVoice: 'Kore',
   ttsRate: 0.92,
   ttsVoiceName: '',
@@ -207,6 +208,7 @@ interface AppContextValue {
   setProfileSection: (section: ProfileSection) => void;
   profile: UserProfile;
   settings: AppSettings;
+  t: (key: I18nKey) => string;
   mistakes: MistakeItem[];
   srsCards: SrsCard[];
   gameStats: Record<MiniGameId, GameStat>;
@@ -354,11 +356,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         baseProfile.todayXp = 0;
       }
 
+      const validUiLang =
+        s?.uiLang && UI_LANGUAGE_MAP.has(s.uiLang) ? s.uiLang : DEFAULT_SETTINGS.uiLang;
+
       const mergedSettings: AppSettings = s
         ? {
             ...DEFAULT_SETTINGS,
             ...s,
-            uiLang: 'en',
+            uiLang: validUiLang,
             equippedArtifacts: Array.isArray(s.equippedArtifacts)
               ? s.equippedArtifacts
               : DEFAULT_SETTINGS.equippedArtifacts,
@@ -403,10 +408,13 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', settings.theme === 'dark');
-    root.dir = settings.uiLang === 'ar' ? 'rtl' : 'ltr';
+    root.dir = isRtlLanguage(settings.uiLang) ? 'rtl' : 'ltr';
+    root.lang = settings.uiLang;
     root.dataset.uiScale = settings.uiScale ?? 'normal';
     setSoundEffectsEnabled(settings.soundEffects);
   }, [settings.theme, settings.uiLang, settings.uiScale, settings.soundEffects]);
+
+  const t = useCallback((key: I18nKey) => translate(settings.uiLang, key), [settings.uiLang]);
 
   // Ambient sanctuary audio lifecycle
   useEffect(() => {
@@ -1214,6 +1222,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         setProfileSection,
         profile,
         settings,
+        t,
         mistakes,
         srsCards,
         gameStats,
