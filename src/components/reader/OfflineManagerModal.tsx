@@ -103,7 +103,7 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
     notify(`Removed ${shortName} offline pack`, 'info');
   };
 
-  const handleDownloadDict = async (dict: 'RUSD' | 'BDBT') => {
+  const handleDownloadDict = async (dict: 'BDBT') => {
     playTapSound();
     setBusyKey(`dict:${dict}`);
     setProgress({pct: 5, label: `Downloading ${dict} lexicon...`});
@@ -144,22 +144,17 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
         const synod = allTr.find((x) => x.short_name === 'SYNOD') ?? {short_name: 'SYNOD', full_name: 'Russian Synodal'};
         if (!cachedMap.has('BTI')) {
           await downloadTranslationOffline(bti.short_name, bti.full_name, (pct, label) =>
-            setProgress({pct: Math.round(pct * 0.35), label: `Pack 1/3 · ${label}`})
+            setProgress({pct: Math.round(pct * 0.5), label: `Pack 1/2 · ${label}`})
           );
         }
         if (!cachedMap.has('SYNOD')) {
           await downloadTranslationOffline(synod.short_name, synod.full_name, (pct, label) =>
-            setProgress({pct: 35 + Math.round(pct * 0.35), label: `Pack 2/3 · ${label}`})
-          );
-        }
-        if (!dictMap.has('RUSD')) {
-          await downloadDictionaryOffline('RUSD', (pct, label) =>
-            setProgress({pct: 70 + Math.round(pct * 0.3), label: `Pack 3/3 · ${label}`})
+            setProgress({pct: 50 + Math.round(pct * 0.5), label: `Pack 2/2 · ${label}`})
           );
         }
         await refreshLocal();
         playCorrectSound();
-        notify('Deep Russian Pack (BTI + SYNOD + RUSD) saved offline!', 'success');
+        notify('Deep Russian Pack (BTI + SYNOD) saved offline!', 'success');
       }
     } catch (e) {
       notify(e instanceof Error ? e.message : 'Bundle download interrupted', 'info');
@@ -324,7 +319,7 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
                 <div className="p-3.5 rounded-2xl border border-[#D98A2B]/35 bg-[#FDF4E2]/70 dark:bg-[#2B2212]/70 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-sm font-bold">🇷🇺 Deep Russian Study</div>
-                    <div className="text-xs text-[#4F5B52] dark:text-[#B1BDB4]">BTI + SYNOD + RUSD Lexicon</div>
+                    <div className="text-xs text-[#4F5B52] dark:text-[#B1BDB4]">BTI + SYNOD Translations</div>
                   </div>
                   <button
                     type="button"
@@ -332,7 +327,7 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
                     onClick={() => handleDownloadBundle('deep-ru')}
                     className="btn-gold text-xs py-1.5 px-3 shrink-0"
                   >
-                    {cachedMap.has('BTI') && cachedMap.has('SYNOD') && dictMap.has('RUSD')
+                    {cachedMap.has('BTI') && cachedMap.has('SYNOD')
                       ? t('offline.ready')
                       : t('offline.download')}
                   </button>
@@ -464,11 +459,10 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
                 <HardDrive className="w-3.5 h-3.5" />
                 {t('offline.lexicons')}
               </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 {(
                   [
                     {id: 'BDBT', title: 'BDBT · Strong’s Hebrew & Greek Lexicon'},
-                    {id: 'RUSD', title: 'RUSD · Russian Biblical Dictionary'},
                   ] as const
                 ).map((item) => {
                   const saved = dictMap.get(item.id);

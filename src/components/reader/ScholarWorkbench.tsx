@@ -165,56 +165,34 @@ export const ScholarWorkbench: React.FC<Props> = ({
     return {...vData, language: ch.language};
   }, [targetVerse]);
 
-  // Concise RUSD + BDBT lexicon fetch for any tapped word or Strong's code
+  // Concise BDBT lexicon fetch for any Strong's code
   const [bdbtEntries, setBdbtEntries] = useState<BollsDictEntry[]>([]);
-  const [rusdEntries, setRusdEntries] = useState<BollsDictEntry[]>([]);
   const [lexLoading, setLexLoading] = useState(false);
 
   const lookupStrongsCode = effectiveStrongsCode || curatedRoot?.strongs;
-  const lexiconQuery = lookupStrongsCode || effectiveRuWord || '';
 
   useEffect(() => {
-    if (!lexiconQuery) {
+    if (!lookupStrongsCode) {
       setBdbtEntries([]);
-      setRusdEntries([]);
       return;
     }
     let alive = true;
     setLexLoading(true);
-
-    const tasks: Promise<void>[] = [];
-    tasks.push(
-      fetchDictionaryDefinition('RUSD', lexiconQuery)
-        .then((entries) => {
-          if (alive) setRusdEntries(entries);
-        })
-        .catch(() => {
-          if (alive) setRusdEntries([]);
-        })
-    );
-
-    if (lookupStrongsCode) {
-      tasks.push(
-        fetchDictionaryDefinition('BDBT', lookupStrongsCode)
-          .then((entries) => {
-            if (alive) setBdbtEntries(entries);
-          })
-          .catch(() => {
-            if (alive) setBdbtEntries([]);
-          })
-      );
-    } else {
-      setBdbtEntries([]);
-    }
-
-    Promise.all(tasks).finally(() => {
-      if (alive) setLexLoading(false);
-    });
+    fetchDictionaryDefinition('BDBT', lookupStrongsCode)
+      .then((entries) => {
+        if (alive) setBdbtEntries(entries);
+      })
+      .catch(() => {
+        if (alive) setBdbtEntries([]);
+      })
+      .finally(() => {
+        if (alive) setLexLoading(false);
+      });
 
     return () => {
       alive = false;
     };
-  }, [lexiconQuery, lookupStrongsCode]);
+  }, [lookupStrongsCode]);
 
   // Bible-wide Strong's Concordance search
   const [concLoading, setConcLoading] = useState(false);
@@ -663,13 +641,13 @@ export const ScholarWorkbench: React.FC<Props> = ({
                   )}
                 </div>
 
-                {/* Formatted Biblical Lexicon Cards (RUSD / BDBT) */}
-                {(rusdEntries.length > 0 || bdbtEntries.length > 0) && (
+                {/* Formatted Biblical Lexicon Cards (BDBT) */}
+                {bdbtEntries.length > 0 && (
                   <div className="space-y-2">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B766C] dark:text-[#98A69C] px-0.5">
-                      Библейский словарь (RUSD / BDBT)
+                      Библейский словарь (BDBT · Strong&apos;s)
                     </div>
-                    {(rusdEntries.length > 0 ? rusdEntries : bdbtEntries).slice(0, 2).map((entry, idx) => (
+                    {bdbtEntries.slice(0, 2).map((entry, idx) => (
                       <LexiconEntryCard
                         key={`${entry.topic}-${idx}`}
                         entry={entry}
@@ -681,24 +659,6 @@ export const ScholarWorkbench: React.FC<Props> = ({
                         }}
                       />
                     ))}
-                    {rusdEntries.length > 0 && bdbtEntries.length > 0 && (
-                      <details className="text-xs">
-                        <summary className="cursor-pointer font-semibold text-[#2D6A4F] dark:text-[#66BA93] text-[11px] px-1">
-                          {t('scholar.moreLexicon')} (BDBT · {lookupStrongsCode})
-                        </summary>
-                        <div className="mt-2 space-y-2">
-                          <LexiconEntryCard
-                            entry={bdbtEntries[0]}
-                            compact
-                            onSelectStrongs={(code) => {
-                              playTapSound();
-                              setManualQuery(code);
-                              setActiveManualQuery(code);
-                            }}
-                          />
-                        </div>
-                      </details>
-                    )}
                   </div>
                 )}
 

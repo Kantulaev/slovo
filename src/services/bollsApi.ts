@@ -545,7 +545,7 @@ export async function fetchRandomVerse(
 
 /** GET /dictionary-definition/{dict}/{query}/ (checks offline IndexedDB first) */
 export async function fetchDictionaryDefinition(
-  dict: 'RUSD' | 'BDBT' | string,
+  dict: 'BDBT' | string,
   query: string
 ): Promise<BollsDictEntry[]> {
   const cleanQ = query.trim();
@@ -647,9 +647,9 @@ export async function removeOfflineTranslation(shortName: string): Promise<void>
   await db.offlineTranslations.delete(shortName);
 }
 
-/** Downloads full static dictionary GET /static/dictionaries/{dict}.zip or .json (RUSD, BDBT). */
+/** Downloads full static dictionary GET /static/dictionaries/{dict}.zip or .json (BDBT). */
 export async function downloadDictionaryOffline(
-  dict: 'RUSD' | 'BDBT',
+  dict: 'BDBT',
   onProgress?: (pct: number, label: string) => void
 ): Promise<number> {
   onProgress?.(10, `Downloading ${dict} dictionary...`);

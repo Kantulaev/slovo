@@ -45,18 +45,25 @@ export const WordInspectorSheet: React.FC<Props> = ({
 
   useEffect(() => {
     let active = true;
+    if (!token.strongs) {
+      setDictEntries([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-    (async () => {
-      const query = token.strongs || token.clean;
-      let res = await fetchDictionaryDefinition('RUSD', query);
-      if (res.length === 0 && token.strongs) {
-        res = await fetchDictionaryDefinition('BDBT', token.strongs);
-      }
-      if (active) {
-        setDictEntries(res);
-        setLoading(false);
-      }
-    })();
+    fetchDictionaryDefinition('BDBT', token.strongs)
+      .then((res) => {
+        if (active) {
+          setDictEntries(res);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setDictEntries([]);
+          setLoading(false);
+        }
+      });
     return () => {
       active = false;
     };
@@ -247,11 +254,11 @@ export const WordInspectorSheet: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Bolls Lexicon (RUSD / BDBT) */}
+        {/* Bolls Lexicon (BDBT) */}
         <div className="space-y-3 pt-2 border-t border-[#E7DEC9] dark:border-[#2C3A32]">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#6B766C] dark:text-[#98A69C]">
             <BookOpen className="w-4 h-4" />
-            <span>Biblical Lexicon (Bolls API · RUSD / BDBT)</span>
+            <span>Biblical Lexicon (Bolls API · BDBT)</span>
           </div>
 
           {loading ? (
