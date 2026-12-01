@@ -1,5 +1,4 @@
 import React, {useMemo} from 'react';
-import {BookOpen, Compass, GitBranch, Hash, Tag, Volume2} from 'lucide-react';
 import {BollsDictEntry} from '../../types';
 
 export interface ParsedLexiconField {
@@ -38,42 +37,26 @@ function decodeHtmlAndClean(raw: string): string {
 const KNOWN_LABELS: Array<{pattern: string; label: string; kind: ParsedLexiconField['kind']}> = [
   {pattern: 'Оригинал', label: 'Оригинал', kind: 'original'},
   {pattern: 'Original(?: Word)?', label: 'Original', kind: 'original'},
-  {pattern: 'Произношение', label: 'Произношение', kind: 'pronunciation'},
-  {pattern: 'Транскрипция', label: 'Транскрипция', kind: 'pronunciation'},
+  {pattern: 'Transliteration', label: 'Транслит', kind: 'pronunciation'},
   {pattern: 'Phonetic Spelling', label: 'Произношение', kind: 'pronunciation'},
-  {pattern: 'Phonetic', label: 'Phonetic', kind: 'pronunciation'},
-  {pattern: 'Pronunciation', label: 'Pronunciation', kind: 'pronunciation'},
+  {pattern: 'Phonetic', label: 'Звучание', kind: 'pronunciation'},
+  {pattern: 'Pronunciation', label: 'Звучание', kind: 'pronunciation'},
   {pattern: 'Часть речи', label: 'Часть речи', kind: 'pos'},
-  {pattern: 'Part\\(s\\) of speech', label: 'Part of Speech', kind: 'pos'},
-  {pattern: 'Part of Speech', label: 'Part of Speech', kind: 'pos'},
-  {pattern: 'Этимология', label: 'Этимология', kind: 'etymology'},
-  {pattern: 'Происхождение', label: 'Происхождение', kind: 'etymology'},
-  {pattern: 'Origin', label: 'Origin', kind: 'etymology'},
+  {pattern: 'Part\\(s\\) of speech', label: 'Часть речи', kind: 'pos'},
+  {pattern: 'Part of Speech', label: 'Часть речи', kind: 'pos'},
+  {pattern: 'Origin', label: 'Корень', kind: 'etymology'},
   {pattern: 'TWOT entry', label: 'TWOT', kind: 'other'},
-  {pattern: 'Root Word', label: 'Корень', kind: 'etymology'},
-  {pattern: 'Категория', label: 'Категория', kind: 'category'},
-  {pattern: 'Тематика', label: 'Тематика', kind: 'category'},
-  {pattern: 'Category', label: 'Category', kind: 'category'},
-  {pattern: 'Синонимы', label: 'Синонимы', kind: 'other'},
-  {pattern: 'Употребление', label: 'Употребление', kind: 'usage'},
-  {pattern: 'Перевод в Синодальном', label: 'Синодальный перевод', kind: 'usage'},
-  {pattern: 'Перевод', label: 'Перевод', kind: 'usage'},
-  {pattern: 'Usage', label: 'Usage', kind: 'usage'},
-  {pattern: 'BDB Definition', label: 'BDB Definition', kind: 'other'},
-  {pattern: 'Thayer Definition', label: 'Thayer Definition', kind: 'other'},
+  {pattern: 'BDB Definition', label: 'Значение', kind: 'other'},
+  {pattern: 'Thayer Definition', label: 'Значение', kind: 'other'},
   {pattern: 'Definition', label: 'Значение', kind: 'other'},
-  {pattern: 'NAS Exhaustive Concordance', label: 'Concordance', kind: 'usage'},
-  {pattern: 'Brown-Driver-Briggs', label: 'BDB Lexicon', kind: 'other'},
-  {pattern: "Thayer's Greek Lexicon", label: 'Thayer', kind: 'other'},
 ];
 
 export function parseLexiconEntry(entry: BollsDictEntry): ParsedLexiconEntry {
   const headword = (entry.lexeme || entry.topic || '').trim();
   const translit = (entry.transliteration || entry.pronunciation || '').trim();
   const shortMeaning = decodeHtmlAndClean(entry.short_definition || '');
-  let body = decodeHtmlAndClean(entry.definition || '');
+  const body = decodeHtmlAndClean(entry.definition || '');
 
-  // Build regex matching any known "Label:" anywhere in the text
   const labelAlternation = KNOWN_LABELS.map((l) => l.pattern).join('|');
   const labelSplitRe = new RegExp(`(?=(?:^|[\\s.;])(?:${labelAlternation})\\s*:)`, 'gi');
   const labelMatchRe = new RegExp(`^[\\s.;]*(${labelAlternation})\\s*:\\s*([\\s\\S]+)$`, 'i');
@@ -103,8 +86,9 @@ export function parseLexiconEntry(entry: BollsDictEntry): ParsedLexiconEntry {
     }
   }
 
-  let mainProse = proseParts.join(' ').replace(/\s+/g, ' ').trim();
-  // Strip duplicated headword at start of prose (e.g., "אֱלָהּ Бог, бог." -> "Бог, бог.")
+  // Extract concise definition prose from BDB/Thayer field if present
+  const defField = fields.find((f) => f.label === 'Значение');
+  let mainProse = (defField?.value || proseParts.join(' ')).replace(/\s+/g, ' ').trim();
   if (headword && mainProse.startsWith(headword)) {
     mainProse = mainProse.slice(headword.length).replace(/^[\s,;:.—-]+/, '').trim();
   }
@@ -112,10 +96,10 @@ export function parseLexiconEntry(entry: BollsDictEntry): ParsedLexiconEntry {
     mainProse = '';
   }
 
-  // Split numbered senses cleanly ("1. ... 2. ..." or "1) ... 2) ..." or newlines)
   const senses = mainProse
     ? mainProse
-        .replace(/\s+(?=(?:\d{1,2}[.)]|[а-д]\))\s)/gi, '\n')
+        .replace(/•\s*/g, '\n• ')
+        .replace(/\s+(?=(?:\d{1,2}[.)])\s)/g, '\n')
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean)
@@ -126,7 +110,9 @@ export function parseLexiconEntry(entry: BollsDictEntry): ParsedLexiconEntry {
     translit,
     shortMeaning,
     senses,
-    fields,
+    fields: fields.filter(
+      (f) => f.label !== 'Значение' && f.kind !== 'original' && f.label !== 'Транслит'
+    ),
   };
 }
 
@@ -142,7 +128,7 @@ function renderWithStrongsLinks(
         key={i}
         type="button"
         onClick={() => onSelectStrongs(part.toUpperCase())}
-        className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-[#FDF4E2] dark:bg-[#2B2111] border border-[#E7AD56]/50 text-[#9A5E14] dark:text-[#F3C86B] font-mono text-[11px] font-bold hover:underline cursor-pointer"
+        className="inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-[#FDF4E2] dark:bg-[#2B2111] border border-[#E7AD56]/45 text-[#9A5E14] dark:text-[#F3C86B] font-mono text-[10px] font-bold hover:underline cursor-pointer"
       >
         {part.toUpperCase()}
       </button>
@@ -165,99 +151,92 @@ export const LexiconEntryCard: React.FC<Props> = ({entry, onSelectStrongs, compa
     ? entry.topic.trim().toUpperCase()
     : null;
 
-  const getFieldIcon = (kind: ParsedLexiconField['kind']) => {
-    switch (kind) {
-      case 'pronunciation':
-        return Volume2;
-      case 'pos':
-        return Tag;
-      case 'etymology':
-        return GitBranch;
-      case 'category':
-        return Compass;
-      case 'original':
-        return Hash;
-      default:
-        return BookOpen;
-    }
-  };
+  const topSenses = parsed.senses.slice(0, 2);
+  const extraSenses = parsed.senses.slice(2);
+  const primaryChips = parsed.fields.filter((f) => f.kind === 'pos' || f.kind === 'etymology').slice(0, 2);
+  const secondaryFields = parsed.fields.filter((f) => !primaryChips.includes(f));
 
   return (
     <div
-      className={`rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] shadow-2xs overflow-hidden ${
-        compact ? 'p-3.5 space-y-2.5' : 'p-4 space-y-3'
+      className={`rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] ${
+        compact ? 'p-3 space-y-2' : 'p-3.5 space-y-2'
       }`}
     >
-      {/* Headword + Transliteration + Strong's Badge */}
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-[#EFE7D4] dark:border-[#25312A]">
-        <div className="flex items-baseline gap-2.5 flex-wrap min-w-0">
+      {/* Compact Header: Word + Translit + Strong's */}
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex items-baseline gap-2 flex-wrap min-w-0">
           <span
             dir={isRtlHead ? 'rtl' : 'ltr'}
-            className="font-serif text-xl sm:text-2xl font-bold text-[#2D6A4F] dark:text-[#66BA93]"
+            className="font-serif text-lg sm:text-xl font-bold text-[#2D6A4F] dark:text-[#66BA93]"
           >
             {parsed.headword}
           </span>
           {parsed.translit && (
-            <span className="text-xs italic px-2 py-0.5 rounded-full bg-[#EFE7D4]/80 dark:bg-[#222C26] text-[#556157] dark:text-[#A4B2A8]">
+            <span className="text-[11px] italic text-[#6B766C] dark:text-[#98A69C]">
               /{parsed.translit}/
             </span>
           )}
         </div>
         {strongsTopic && (
-          <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F3C86B] border border-[#E7AD56]/40">
+          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F3C86B]">
             {strongsTopic}
           </span>
         )}
       </div>
 
-      {/* Primary Short Gloss */}
+      {/* Crisp Short Meaning */}
       {parsed.shortMeaning && (
-        <div className="text-sm font-bold text-[#222B24] dark:text-[#F4EFE6] leading-snug">
+        <div className="text-xs sm:text-sm font-bold text-[#222B24] dark:text-[#F4EFE6] leading-snug">
           {parsed.shortMeaning}
         </div>
       )}
 
-      {/* Clean Senses / Definition Lines */}
-      {parsed.senses.length > 0 && (
-        <div className="space-y-1.5">
-          {parsed.senses.slice(0, 6).map((sense, i) => (
-            <p
+      {/* Compact inline chips for Part of Speech & Root */}
+      {primaryChips.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {primaryChips.map((chip, i) => (
+            <span
               key={i}
-              className="text-xs sm:text-[13px] text-[#3B463D] dark:text-[#D1DACF] leading-relaxed"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FFFDF8] dark:bg-[#19221D] border border-[#EAE1CE] dark:border-[#28352D] text-[11px] text-[#4F5B52] dark:text-[#C5D1C8]"
             >
+              <span className="text-[#8E9790]">{chip.label}:</span>
+              <span className="font-semibold">{renderWithStrongsLinks(chip.value, onSelectStrongs)}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Up to 2 concise meaning lines (zero wall of text!) */}
+      {topSenses.length > 0 && (
+        <div className="space-y-1 text-xs text-[#3B463D] dark:text-[#D1DACF] leading-snug">
+          {topSenses.map((sense, i) => (
+            <p key={i} className="line-clamp-2">
               {renderWithStrongsLinks(sense, onSelectStrongs)}
             </p>
           ))}
         </div>
       )}
 
-      {/* Structured Metadata Grid (Оригинал, Произношение, Часть речи, Этимология, Категория) */}
-      {parsed.fields.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[#EFE7D4] dark:border-[#25312A]">
-          {parsed.fields.map((f, i) => {
-            const Icon = getFieldIcon(f.kind);
-            const isRtlVal = /[\u0590-\u05FF\u0600-\u06FF]/.test(f.value);
-            return (
-              <div
-                key={`${f.label}-${i}`}
-                className="p-2.5 rounded-xl bg-[#FFFDF8] dark:bg-[#19221D] border border-[#EAE1CE] dark:border-[#28352D] flex items-start gap-2"
-              >
-                <Icon className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93] mt-0.5 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B766C] dark:text-[#98A69C]">
-                    {f.label}
-                  </div>
-                  <div
-                    dir={isRtlVal ? 'rtl' : 'ltr'}
-                    className="text-xs font-semibold text-[#222B24] dark:text-[#F4EFE6] mt-0.5 break-words"
-                  >
-                    {renderWithStrongsLinks(f.value, onSelectStrongs)}
-                  </div>
-                </div>
+      {/* Collapsible extra details if there is more */}
+      {(extraSenses.length > 0 || secondaryFields.length > 0) && (
+        <details className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">
+          <summary className="cursor-pointer font-semibold text-[#2D6A4F] dark:text-[#66BA93] select-none">
+            Подробнее
+          </summary>
+          <div className="mt-1.5 space-y-1 pt-1.5 border-t border-[#EFE7D4] dark:border-[#25312A]">
+            {extraSenses.slice(0, 4).map((s, i) => (
+              <p key={i} className="leading-snug">
+                {renderWithStrongsLinks(s, onSelectStrongs)}
+              </p>
+            ))}
+            {secondaryFields.map((f, i) => (
+              <div key={i}>
+                <span className="font-semibold">{f.label}:</span>{' '}
+                {renderWithStrongsLinks(f.value, onSelectStrongs)}
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        </details>
       )}
     </div>
   );

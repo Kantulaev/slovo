@@ -6,10 +6,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
+  Columns3,
+  Gauge,
   GraduationCap,
   HardDrive,
   Heart,
   Highlighter,
+  Languages,
   Loader2,
   Maximize2,
   Mic,
@@ -28,6 +31,7 @@ import {
   Sparkles,
   Square,
   Trash2,
+  Type,
   Volume2,
   X,
 } from 'lucide-react';
@@ -748,27 +752,23 @@ export const ParallelBibleView: React.FC = () => {
           </div>
         </div>
 
-        {/* Secondary Compact Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#EFE7D4] dark:border-[#25312A]">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Secondary Compact Icon-Only Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EFE7D4] dark:border-[#25312A]">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 playTapSound();
                 updateSettings({readerMode: settings.readerMode === 'columns' ? 'stacked' : 'columns'});
               }}
-              className="btn-secondary text-xs py-1.5 px-3"
+              title={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
+              aria-label={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
+              className="btn-secondary p-2"
             >
               {settings.readerMode === 'columns' ? (
-                <>
-                  <Columns2 className="w-3.5 h-3.5" />
-                  <span>{t('bible.columns')}</span>
-                </>
+                <Columns2 className="w-4 h-4" />
               ) : (
-                <>
-                  <Rows2 className="w-3.5 h-3.5" />
-                  <span>{t('bible.stacked')}</span>
-                </>
+                <Rows2 className="w-4 h-4" />
               )}
             </button>
 
@@ -778,13 +778,15 @@ export const ParallelBibleView: React.FC = () => {
                 playTapSound();
                 updateSettings({showStressMarks: !settings.showStressMarks});
               }}
-              className={`text-xs py-1.5 px-3 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap ${
+              title={`${t('bible.stress')}: ${settings.showStressMarks ? t('bible.on') : t('bible.off')}`}
+              aria-label={t('bible.stress')}
+              className={`p-2 rounded-xl border transition cursor-pointer ${
                 settings.showStressMarks
                   ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
-              {t('bible.stress')}: {settings.showStressMarks ? t('bible.on') : t('bible.off')}
+              <Type className="w-4 h-4" />
             </button>
 
             <button
@@ -793,27 +795,30 @@ export const ParallelBibleView: React.FC = () => {
                 playTapSound();
                 updateSettings({showPhonetics: !settings.showPhonetics});
               }}
-              className={`text-xs py-1.5 px-3 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap ${
+              title={`${t('bible.phonetics')}: ${settings.showPhonetics ? t('bible.on') : t('bible.off')}`}
+              aria-label={t('bible.phonetics')}
+              className={`p-2 rounded-xl border transition cursor-pointer ${
                 settings.showPhonetics
                   ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
-              {t('bible.phonetics')}: {settings.showPhonetics ? t('bible.on') : t('bible.off')}
+              <Languages className="w-4 h-4" />
             </button>
 
             <button
               type="button"
               onClick={handleToggleChapterPlay}
               disabled={loading || verses.length === 0}
-              className={`text-xs py-1.5 px-3 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+              title={chapterPlaying ? 'Pause' : t('bible.listenChapter')}
+              aria-label={chapterPlaying ? 'Pause' : t('bible.listenChapter')}
+              className={`p-2 rounded-xl border transition cursor-pointer inline-flex items-center justify-center ${
                 chapterPlaying
                   ? 'bg-[#2D6A4F] border-[#2D6A4F] text-white'
                   : 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
               }`}
             >
-              {chapterPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{chapterPlaying ? 'Pause' : t('bible.listenChapter')}</span>
+              {chapterPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             </button>
 
             <button
@@ -822,14 +827,16 @@ export const ParallelBibleView: React.FC = () => {
                 playTapSound();
                 setShowJournal((v) => !v);
               }}
-              className={`text-xs py-1.5 px-3 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1 ${
+              title={`${t('bible.journal')} (${allAnnotationsList.length})`}
+              aria-label={t('bible.journal')}
+              className={`p-2 rounded-xl border transition cursor-pointer inline-flex items-center gap-1 text-xs font-semibold ${
                 showJournal
                   ? 'bg-[#FDF2DF] dark:bg-[#2E2414] border-[#D98A2B] text-[#9A5E14] dark:text-[#F2B84B]'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
-              <BookMarked className="w-3.5 h-3.5" />
-              <span>{t('bible.journal')} ({allAnnotationsList.length})</span>
+              <BookMarked className="w-4 h-4" />
+              {allAnnotationsList.length > 0 && <span className="tabular-nums">{allAnnotationsList.length}</span>}
             </button>
 
             <button
@@ -838,14 +845,16 @@ export const ParallelBibleView: React.FC = () => {
                 playTapSound();
                 setOnlyAnnotated((v) => !v);
               }}
-              className={`text-xs py-1.5 px-3 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1 ${
+              title={`Highlights (${chapterAnnotatedCount})`}
+              aria-label="Filter highlighted verses"
+              className={`p-2 rounded-xl border transition cursor-pointer inline-flex items-center gap-1 text-xs font-semibold ${
                 onlyAnnotated
                   ? 'bg-[#FDF2DF] dark:bg-[#2E2414] border-[#D98A2B] text-[#9A5E14] dark:text-[#F2B84B]'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
-              <Highlighter className="w-3.5 h-3.5" />
-              <span>({chapterAnnotatedCount})</span>
+              <Highlighter className="w-4 h-4" />
+              {chapterAnnotatedCount > 0 && <span className="tabular-nums">{chapterAnnotatedCount}</span>}
             </button>
 
             <button
@@ -854,15 +863,21 @@ export const ParallelBibleView: React.FC = () => {
                 playTapSound();
                 setShowTypography((v) => !v);
               }}
-              className="btn-secondary text-xs py-1.5 px-3"
+              title={t('bible.fonts')}
+              aria-label={t('bible.fonts')}
+              className="btn-secondary p-2"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>{t('bible.fonts')}</span>
+              <SlidersHorizontal className="w-4 h-4" />
             </button>
 
-            <button type="button" onClick={handleRandom} className="btn-secondary text-xs py-1.5 px-3">
-              <Shuffle className="w-3.5 h-3.5" />
-              <span>{t('bible.random')}</span>
+            <button
+              type="button"
+              onClick={handleRandom}
+              title={t('bible.random')}
+              aria-label={t('bible.random')}
+              className="btn-secondary p-2"
+            >
+              <Shuffle className="w-4 h-4" />
             </button>
 
             <button
@@ -871,10 +886,11 @@ export const ParallelBibleView: React.FC = () => {
                 playTapSound();
                 setShowOfflineModal(true);
               }}
-              className="btn-secondary text-xs py-1.5 px-3"
+              title={t('bible.offlinePacks')}
+              aria-label={t('bible.offlinePacks')}
+              className="btn-secondary p-2"
             >
-              <HardDrive className="w-3.5 h-3.5" />
-              <span>{t('bible.offlinePacks')}</span>
+              <HardDrive className="w-4 h-4" />
             </button>
 
             <button
@@ -883,15 +899,15 @@ export const ParallelBibleView: React.FC = () => {
                 playTapSound();
                 setScholarMode((v) => !v);
               }}
-              className={`text-xs py-1.5 px-3 rounded-xl font-semibold border transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+              className={`p-2 rounded-xl border transition cursor-pointer inline-flex items-center justify-center ${
                 scholarMode
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white shadow-xs'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#2D6A4F] dark:text-[#66BA93] hover:border-[#2D6A4F]'
               }`}
-              title={t('scholar.tapHint')}
+              title={`${t('bible.scholarMode')}: ${scholarMode ? t('bible.on') : t('bible.off')}`}
+              aria-label={t('bible.scholarMode')}
             >
-              <GraduationCap className="w-3.5 h-3.5" />
-              <span>{scholarMode ? `${t('bible.scholarMode')}: ${t('bible.on')}` : t('bible.scholarMode')}</span>
+              <GraduationCap className="w-4 h-4" />
             </button>
 
             <button
@@ -900,11 +916,11 @@ export const ParallelBibleView: React.FC = () => {
                 playTapSound();
                 setFocusMode(true);
               }}
-              className="btn-secondary text-xs py-1.5 px-3"
-              title="Enter distraction-free Sanctuary Focus Mode"
+              className="btn-secondary p-2"
+              title={t('bible.focus')}
+              aria-label={t('bible.focus')}
             >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span>{t('bible.focus')}</span>
+              <Maximize2 className="w-4 h-4" />
             </button>
           </div>
 
@@ -1525,11 +1541,9 @@ export const ParallelBibleView: React.FC = () => {
 
                 {/* Original Hebrew (OT) / Koine Greek (NT) Strip when Pro Study Mode is ON */}
                 {showOrigInCard && originalText && (
-                  <div className="ml-8 p-3 rounded-xl bg-[#FDF4E2]/55 dark:bg-[#241E13]/75 border border-[#E7C675]/45 dark:border-[#5C471E]/55 space-y-1.5">
+                  <div className="ml-8 p-2.5 sm:p-3 rounded-xl bg-[#FDF4E2]/55 dark:bg-[#241E13]/75 border border-[#E7C675]/45 dark:border-[#5C471E]/55 space-y-1">
                     <div className="flex items-center justify-between gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-[#9A5E14] dark:text-[#E7AD56]">
-                      <span>
-                        {originalMeta.label} · {originalCodeUsed} · {t('scholar.clickOriginalHint')}
-                      </span>
+                      <span>{originalCodeUsed || 'ORIG'}</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -1537,9 +1551,11 @@ export const ParallelBibleView: React.FC = () => {
                           setScholarVerse(v);
                           openScholarPanel('compare');
                         }}
-                        className="font-sans normal-case font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer shrink-0"
+                        title={t('scholar.tabCompare')}
+                        aria-label={t('scholar.tabCompare')}
+                        className="p-1 rounded-md text-[#2D6A4F] dark:text-[#66BA93] hover:bg-[#E9F5EE] dark:hover:bg-[#142A20] cursor-pointer shrink-0"
                       >
-                        {t('scholar.tabCompare')} →
+                        <Columns3 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                     <p
@@ -1639,26 +1655,29 @@ export const ParallelBibleView: React.FC = () => {
                   </div>
                 )}
 
-                {/* Per-Verse Action Bar */}
+                {/* Per-Verse Icon-Only Action Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F4EFE3] dark:border-[#222C26] pl-8 text-xs">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       onClick={() => handleSpeakVerse(v, false)}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer ${
-                        isSpeaking ? 'text-[#C7791C] font-semibold' : 'text-[#6B766C] dark:text-[#98A69C]'
+                      title={t('bible.listen')}
+                      aria-label={t('bible.listen')}
+                      className={`p-1.5 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer ${
+                        isSpeaking ? 'text-[#C7791C]' : 'text-[#6B766C] dark:text-[#98A69C]'
                       }`}
                     >
-                      <Volume2 className="w-3.5 h-3.5" />
-                      <span>{t('bible.listen')}</span>
+                      <Volume2 className="w-4 h-4" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleSpeakVerse(v, true)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+                      title={t('bible.slow')}
+                      aria-label={t('bible.slow')}
+                      className="p-1.5 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
                     >
-                      <span>{t('bible.slow')}</span>
+                      <Gauge className="w-4 h-4" />
                     </button>
 
                     <button
@@ -1667,10 +1686,11 @@ export const ParallelBibleView: React.FC = () => {
                         playTapSound();
                         setShadowVerse(v);
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+                      title={t('bible.shadow')}
+                      aria-label={t('bible.shadow')}
+                      className="p-1.5 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
                     >
-                      <Mic className="w-3.5 h-3.5" />
-                      <span>{t('bible.shadow')}</span>
+                      <Mic className="w-4 h-4" />
                     </button>
 
                     <button
@@ -1679,10 +1699,11 @@ export const ParallelBibleView: React.FC = () => {
                         playTapSound();
                         setCardVerse(v);
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+                      title={t('bible.card')}
+                      aria-label={t('bible.card')}
+                      className="p-1.5 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
                     >
-                      <Share2 className="w-3.5 h-3.5" />
-                      <span>{t('bible.card')}</span>
+                      <Share2 className="w-4 h-4" />
                     </button>
 
                     <button
@@ -1698,10 +1719,11 @@ export const ParallelBibleView: React.FC = () => {
                           contextRef: formatVerseRef(v.book, v.chapter, v.verse, 'en'),
                         });
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer disabled:text-[#2D6A4F] dark:disabled:text-[#66BA93]"
+                      title={saved ? 'In SRS' : 'Save to SRS'}
+                      aria-label={saved ? 'In SRS' : 'Save to SRS'}
+                      className="p-1.5 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer disabled:text-[#2D6A4F] dark:disabled:text-[#66BA93]"
                     >
-                      {saved ? <BookmarkCheck className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
-                      <span>{saved ? 'In SRS' : 'SRS'}</span>
+                      {saved ? <BookmarkCheck className="w-4 h-4" /> : <BookmarkPlus className="w-4 h-4" />}
                     </button>
 
                     {scholarMode && (
@@ -1712,14 +1734,15 @@ export const ParallelBibleView: React.FC = () => {
                           setScholarVerse(v);
                           openScholarPanel('root');
                         }}
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg transition cursor-pointer font-semibold ${
+                        title="Strong's & Root"
+                        aria-label="Strong's & Root"
+                        className={`p-1.5 rounded-lg transition cursor-pointer ${
                           isScholarSelected
                             ? 'bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93]'
                             : 'text-[#2D6A4F] dark:text-[#66BA93] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
                         }`}
                       >
-                        <GraduationCap className="w-3.5 h-3.5" />
-                        <span>Strong&apos;s</span>
+                        <GraduationCap className="w-4 h-4" />
                       </button>
                     )}
                   </div>

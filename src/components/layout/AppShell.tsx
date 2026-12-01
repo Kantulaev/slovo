@@ -18,6 +18,9 @@ import {
   Bell,
   Search,
   X,
+  PanelLeftClose,
+  PanelLeftOpen,
+  EyeOff,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {AppTab, CEFRLevel} from '../../types';
@@ -53,6 +56,21 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
   const [dismissedReminder, setDismissedReminder] = useState(false);
   const [showQuickJump, setShowQuickJump] = useState(false);
   const [quickGuidebookLevel, setQuickGuidebookLevel] = useState<CEFRLevel | null>(null);
+  const [sidebarMode, setSidebarMode] = useState<'expanded' | 'rail' | 'hidden'>(() => {
+    if (typeof window === 'undefined') return 'expanded';
+    const saved = window.localStorage.getItem('slovo_sidebar_mode');
+    return saved === 'rail' || saved === 'hidden' ? saved : 'expanded';
+  });
+
+  const updateSidebarMode = (next: 'expanded' | 'rail' | 'hidden') => {
+    playTapSound();
+    setSidebarMode(next);
+    try {
+      window.localStorage.setItem('slovo_sidebar_mode', next);
+    } catch {
+      // Ignore storage error
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -82,111 +100,177 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
 
   return (
     <div className="min-h-[100dvh] flex flex-col lg:flex-row overflow-x-clip bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 shrink-0 border-r border-[#E7DEC9] dark:border-[#27332C] bg-[#FFFDF8] dark:bg-[#171E1A] p-5 sticky top-0 h-[100dvh]">
-        <div className="flex items-center gap-3 px-2 mb-7">
-          <div className="w-10 h-10 rounded-2xl bg-[#2D6A4F] dark:bg-[#3A8A67] text-[#FFFDF8] flex items-center justify-center shadow-sm shrink-0 border-b-2 border-[#1E4B37]">
-            <BookHeart className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <span className="font-serif font-bold text-xl tracking-tight whitespace-nowrap block leading-tight">
-              SLOVO
-            </span>
-            <span className="text-[11px] text-[#6B766C] dark:text-[#98A69C] block">
-              {t('brand.subtitle')}
-            </span>
-          </div>
-        </div>
-
-        <nav className="space-y-1.5 flex-1" aria-label="Main navigation">
-          {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {
-            const active = activeTab === id;
-            const label = t(labelKey);
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => switchTab(id)}
-                className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl font-semibold text-sm whitespace-nowrap transition-colors cursor-pointer ${
-                  active
-                    ? 'text-[#FFFDF8]'
-                    : 'text-[#4F5B52] dark:text-[#B1BDB4] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="desktop-nav-active"
-                    transition={{type: 'spring', stiffness: 420, damping: 32}}
-                    className="absolute inset-0 rounded-2xl bg-[#2D6A4F] dark:bg-[#3A8A67] shadow-sm border-b-2 border-[#1E4B37]"
-                  />
-                )}
-                <Icon className="w-5 h-5 shrink-0 relative z-10" />
-                <span className="relative z-10">{label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* PWA Install Action in Sidebar */}
-        {!isInstalled && (isInstallable || isIOS) && (
-          <button
-            type="button"
-            onClick={() => {
-              playTapSound();
-              if (isInstallable) install();
-              else setShowIOSGuide(true);
-            }}
-            className="mb-3 w-full btn-secondary text-xs py-2"
-          >
-            <Download className="w-4 h-4" />
-            <span>{t('nav.installApp')}</span>
-          </button>
-        )}
-
-        {/* Compact Learner Summary */}
-        <div className="pt-4 border-t border-[#E7DEC9] dark:border-[#27332C] space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => switchTab('profile')}
-              className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85 transition cursor-pointer"
-            >
-              <BiblicalAvatar config={profile.avatar} size={42} />
-              <div className="min-w-0">
-                <div className="text-sm font-semibold truncate">{profile.displayName}</div>
-                <div className="text-xs text-[#2D6A4F] dark:text-[#66BA93] font-semibold truncate">
-                  Lvl {level} · {rank.titleEn}
-                </div>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => switchTab('settings')}
-              className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] transition cursor-pointer shrink-0"
-              aria-label={t('profile.settings')}
-              title={t('profile.settings')}
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-          </div>
-          <div>
-            <div className="text-xs flex justify-between text-[#6B766C] dark:text-[#98A69C] mb-1.5 tabular-nums">
-              <span>{dailyPct >= 100 ? t('nav.dailyGoalMet') : t('nav.dailyGoal')}</span>
-              <span className={dailyPct >= 100 ? 'text-[#2D6A4F] dark:text-[#66BA93] font-bold' : ''}>
-                {profile.todayXp} / {settings.dailyXpGoal} XP
-              </span>
-            </div>
-            <div className="h-2 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
+      {/* Desktop Sidebar (Expanded / Slim Icon Rail / Hidden) */}
+      {sidebarMode !== 'hidden' && (
+        <aside
+          className={`hidden lg:flex lg:flex-col shrink-0 border-r border-[#E7DEC9] dark:border-[#27332C] bg-[#FFFDF8] dark:bg-[#171E1A] sticky top-0 h-[100dvh] transition-all duration-200 ${
+            sidebarMode === 'rail' ? 'lg:w-[74px] p-3 items-center' : 'lg:w-64 p-5'
+          }`}
+        >
+          <div className={`flex items-center mb-6 ${sidebarMode === 'rail' ? 'flex-col gap-2' : 'justify-between gap-2 px-1'}`}>
+            <div className="flex items-center gap-3 min-w-0">
               <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  dailyPct >= 100 ? 'bg-[#2D6A4F] dark:bg-[#49A078]' : 'bg-[#D98A2B] dark:bg-[#E7AD56]'
-                }`}
-                style={{width: `${dailyPct}%`}}
-              />
+                className="w-10 h-10 rounded-2xl bg-[#2D6A4F] dark:bg-[#3A8A67] text-[#FFFDF8] flex items-center justify-center shadow-sm shrink-0 border-b-2 border-[#1E4B37]"
+                title="SLOVO"
+              >
+                <BookHeart className="w-5 h-5" />
+              </div>
+              {sidebarMode === 'expanded' && (
+                <div className="min-w-0">
+                  <span className="font-serif font-bold text-xl tracking-tight whitespace-nowrap block leading-tight">
+                    SLOVO
+                  </span>
+                  <span className="text-[11px] text-[#6B766C] dark:text-[#98A69C] block truncate">
+                    {t('brand.subtitle')}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => updateSidebarMode(sidebarMode === 'expanded' ? 'rail' : 'expanded')}
+                className="p-1.5 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] cursor-pointer"
+                title={sidebarMode === 'expanded' ? 'Свернуть в иконки' : 'Развернуть панель'}
+                aria-label={sidebarMode === 'expanded' ? 'Collapse sidebar to icons' : 'Expand sidebar'}
+              >
+                {sidebarMode === 'expanded' ? (
+                  <PanelLeftClose className="w-4 h-4" />
+                ) : (
+                  <PanelLeftOpen className="w-4 h-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSidebarMode('hidden')}
+                className="p-1.5 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] cursor-pointer"
+                title="Скрыть левую панель"
+                aria-label="Hide sidebar"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
-        </div>
-      </aside>
+
+          <nav className="space-y-1.5 flex-1 w-full" aria-label="Main navigation">
+            {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {
+              const active = activeTab === id;
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => switchTab(id)}
+                  title={label}
+                  aria-label={label}
+                  className={`relative w-full flex items-center ${
+                    sidebarMode === 'rail' ? 'justify-center px-2 py-2.5' : 'gap-3 px-3.5 py-2.5'
+                  } rounded-2xl font-semibold text-sm whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? 'text-[#FFFDF8]'
+                      : 'text-[#4F5B52] dark:text-[#B1BDB4] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="desktop-nav-active"
+                      transition={{type: 'spring', stiffness: 420, damping: 32}}
+                      className="absolute inset-0 rounded-2xl bg-[#2D6A4F] dark:bg-[#3A8A67] shadow-sm border-b-2 border-[#1E4B37]"
+                    />
+                  )}
+                  <Icon className="w-5 h-5 shrink-0 relative z-10" />
+                  {sidebarMode === 'expanded' && <span className="relative z-10">{label}</span>}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* PWA Install Action in Sidebar */}
+          {!isInstalled && (isInstallable || isIOS) && sidebarMode === 'expanded' && (
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                if (isInstallable) install();
+                else setShowIOSGuide(true);
+              }}
+              className="mb-3 w-full btn-secondary text-xs py-2"
+            >
+              <Download className="w-4 h-4" />
+              <span>{t('nav.installApp')}</span>
+            </button>
+          )}
+
+          {/* Compact Learner Summary */}
+          <div className="pt-3 border-t border-[#E7DEC9] dark:border-[#27332C] space-y-3 w-full">
+            {sidebarMode === 'rail' ? (
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => switchTab('profile')}
+                  title={`${profile.displayName} · Lvl ${level}`}
+                  className="hover:opacity-85 transition cursor-pointer"
+                >
+                  <BiblicalAvatar config={profile.avatar} size={38} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchTab('settings')}
+                  className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] transition cursor-pointer"
+                  aria-label={t('profile.settings')}
+                  title={t('profile.settings')}
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => switchTab('profile')}
+                    className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85 transition cursor-pointer"
+                  >
+                    <BiblicalAvatar config={profile.avatar} size={42} />
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">{profile.displayName}</div>
+                      <div className="text-xs text-[#2D6A4F] dark:text-[#66BA93] font-semibold truncate">
+                        Lvl {level} · {rank.titleEn}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchTab('settings')}
+                    className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] transition cursor-pointer shrink-0"
+                    aria-label={t('profile.settings')}
+                    title={t('profile.settings')}
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                </div>
+                <div>
+                  <div className="text-xs flex justify-between text-[#6B766C] dark:text-[#98A69C] mb-1.5 tabular-nums">
+                    <span>{dailyPct >= 100 ? t('nav.dailyGoalMet') : t('nav.dailyGoal')}</span>
+                    <span className={dailyPct >= 100 ? 'text-[#2D6A4F] dark:text-[#66BA93] font-bold' : ''}>
+                      {profile.todayXp} / {settings.dailyXpGoal} XP
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        dailyPct >= 100 ? 'bg-[#2D6A4F] dark:bg-[#49A078]' : 'bg-[#D98A2B] dark:bg-[#E7AD56]'
+                      }`}
+                      style={{width: `${dailyPct}%`}}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </aside>
+      )}
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
@@ -199,7 +283,36 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
             <span className="font-serif font-bold text-sm sm:text-base whitespace-nowrap shrink-0">SLOVO</span>
           </div>
 
-          <div className="hidden lg:flex items-center gap-3 text-xs text-[#6B766C] dark:text-[#98A69C] whitespace-nowrap">
+          <div className="hidden lg:flex items-center gap-2.5 text-xs text-[#6B766C] dark:text-[#98A69C] whitespace-nowrap">
+            {sidebarMode === 'hidden' && (
+              <div className="flex items-center gap-1 mr-1">
+                <button
+                  type="button"
+                  onClick={() => updateSidebarMode('rail')}
+                  className="p-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+                  title="Показать левую панель"
+                  aria-label="Show sidebar"
+                >
+                  <PanelLeftOpen className="w-4 h-4" />
+                </button>
+                {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => switchTab(id)}
+                    title={t(labelKey)}
+                    aria-label={t(labelKey)}
+                    className={`p-1.5 rounded-xl transition cursor-pointer ${
+                      activeTab === id
+                        ? 'bg-[#2D6A4F] text-white'
+                        : 'hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#5C665E] dark:text-[#A4B2A8]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex items-center gap-1.5">
               <span className="font-mono font-semibold text-[#222B24] dark:text-[#F4EFE6]">
                 {settings.ruTranslation}

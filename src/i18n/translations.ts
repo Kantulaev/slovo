@@ -156,12 +156,12 @@ const ar: Dict = {
   finish: 'إنهاء',
 };
 
-const DICTS: Partial<Record<UILanguage, Dict>> = {ru, en, es, ar};
+const DICTS: Partial<Record<UILanguage, Dict>> = {ru, en};
 
 export function t(lang: UILanguage, key: string): string {
   return DICTS[lang]?.[key] ?? en[key] ?? ru[key] ?? key;
 }
 
-export function isUiRtl(lang: UILanguage): boolean {
-  return lang === 'ar' || lang === 'he';
+export function isUiRtl(_lang: UILanguage): boolean {
+  return false;
 }

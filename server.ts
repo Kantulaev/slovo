@@ -21,9 +21,7 @@ const ALLOWED_AUDIO_MIMES = new Set([
   'audio/wav',
   'audio/mpeg',
 ]);
-const ALLOWED_UI_LANGS = new Set([
-  'en', 'ru', 'uk', 'es', 'pt', 'fr', 'de', 'it', 'pl', 'tr', 'ar', 'he', 'zh', 'ko', 'ja', 'hi', 'id', 'ro',
-]);
+const ALLOWED_UI_LANGS = new Set(['en', 'ru', 'zh']);
 const ALLOWED_GEMINI_VOICES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
 const SAFE_EDGE_VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z0-9]+Neural$/;
 const DEFAULT_EDGE_VOICE = 'ru-RU-SvetlanaNeural';

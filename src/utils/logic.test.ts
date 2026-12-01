@@ -335,22 +335,21 @@ test('Brain Gym game logic: longer rounds (6/8/10), multi-domain daily mix, comb
   assert.ok(STRESS_CONTEXT_CHALLENGES.length >= 12);
 });
 
-test('World Bible language catalog grouping and 18-language UI i18n with RTL detection', () => {
-  assert.equal(UI_LANGUAGES.length, 18);
+test('Bible language catalog grouping and 3-language UI i18n (en, ru, zh)', () => {
+  assert.equal(UI_LANGUAGES.length, 3);
   assert.equal(translate('ru', 'nav.bible'), 'Библия');
-  assert.equal(translate('es', 'nav.learn'), 'Aprender');
+  assert.equal(translate('en', 'nav.learn'), 'Learn');
   assert.equal(translate('zh', 'nav.games'), '游戏');
-  assert.equal(isRtlLanguage('ar'), true);
-  assert.equal(isRtlLanguage('he'), true);
+  assert.equal(isRtlLanguage('en'), false);
   assert.equal(isRtlLanguage('ru'), false);
 
   assert.equal(getLanguageMeta('Russian').flag, '🇷🇺');
-  assert.equal(getLanguageMeta('Español').flag, '🇪🇸');
+  assert.equal(getLanguageMeta('Chinese').flag, '🇨🇳');
 
   const sampleTrs = [
     {short_name: 'BTI', full_name: 'Russian BTI', language: 'Russian', updated: 0},
     {short_name: 'SYNOD', full_name: 'Synodal', language: 'Русский', updated: 0},
-    {short_name: 'RV1960', full_name: 'Reina Valera 1960', language: 'Español', updated: 0},
+    {short_name: 'CUV', full_name: 'Chinese Union Version', language: 'Chinese', updated: 0},
     {short_name: 'BSB', full_name: 'Berean Standard Bible', language: 'English', updated: 0},
   ];
   const groups = groupTranslationsByLanguage(sampleTrs, '', new Set(['BTI']), 'all');

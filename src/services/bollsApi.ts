@@ -32,7 +32,14 @@ interface RawBollsVerse {
   text: string;
 }
 
-// Defaults feature BTI (Russian) and BSB (English) at the top, plus major global translations
+const ALLOWED_BIBLE_LANG_RE = /russian|русск|english|chinese|中文|mandarin|cantonese/i;
+const ALLOWED_BIBLE_CODES = new Set(['BTI', 'SYNOD', 'NRT', 'BSB', 'ESV', 'KJV', 'CUV']);
+
+export function isAllowedBibleTranslation(tr: BollsTranslationMeta): boolean {
+  return ALLOWED_BIBLE_LANG_RE.test(tr.language || '') || ALLOWED_BIBLE_CODES.has(tr.short_name);
+}
+
+// Only English, Russian, and Chinese translations
 export const FALLBACK_TRANSLATIONS: BollsTranslationMeta[] = [
   {short_name: 'BTI', full_name: 'Библия под редакцией Кулакова (БТИ)', language: 'Russian', updated: 0, dir: 'ltr'},
   {short_name: 'SYNOD', full_name: 'Синодальный перевод (Русский)', language: 'Russian', updated: 0, dir: 'ltr'},
@@ -40,15 +47,12 @@ export const FALLBACK_TRANSLATIONS: BollsTranslationMeta[] = [
   {short_name: 'BSB', full_name: 'Berean Standard Bible (BSB)', language: 'English', updated: 0, dir: 'ltr'},
   {short_name: 'ESV', full_name: 'English Standard Version', language: 'English', updated: 0, dir: 'ltr'},
   {short_name: 'KJV', full_name: 'King James Version', language: 'English', updated: 0, dir: 'ltr'},
-  {short_name: 'RV1960', full_name: 'Reina-Valera 1960', language: 'Spanish', updated: 0, dir: 'ltr'},
-  {short_name: 'SVD', full_name: 'Smith & Van Dyke (العربية)', language: 'Arabic', updated: 0, dir: 'rtl'},
   {short_name: 'CUV', full_name: 'Chinese Union Version (中文)', language: 'Chinese', updated: 0, dir: 'ltr'},
-  {short_name: 'WLC', full_name: 'Westminster Leningrad Codex (עברית)', language: 'Hebrew', updated: 0, dir: 'rtl'},
 ];
 
 let cachedLanguages: BollsTranslationMeta[] | null = null;
 
-/** GET /static/bolls/app/views/languages.json */
+/** GET /static/bolls/app/views/languages.json (filtered strictly to English, Russian, Chinese) */
 export async function fetchBollsTranslations(): Promise<BollsTranslationMeta[]> {
   if (cachedLanguages) return cachedLanguages;
   try {
@@ -61,33 +65,37 @@ export async function fetchBollsTranslations(): Promise<BollsTranslationMeta[]> 
       for (const group of data) {
         if (Array.isArray(group.translations)) {
           for (const tr of group.translations) {
-            list.push({
+            const item: BollsTranslationMeta = {
               short_name: tr.short_name,
               full_name: tr.full_name || tr.short_name,
               language: group.language || 'Other',
               updated: tr.updated || 0,
               dir: tr.dir === 'rtl' ? 'rtl' : 'ltr',
-            });
+            };
+            if (isAllowedBibleTranslation(item)) list.push(item);
           }
         } else if (group.short_name) {
-          list.push({
+          const item: BollsTranslationMeta = {
             short_name: group.short_name,
             full_name: group.full_name || group.short_name,
             language: group.language || 'Other',
             updated: group.updated || 0,
             dir: group.dir === 'rtl' ? 'rtl' : 'ltr',
-          });
+          };
+          if (isAllowedBibleTranslation(item)) list.push(item);
         }
       }
     }
     if (list.length > 0) {
       cachedLanguages = list;
-      await db.kv.put({key: 'bolls_languages', value: list});
+      await db.kv.put({key: 'bolls_languages_v2', value: list});
       return list;
     }
   } catch {
-    const local = await db.kv.get('bolls_languages');
-    if (Array.isArray(local?.value)) return local.value as BollsTranslationMeta[];
+    const local = await db.kv.get('bolls_languages_v2');
+    if (Array.isArray(local?.value)) {
+      return (local.value as BollsTranslationMeta[]).filter(isAllowedBibleTranslation);
+    }
   }
   return FALLBACK_TRANSLATIONS;
 }

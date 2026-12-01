@@ -269,15 +269,16 @@ export const CoursePathView: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {selectedLevel !== currentFrontierNode.level && (
               <button
                 type="button"
                 onClick={focusCurrentProgress}
-                className="btn-secondary text-xs py-2 px-3"
+                title={`My Progress (${currentFrontierNode.level})`}
+                aria-label={`My Progress (${currentFrontierNode.level})`}
+                className="btn-secondary p-2"
               >
-                <Compass className="w-3.5 h-3.5" />
-                <span>My Progress ({currentFrontierNode.level})</span>
+                <Compass className="w-4 h-4" />
               </button>
             )}
             <button
@@ -286,10 +287,15 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setShowSanctuaryDrawer((v) => !v);
               }}
-              className="btn-secondary text-xs py-2 px-3"
+              title={showSanctuaryDrawer ? 'Hide 3D' : t('course.sanctuary3d')}
+              aria-label={t('course.sanctuary3d')}
+              className={`p-2 rounded-xl border transition cursor-pointer ${
+                showSanctuaryDrawer
+                  ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#D98A2B] text-[#D98A2B]'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#D98A2B] hover:border-[#D98A2B]'
+              }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#D98A2B]" />
-              <span>{showSanctuaryDrawer ? 'Hide 3D' : t('course.sanctuary3d')}</span>
+              <Sparkles className="w-4 h-4" />
             </button>
             <button
               type="button"
@@ -297,15 +303,16 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setActiveLesson({node: currentFrontierNode, roundIndex: nextFrontierRoundIndex});
               }}
-              className="btn-primary text-xs sm:text-sm py-2 px-4"
+              title={completedLessonsCount === 0 ? t('course.startLesson') : t('course.continuePath')}
+              aria-label={completedLessonsCount === 0 ? t('course.startLesson') : t('course.continuePath')}
+              className="btn-primary p-2.5"
             >
               <Play className="w-4 h-4" />
-              <span>{completedLessonsCount === 0 ? t('course.startLesson') : t('course.continuePath')}</span>
             </button>
           </div>
         </div>
 
-        {/* Compact Single-Row Unit Switcher + Quick Study Tools */}
+        {/* Compact Single-Row Unit Switcher + Icon-Only Quick Study Tools */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-0.5">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
             {CEFR_FILTERS.map((lvl) => {
@@ -325,7 +332,7 @@ export const CoursePathView: React.FC = () => {
                       : 'bg-[#FFFDF8] dark:bg-[#1A201D] text-[#5C5449] dark:text-[#B4ACA0] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
                   }`}
                 >
-                  {lvl === 'ALL' ? 'All (A0–C1)' : isCurrentUnit ? `${lvl} · Now` : lvl}
+                  {lvl === 'ALL' ? 'All' : isCurrentUnit ? `${lvl} · ★` : lvl}
                 </button>
               );
             })}
@@ -338,11 +345,12 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setSubView('srs');
               }}
-              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+              title={`${t('course.srs')} (${dueCount})`}
+              aria-label={t('course.srs')}
+              className="p-2 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
             >
-              <Layers className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#63C598]" />
-              <span>{t('course.srs')}</span>
-              <span className="tabular-nums text-[#2D6A4F] dark:text-[#63C598]">{dueCount}</span>
+              <Layers className="w-4 h-4 text-[#2D6A4F] dark:text-[#63C598]" />
+              {dueCount > 0 && <span className="tabular-nums text-[11px] text-[#2D6A4F] dark:text-[#63C598]">{dueCount}</span>}
             </button>
             <button
               type="button"
@@ -350,11 +358,12 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setSubView('mistakes');
               }}
-              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#D98A2B] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+              title={`${t('course.mistakes')} (${mistakes.length})`}
+              aria-label={t('course.mistakes')}
+              className="p-2 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#D98A2B] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
             >
-              <HeartHandshake className="w-3.5 h-3.5 text-[#C67B1E] dark:text-[#F2B84B]" />
-              <span>{t('course.mistakes')}</span>
-              <span className="tabular-nums text-[#C67B1E] dark:text-[#F2B84B]">{mistakes.length}</span>
+              <HeartHandshake className="w-4 h-4 text-[#C67B1E] dark:text-[#F2B84B]" />
+              {mistakes.length > 0 && <span className="tabular-nums text-[11px] text-[#C67B1E] dark:text-[#F2B84B]">{mistakes.length}</span>}
             </button>
             <button
               type="button"
@@ -362,10 +371,11 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setShowSoundLab(true);
               }}
-              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+              title="Alphabet & Sounds"
+              aria-label="Alphabet & Sounds"
+              className="p-2 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] shrink-0 cursor-pointer transition"
             >
-              <Languages className="w-3.5 h-3.5 text-[#D98A2B]" />
-              <span>Alphabet</span>
+              <Languages className="w-4 h-4 text-[#D98A2B]" />
             </button>
             <button
               type="button"
@@ -373,10 +383,11 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setShowJourneys(true);
               }}
-              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+              title={`7-Day Journeys (${totalJourneyDays}/28)`}
+              aria-label="7-Day Journeys"
+              className="p-2 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] shrink-0 cursor-pointer transition"
             >
-              <CalendarDays className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#63C598]" />
-              <span>7-Day ({totalJourneyDays}/28)</span>
+              <CalendarDays className="w-4 h-4 text-[#2D6A4F] dark:text-[#63C598]" />
             </button>
             <button
               type="button"
@@ -384,10 +395,11 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setShowRootTree(true);
               }}
-              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+              title="Living Roots"
+              aria-label="Living Roots"
+              className="p-2 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] shrink-0 cursor-pointer transition"
             >
-              <Sprout className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#63C598]" />
-              <span>Roots</span>
+              <Sprout className="w-4 h-4 text-[#2D6A4F] dark:text-[#63C598]" />
             </button>
             <button
               type="button"
@@ -395,10 +407,11 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setShowPlacement(true);
               }}
-              className="px-2.5 py-1.5 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+              title={profile.placementLevel ? `Placement: ${profile.placementLevel}` : 'Level Check'}
+              aria-label="Level Check"
+              className="p-2 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] shrink-0 cursor-pointer transition"
             >
-              <Compass className="w-3.5 h-3.5 text-[#6B6153] dark:text-[#A9A093]" />
-              <span>{profile.placementLevel ? `Placed: ${profile.placementLevel}` : 'Placement'}</span>
+              <Compass className="w-4 h-4 text-[#6B6153] dark:text-[#A9A093]" />
             </button>
           </div>
         </div>
@@ -483,13 +496,14 @@ export const CoursePathView: React.FC = () => {
                       playTapSound();
                       setGuidebookLevel(level);
                     }}
-                    className="text-xs font-semibold bg-white/18 hover:bg-white/28 border border-white/25 rounded-xl px-3.5 py-2 inline-flex items-center gap-1.5 whitespace-nowrap transition cursor-pointer"
+                    title={t('course.guidebook')}
+                    aria-label={t('course.guidebook')}
+                    className="bg-white/18 hover:bg-white/28 border border-white/25 rounded-xl p-2 inline-flex items-center justify-center transition cursor-pointer"
                   >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span>{t('course.guidebook')}</span>
+                    <BookOpen className="w-4 h-4" />
                   </button>
-                  <div className="text-xs font-semibold bg-black/15 rounded-xl px-3.5 py-2 tabular-nums whitespace-nowrap">
-                    {unitDone} / {unitTotal} lessons
+                  <div className="text-xs font-semibold bg-black/15 rounded-xl px-3 py-2 tabular-nums whitespace-nowrap">
+                    {unitDone} / {unitTotal}
                   </div>
                 </div>
               </div>
