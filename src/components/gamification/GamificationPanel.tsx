@@ -32,14 +32,19 @@ import {
   ACHIEVEMENTS_CATALOG,
   AchievementContext,
   AchievementDef,
+  getAchievementCopy,
   getDailyQuestsForDate,
   getLeagueForXp,
+  getLeagueName,
   getLevelInfo,
+  getQuestCopy,
+  getRankTitle,
   LEAGUE_TIERS,
   LEVEL_THRESHOLDS,
   MAX_LEVEL,
 } from '../../data/progression';
 import {playTapSound} from '../../utils/soundEffects';
+import {pickL} from '../../utils/i18n';
 
 const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
   Award,
@@ -75,15 +80,6 @@ const RARITY_BADGE: Record<AchievementDef['rarity'], string> = {
   mythic: 'bg-[#EFE7FA] text-[#6B3FA0] dark:bg-[#261B38] dark:text-[#CEB0FA]',
 };
 
-const CATEGORY_TABS: Array<{id: 'all' | AchievementDef['category']; label: string}> = [
-  {id: 'all', label: 'Все'},
-  {id: 'learning', label: 'Путь и XP'},
-  {id: 'voice', label: 'Голос (Edge TTS)'},
-  {id: 'games', label: 'Игры'},
-  {id: 'memory', label: 'Память и стиль'},
-  {id: 'streak', label: 'Серия'},
-];
-
 interface Props {
   compact?: boolean;
 }
@@ -91,6 +87,7 @@ interface Props {
 export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
   const {
     profile,
+    settings,
     srsCards,
     gameStats,
     annotations,
@@ -99,6 +96,18 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
     claimDailyQuest,
     buyGraceShieldWithTalents,
   } = useApp();
+
+  const lang = settings.uiLang;
+  const L = (en: string, ru: string, zh: string) => pickL(lang, en, ru, zh);
+
+  const CATEGORY_TABS: Array<{id: 'all' | AchievementDef['category']; label: string}> = [
+    {id: 'all', label: L('All', 'Все', '全部')},
+    {id: 'learning', label: L('Path & XP', 'Путь и XP', '学习与经验')},
+    {id: 'voice', label: L('Voice', 'Озвучка', '语音朗读')},
+    {id: 'games', label: L('Games', 'Игры', '小游戏')},
+    {id: 'memory', label: L('Memory & Style', 'Память и стиль', '记忆与装扮')},
+    {id: 'streak', label: L('Streak', 'Серия', '连续打卡')},
+  ];
 
   const [catFilter, setCatFilter] = useState<'all' | AchievementDef['category']>('all');
   const [showLevelRoad, setShowLevelRoad] = useState(false);
@@ -141,6 +150,8 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
     });
   }, [catFilter, ctx, claimedAchievements]);
 
+  const talentsLabel = L('Talents', 'Талантов', '金币');
+
   if (compact) {
     return (
       <section className="surface-card p-4 sm:p-5 space-y-4">
@@ -154,24 +165,26 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
             </div>
             <div>
               <div className="text-sm font-bold flex items-center gap-2">
-                <span>Задания дня</span>
+                <span>{L('Daily Quests', 'Задания дня', '每日任务')}</span>
                 <span
                   className="text-[11px] font-bold px-2 py-0.5 rounded-full"
                   style={{backgroundColor: league.bg, color: league.color}}
                 >
-                  {league.nameRu}
+                  {getLeagueName(league, lang)}
                 </span>
               </div>
               <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                Уровень {levelInfo.level} · {levelInfo.rank.titleRu} · Достижения {unlockedAchCount}/
-                {ACHIEVEMENTS_CATALOG.length}
+                {L('Lvl', 'Ур.', '等级')} {levelInfo.level} · {getRankTitle(levelInfo.rank, lang)} ·{' '}
+                {L('Achievements', 'Достижения', '成就')} {unlockedAchCount}/{ACHIEVEMENTS_CATALOG.length}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2 text-xs font-bold text-[#B87A24] dark:text-[#F3C86B] px-3 py-1.5 rounded-xl bg-[#FDF4E2] dark:bg-[#2B2111] border border-[#E7AD56]/40">
             <Coins className="w-3.5 h-3.5" />
-            <span className="tabular-nums">{talents} Талантов</span>
+            <span className="tabular-nums">
+              {talents} {talentsLabel}
+            </span>
           </div>
         </div>
 
@@ -181,6 +194,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
             const pct = Math.round((prog / q.target) * 100);
             const done = prog >= q.target;
             const claimed = claimedToday.has(q.id);
+            const copy = getQuestCopy(q, lang);
             return (
               <div
                 key={q.id}
@@ -194,12 +208,12 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
               >
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-1 text-xs font-bold">
-                    <span className="truncate">{q.titleRu}</span>
+                    <span className="truncate">{copy.title}</span>
                     <span className="tabular-nums text-[#6B766C] dark:text-[#98A69C]">
                       {prog}/{q.target}
                     </span>
                   </div>
-                  <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">{q.descRu}</div>
+                  <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">{copy.desc}</div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -212,7 +226,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                   {claimed ? (
                     <div className="text-[11px] font-bold text-[#2D6A4F] dark:text-[#66BA93] flex items-center gap-1">
                       <Check className="w-3.5 h-3.5" />
-                      <span>Награда получена</span>
+                      <span>{L('Claimed', 'Получено', '已领取')}</span>
                     </div>
                   ) : done ? (
                     <button
@@ -221,11 +235,13 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                       className="w-full py-1 px-2.5 rounded-lg bg-[#D98A2B] hover:bg-[#C27820] text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Gift className="w-3 h-3" />
-                      <span>Забрать +{q.xpReward} XP · +{q.talentReward}</span>
+                      <span>
+                        {L('Claim', 'Забрать', '领取')} +{q.xpReward} XP · +{q.talentReward}
+                      </span>
                     </button>
                   ) : (
                     <div className="text-[11px] text-[#8E9790] font-medium">
-                      Награда: +{q.xpReward} XP · +{q.talentReward} Талантов
+                      +{q.xpReward} XP · +{q.talentReward} {talentsLabel}
                     </div>
                   )}
                 </div>
@@ -250,10 +266,15 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
               <Crown className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-serif text-lg font-bold">Лига: {league.nameRu}</h2>
+              <h2 className="font-serif text-lg font-bold">
+                {L('League', 'Лига', '联赛')}: {getLeagueName(league, lang)}
+              </h2>
               <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                Казна Талантов: <strong className="text-[#B87A24] dark:text-[#F3C86B]">{talents}</strong> ·
-                Уровень {levelInfo.level} из {MAX_LEVEL}
+                {L('Treasury', 'Казна', '金币库')}:{' '}
+                <strong className="text-[#B87A24] dark:text-[#F3C86B]">
+                  {talents} {talentsLabel}
+                </strong>{' '}
+                · {L('Level', 'Уровень', '等级')} {levelInfo.level} / {MAX_LEVEL}
               </p>
             </div>
           </div>
@@ -266,7 +287,9 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
               className="btn-secondary text-xs py-2 px-3 disabled:opacity-50"
             >
               <Shield className="w-3.5 h-3.5 text-[#2D6A4F]" />
-              <span>Щит Благодати (+1) · 50 Талантов</span>
+              <span>
+                {L('Grace Shield (+1) · 50', 'Щит Благодати (+1) · 50', '恩典护盾 (+1) · 50')}
+              </span>
             </button>
             <button
               type="button"
@@ -277,7 +300,11 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
               className="btn-primary text-xs py-2 px-3"
             >
               <Compass className="w-3.5 h-3.5" />
-              <span>{showLevelRoad ? 'Скрыть 30 уровней' : 'Карта 30 уровней'}</span>
+              <span>
+                {showLevelRoad
+                  ? L('Hide 30 Levels', 'Скрыть 30 уровней', '隐藏 30 级路线')
+                  : L('30-Level Road', 'Карта 30 уровней', '30 级路线图')}
+              </span>
             </button>
           </div>
         </div>
@@ -300,7 +327,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                 style={{backgroundColor: reached ? tier.bg : undefined}}
               >
                 <div className="font-bold truncate" style={{color: tier.color}}>
-                  {tier.nameRu}
+                  {getLeagueName(tier, lang)}
                 </div>
                 <div className="text-[11px] text-[#556157] tabular-nums">{tier.minXp} XP+</div>
               </div>
@@ -312,7 +339,11 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
         {showLevelRoad && (
           <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A]">
             <div className="text-xs font-bold mb-2.5 text-[#6B766C] dark:text-[#98A69C]">
-              Путь 30 уровней (+50 Талантов за каждый новый уровень)
+              {L(
+                '30-Level Road (+50 Talents per level up)',
+                'Путь 30 уровней (+50 Талантов за каждый новый уровень)',
+                '30 级成长路线（每次升级奖励 +50 金币）'
+              )}
             </div>
             <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
               {LEVEL_THRESHOLDS.map((xpReq, i) => {
@@ -330,7 +361,9 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                         : 'bg-[#FCF9F2] dark:bg-[#141A17] border-[#E7DEC9] dark:border-[#2C3A32] opacity-60'
                     }`}
                   >
-                    <div className="text-xs font-extrabold">Ур.{lvl}</div>
+                    <div className="text-xs font-extrabold">
+                      {L(`L${lvl}`, `Ур.${lvl}`, `${lvl}级`)}
+                    </div>
                     <div className="text-[10px] opacity-80 tabular-nums">{xpReq}</div>
                   </div>
                 );
@@ -344,7 +377,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
       <section className="surface-card p-5 space-y-3">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-[#D98A2B]" />
-          <h2 className="font-serif text-lg font-bold">Ежедневные задания</h2>
+          <h2 className="font-serif text-lg font-bold">{L('Daily Quests', 'Ежедневные задания', '每日任务')}</h2>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {dailyQuests.map((q) => {
@@ -352,6 +385,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
             const pct = Math.round((prog / q.target) * 100);
             const done = prog >= q.target;
             const claimed = claimedToday.has(q.id);
+            const copy = getQuestCopy(q, lang);
             return (
               <div
                 key={q.id}
@@ -365,12 +399,12 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
               >
                 <div>
                   <div className="flex items-center justify-between text-sm font-bold">
-                    <span>{q.titleRu}</span>
+                    <span>{copy.title}</span>
                     <span className="text-xs tabular-nums text-[#6B766C] dark:text-[#98A69C]">
                       {prog}/{q.target}
                     </span>
                   </div>
-                  <p className="text-xs text-[#6B766C] dark:text-[#98A69C] mt-1">{q.descRu}</p>
+                  <p className="text-xs text-[#6B766C] dark:text-[#98A69C] mt-1">{copy.desc}</p>
                 </div>
                 <div className="space-y-2">
                   <div className="h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
@@ -382,7 +416,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                   {claimed ? (
                     <div className="text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93] flex items-center gap-1">
                       <Check className="w-4 h-4" />
-                      <span>Выполнено</span>
+                      <span>{L('Completed', 'Выполнено', '已完成')}</span>
                     </div>
                   ) : done ? (
                     <button
@@ -391,11 +425,13 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                       className="btn-primary w-full text-xs py-2"
                     >
                       <Gift className="w-3.5 h-3.5" />
-                      <span>Забрать +{q.xpReward} XP · +{q.talentReward} Талантов</span>
+                      <span>
+                        {L('Claim', 'Забрать', '领取')} +{q.xpReward} XP · +{q.talentReward}
+                      </span>
                     </button>
                   ) : (
                     <div className="text-[11px] font-semibold text-[#8E9790]">
-                      +{q.xpReward} XP · +{q.talentReward} Талантов
+                      +{q.xpReward} XP · +{q.talentReward} {talentsLabel}
                     </div>
                   )}
                 </div>
@@ -412,10 +448,14 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
             <Trophy className="w-5 h-5 text-[#D98A2B]" />
             <div>
               <h2 className="font-serif text-lg font-bold">
-                Достижения ({unlockedAchCount} / {ACHIEVEMENTS_CATALOG.length})
+                {L('Achievements', 'Достижения', '成就')} ({unlockedAchCount} / {ACHIEVEMENTS_CATALOG.length})
               </h2>
               <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                Выполняйте испытания, забирайте XP и Таланты для Студии Героя
+                {L(
+                  'Complete milestones to earn XP and Talents for the Hero Studio',
+                  'Выполняйте испытания, забирайте XP и Таланты для Студии Героя',
+                  '完成挑战赢取经验与金币，解锁更多英雄装扮'
+                )}
               </p>
             </div>
           </div>
@@ -449,6 +489,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
             const pct = Math.round((prog / ach.target) * 100);
             const unlocked = rawProg >= ach.target;
             const claimed = claimedAchievements.has(ach.id);
+            const copy = getAchievementCopy(ach, lang);
 
             return (
               <div
@@ -473,7 +514,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-sm font-bold truncate">{ach.titleRu}</span>
+                      <span className="text-sm font-bold truncate">{copy.title}</span>
                       <span
                         className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${RARITY_BADGE[ach.rarity]}`}
                       >
@@ -481,7 +522,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                       </span>
                     </div>
                     <p className="text-xs text-[#6B766C] dark:text-[#98A69C] mt-0.5 leading-snug">
-                      {ach.descRu}
+                      {copy.desc}
                     </p>
                   </div>
                 </div>
@@ -492,7 +533,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                       {prog} / {ach.target}
                     </span>
                     <span>
-                      +{ach.xpReward} XP · +{ach.talentReward} Талантов
+                      +{ach.xpReward} XP · +{ach.talentReward}
                     </span>
                   </div>
                   <div className="h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
@@ -506,7 +547,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                   {claimed ? (
                     <div className="text-[11px] font-bold text-[#2D6A4F] dark:text-[#66BA93] flex items-center gap-1 pt-0.5">
                       <Check className="w-3.5 h-3.5" />
-                      <span>Награда получена</span>
+                      <span>{L('Claimed', 'Награда получена', '已领取')}</span>
                     </div>
                   ) : unlocked ? (
                     <button
@@ -515,7 +556,7 @@ export const GamificationPanel: React.FC<Props> = ({compact = false}) => {
                       className="w-full mt-1 py-1.5 px-3 rounded-xl bg-[#D98A2B] hover:bg-[#C27820] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Gift className="w-3.5 h-3.5" />
-                      <span>Получить награду</span>
+                      <span>{L('Claim Reward', 'Получить награду', '领取奖励')}</span>
                     </button>
                   ) : null}
                 </div>

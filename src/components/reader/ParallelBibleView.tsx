@@ -61,6 +61,7 @@ import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
 import {VerseCardModal} from '../common/VerseCardModal';
 import {OfflineManagerModal} from './OfflineManagerModal';
 import {ScholarTab, ScholarWorkbench} from './ScholarWorkbench';
+import {pickL} from '../../utils/i18n';
 import {
   analyzeChapterVocabulary,
   CURATED_ORIGINAL_EXEGESIS,
@@ -1003,11 +1004,9 @@ export const ParallelBibleView: React.FC = () => {
                   }
                   className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18]"
                 >
-                  <option value="serif">Serif (Latin/Cyrillic)</option>
+                  <option value="serif">Serif (EN / RU)</option>
                   <option value="sans">Sans-Serif</option>
-                  <option value="arabic">Arabic (RTL)</option>
-                  <option value="hebrew">Hebrew (RTL)</option>
-                  <option value="cjk">CJK (Chinese/Japanese)</option>
+                  <option value="cjk">Chinese (中文)</option>
                 </select>
                 <label className="flex items-center gap-2 flex-1">
                   <span className="tabular-nums w-10">{settings.parallelFontSize}px</span>
@@ -1323,7 +1322,7 @@ export const ParallelBibleView: React.FC = () => {
                 }}
                 className="xl:hidden px-2 py-0.5 rounded-lg bg-[#2D6A4F] text-white font-semibold cursor-pointer"
               >
-                Открыть панель разбора
+                {pickL(settings.uiLang, 'Open Word Study', 'Открыть разбор', '打开研经面板')}
               </button>
             </div>
             {scholarHighlightLemma && (

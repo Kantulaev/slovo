@@ -1,10 +1,12 @@
 import React, {useMemo} from 'react';
 import {BollsDictEntry} from '../../types';
+import {useApp} from '../../store/AppContext';
+import {pickL} from '../../utils/i18n';
 
 export interface ParsedLexiconField {
   label: string;
   value: string;
-  kind: 'original' | 'pronunciation' | 'pos' | 'etymology' | 'category' | 'usage' | 'other';
+  kind: 'original' | 'pronunciation' | 'pos' | 'etymology' | 'other';
 }
 
 export interface ParsedLexiconEntry {
@@ -34,36 +36,49 @@ function decodeHtmlAndClean(raw: string): string {
     .trim();
 }
 
-const KNOWN_LABELS: Array<{pattern: string; label: string; kind: ParsedLexiconField['kind']}> = [
-  {pattern: 'Оригинал', label: 'Оригинал', kind: 'original'},
-  {pattern: 'Original(?: Word)?', label: 'Original', kind: 'original'},
-  {pattern: 'Transliteration', label: 'Транслит', kind: 'pronunciation'},
-  {pattern: 'Phonetic Spelling', label: 'Произношение', kind: 'pronunciation'},
-  {pattern: 'Phonetic', label: 'Звучание', kind: 'pronunciation'},
-  {pattern: 'Pronunciation', label: 'Звучание', kind: 'pronunciation'},
-  {pattern: 'Часть речи', label: 'Часть речи', kind: 'pos'},
-  {pattern: 'Part\\(s\\) of speech', label: 'Часть речи', kind: 'pos'},
-  {pattern: 'Part of Speech', label: 'Часть речи', kind: 'pos'},
-  {pattern: 'Origin', label: 'Корень', kind: 'etymology'},
-  {pattern: 'TWOT entry', label: 'TWOT', kind: 'other'},
-  {pattern: 'BDB Definition', label: 'Значение', kind: 'other'},
-  {pattern: 'Thayer Definition', label: 'Значение', kind: 'other'},
-  {pattern: 'Definition', label: 'Значение', kind: 'other'},
+const KNOWN_LABELS: Array<{pattern: string; key: 'orig' | 'translit' | 'phonetic' | 'pos' | 'origin' | 'tdnt' | 'twot' | 'strongs' | 'def'; kind: ParsedLexiconField['kind']}> = [
+  {pattern: 'Original(?: Word)?', key: 'orig', kind: 'original'},
+  {pattern: 'Transliteration', key: 'translit', kind: 'pronunciation'},
+  {pattern: 'Phonetic Spelling', key: 'phonetic', kind: 'pronunciation'},
+  {pattern: 'Phonetic', key: 'phonetic', kind: 'pronunciation'},
+  {pattern: 'Pronunciation', key: 'phonetic', kind: 'pronunciation'},
+  {pattern: 'Part\\(s\\) of speech', key: 'pos', kind: 'pos'},
+  {pattern: 'Part of Speech', key: 'pos', kind: 'pos'},
+  {pattern: 'Origin', key: 'origin', kind: 'etymology'},
+  {pattern: 'Root Word', key: 'origin', kind: 'etymology'},
+  {pattern: 'TDNT entry', key: 'tdnt', kind: 'other'},
+  {pattern: 'TWOT entry', key: 'twot', kind: 'other'},
+  {pattern: "Strong'?s", key: 'strongs', kind: 'other'},
+  {pattern: 'BDB Definition', key: 'def', kind: 'other'},
+  {pattern: 'Thayer Definition', key: 'def', kind: 'other'},
+  {pattern: 'Definition', key: 'def', kind: 'other'},
 ];
 
-export function parseLexiconEntry(entry: BollsDictEntry): ParsedLexiconEntry {
+function cleanFieldValue(val: string): string {
+  return val
+    .replace(/\s*[-–—]+\s*$/, '')
+    .replace(/^[.:;\s-]+/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function parseLexiconEntry(
+  entry: BollsDictEntry,
+  labels: Record<'phonetic' | 'pos' | 'origin', string>
+): ParsedLexiconEntry {
   const headword = (entry.lexeme || entry.topic || '').trim();
   const translit = (entry.transliteration || entry.pronunciation || '').trim();
   const shortMeaning = decodeHtmlAndClean(entry.short_definition || '');
   const body = decodeHtmlAndClean(entry.definition || '');
 
   const labelAlternation = KNOWN_LABELS.map((l) => l.pattern).join('|');
-  const labelSplitRe = new RegExp(`(?=(?:^|[\\s.;])(?:${labelAlternation})\\s*:)`, 'gi');
-  const labelMatchRe = new RegExp(`^[\\s.;]*(${labelAlternation})\\s*:\\s*([\\s\\S]+)$`, 'i');
+  const labelSplitRe = new RegExp(`(?=(?:^|[\\s.;-])(?:${labelAlternation})\\s*:)`, 'gi');
+  const labelMatchRe = new RegExp(`^[\\s.;-]*(${labelAlternation})\\s*:\\s*([\\s\\S]+)$`, 'i');
 
   const chunks = body.split(labelSplitRe);
   const proseParts: string[] = [];
   const fields: ParsedLexiconField[] = [];
+  let defBody = '';
   const seenFieldKeys = new Set<string>();
 
   for (const chunk of chunks) {
@@ -72,23 +87,34 @@ export function parseLexiconEntry(entry: BollsDictEntry): ParsedLexiconEntry {
     const m = trimmed.match(labelMatchRe);
     if (m) {
       const rawLabel = m[1].trim();
-      const rawValue = m[2].replace(/^[.:;\s]+/, '').trim();
+      const rawValue = cleanFieldValue(m[2]);
       const meta = KNOWN_LABELS.find((l) => new RegExp(`^${l.pattern}$`, 'i').test(rawLabel));
-      const label = meta?.label ?? rawLabel;
-      const kind = meta?.kind ?? 'other';
-      const dedupeKey = `${label.toLowerCase()}:${rawValue.toLowerCase()}`;
-      if (rawValue && !seenFieldKeys.has(dedupeKey)) {
+      if (!meta || !rawValue) continue;
+      if (meta.key === 'def') {
+        defBody = rawValue;
+        continue;
+      }
+      if (meta.key === 'orig' || meta.key === 'translit' || meta.key === 'tdnt' || meta.key === 'twot' || meta.key === 'strongs') {
+        continue;
+      }
+      const label = meta.key === 'pos' ? labels.pos : meta.key === 'origin' ? labels.origin : labels.phonetic;
+      const conciseVal =
+        meta.key === 'pos'
+          ? rawValue.split(/[.;(]/)[0].trim()
+          : meta.key === 'origin'
+          ? rawValue.split(/[.;]/)[0].trim()
+          : rawValue.split(/[.;]/)[0].trim();
+      const dedupeKey = `${meta.key}:${conciseVal.toLowerCase()}`;
+      if (conciseVal && !seenFieldKeys.has(dedupeKey)) {
         seenFieldKeys.add(dedupeKey);
-        fields.push({label, value: rawValue, kind});
+        fields.push({label, value: conciseVal, kind: meta.kind});
       }
     } else {
       proseParts.push(trimmed);
     }
   }
 
-  // Extract concise definition prose from BDB/Thayer field if present
-  const defField = fields.find((f) => f.label === 'Значение');
-  let mainProse = (defField?.value || proseParts.join(' ')).replace(/\s+/g, ' ').trim();
+  let mainProse = (defBody || proseParts.join(' ')).replace(/\s+/g, ' ').trim();
   if (headword && mainProse.startsWith(headword)) {
     mainProse = mainProse.slice(headword.length).replace(/^[\s,;:.—-]+/, '').trim();
   }
@@ -96,23 +122,23 @@ export function parseLexiconEntry(entry: BollsDictEntry): ParsedLexiconEntry {
     mainProse = '';
   }
 
-  const senses = mainProse
+  // Split numbered/bulleted senses cleanly so every sense renders as a crisp short item
+  const rawSenses = mainProse
     ? mainProse
-        .replace(/•\s*/g, '\n• ')
-        .replace(/\s+(?=(?:\d{1,2}[.)])\s)/g, '\n')
+        .replace(/•\s*/g, '\n')
+        .replace(/\s+(?=\d{1,2}\.\s)/g, '\n')
+        .replace(/\s+(?=[a-f]\.\s)/gi, '\n')
         .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean)
+        .map((s) => s.replace(/^\d{1,2}\.\s*|^[a-f]\.\s*/i, '').trim())
+        .filter((s) => s.length > 1)
     : [];
 
   return {
     headword,
     translit,
     shortMeaning,
-    senses,
-    fields: fields.filter(
-      (f) => f.label !== 'Значение' && f.kind !== 'original' && f.label !== 'Транслит'
-    ),
+    senses: rawSenses.slice(0, 7),
+    fields,
   };
 }
 
@@ -145,24 +171,29 @@ interface Props {
 }
 
 export const LexiconEntryCard: React.FC<Props> = ({entry, onSelectStrongs, compact = false}) => {
-  const parsed = useMemo(() => parseLexiconEntry(entry), [entry]);
+  const {settings} = useApp();
+  const labels = useMemo(
+    () => ({
+      phonetic: pickL(settings.uiLang, 'Phonetic', 'Звучание', '读音'),
+      pos: pickL(settings.uiLang, 'Part of Speech', 'Часть речи', '词性'),
+      origin: pickL(settings.uiLang, 'Root', 'Корень', '词根'),
+    }),
+    [settings.uiLang]
+  );
+
+  const parsed = useMemo(() => parseLexiconEntry(entry, labels), [entry, labels]);
   const isRtlHead = /[\u0590-\u05FF\u0600-\u06FF]/.test(parsed.headword);
   const strongsTopic = /^[HG]\d{1,5}$/i.test(entry.topic?.trim() ?? '')
     ? entry.topic.trim().toUpperCase()
     : null;
 
-  const topSenses = parsed.senses.slice(0, 2);
-  const extraSenses = parsed.senses.slice(2);
-  const primaryChips = parsed.fields.filter((f) => f.kind === 'pos' || f.kind === 'etymology').slice(0, 2);
-  const secondaryFields = parsed.fields.filter((f) => !primaryChips.includes(f));
-
   return (
     <div
       className={`rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] ${
-        compact ? 'p-3 space-y-2' : 'p-3.5 space-y-2'
+        compact ? 'p-3 space-y-2' : 'p-3.5 space-y-2.5'
       }`}
     >
-      {/* Compact Header: Word + Translit + Strong's */}
+      {/* Headword + Translit + Strong's */}
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex items-baseline gap-2 flex-wrap min-w-0">
           <span
@@ -184,17 +215,17 @@ export const LexiconEntryCard: React.FC<Props> = ({entry, onSelectStrongs, compa
         )}
       </div>
 
-      {/* Crisp Short Meaning */}
+      {/* Primary Meaning */}
       {parsed.shortMeaning && (
         <div className="text-xs sm:text-sm font-bold text-[#222B24] dark:text-[#F4EFE6] leading-snug">
           {parsed.shortMeaning}
         </div>
       )}
 
-      {/* Compact inline chips for Part of Speech & Root */}
-      {primaryChips.length > 0 && (
+      {/* Compact inline chips: Part of speech, Root, Phonetic */}
+      {parsed.fields.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {primaryChips.map((chip, i) => (
+          {parsed.fields.map((chip, i) => (
             <span
               key={i}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FFFDF8] dark:bg-[#19221D] border border-[#EAE1CE] dark:border-[#28352D] text-[11px] text-[#4F5B52] dark:text-[#C5D1C8]"
@@ -206,37 +237,18 @@ export const LexiconEntryCard: React.FC<Props> = ({entry, onSelectStrongs, compa
         </div>
       )}
 
-      {/* Up to 2 concise meaning lines (zero wall of text!) */}
-      {topSenses.length > 0 && (
-        <div className="space-y-1 text-xs text-[#3B463D] dark:text-[#D1DACF] leading-snug">
-          {topSenses.map((sense, i) => (
-            <p key={i} className="line-clamp-2">
-              {renderWithStrongsLinks(sense, onSelectStrongs)}
-            </p>
+      {/* Clean, Concise Numbered Senses (visible immediately, no clutter) */}
+      {parsed.senses.length > 0 && (
+        <ol className="space-y-1 text-xs text-[#3B463D] dark:text-[#D1DACF] leading-snug list-none pl-0">
+          {parsed.senses.map((sense, i) => (
+            <li key={i} className="flex items-start gap-1.5">
+              <span className="font-mono text-[10px] font-bold text-[#2D6A4F] dark:text-[#66BA93] mt-0.5 shrink-0">
+                {i + 1}.
+              </span>
+              <span>{renderWithStrongsLinks(sense, onSelectStrongs)}</span>
+            </li>
           ))}
-        </div>
-      )}
-
-      {/* Collapsible extra details if there is more */}
-      {(extraSenses.length > 0 || secondaryFields.length > 0) && (
-        <details className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">
-          <summary className="cursor-pointer font-semibold text-[#2D6A4F] dark:text-[#66BA93] select-none">
-            Подробнее
-          </summary>
-          <div className="mt-1.5 space-y-1 pt-1.5 border-t border-[#EFE7D4] dark:border-[#25312A]">
-            {extraSenses.slice(0, 4).map((s, i) => (
-              <p key={i} className="leading-snug">
-                {renderWithStrongsLinks(s, onSelectStrongs)}
-              </p>
-            ))}
-            {secondaryFields.map((f, i) => (
-              <div key={i}>
-                <span className="font-semibold">{f.label}:</span>{' '}
-                {renderWithStrongsLinks(f.value, onSelectStrongs)}
-              </div>
-            ))}
-          </div>
-        </details>
+        </ol>
       )}
     </div>
   );

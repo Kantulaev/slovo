@@ -48,6 +48,7 @@ import {
 import {useApp} from '../../store/AppContext';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 import {LexiconEntryCard} from './LexiconEntryCard';
+import {pickL} from '../../utils/i18n';
 
 export type ScholarTab = 'root' | 'compare';
 
@@ -645,7 +646,7 @@ export const ScholarWorkbench: React.FC<Props> = ({
                 {bdbtEntries.length > 0 && (
                   <div className="space-y-2">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B766C] dark:text-[#98A69C] px-0.5">
-                      Библейский словарь (BDBT · Strong&apos;s)
+                      {pickL(settings.uiLang, 'Biblical Lexicon (BDBT)', 'Библейский словарь (BDBT)', '圣经词典 (BDBT)')}
                     </div>
                     {bdbtEntries.slice(0, 2).map((entry, idx) => (
                       <LexiconEntryCard

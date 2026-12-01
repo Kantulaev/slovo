@@ -24,7 +24,8 @@ import {
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {AppTab, CEFRLevel} from '../../types';
-import {getLevelInfo} from '../../data/progression';
+import {getLevelInfo, getRankTitle} from '../../data/progression';
+import {pickL} from '../../utils/i18n';
 import {BiblicalAvatar} from '../avatar/BiblicalAvatar';
 import {useOnlineStatus, usePWAInstall} from '../../hooks/usePWAInstall';
 import {playTapSound} from '../../utils/soundEffects';
@@ -132,7 +133,11 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 type="button"
                 onClick={() => updateSidebarMode(sidebarMode === 'expanded' ? 'rail' : 'expanded')}
                 className="p-1.5 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] cursor-pointer"
-                title={sidebarMode === 'expanded' ? 'Свернуть в иконки' : 'Развернуть панель'}
+                title={
+                  sidebarMode === 'expanded'
+                    ? pickL(settings.uiLang, 'Collapse to icons', 'Свернуть в иконки', '收起为图标')
+                    : pickL(settings.uiLang, 'Expand sidebar', 'Развернуть панель', '展开侧栏')
+                }
                 aria-label={sidebarMode === 'expanded' ? 'Collapse sidebar to icons' : 'Expand sidebar'}
               >
                 {sidebarMode === 'expanded' ? (
@@ -145,7 +150,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 type="button"
                 onClick={() => updateSidebarMode('hidden')}
                 className="p-1.5 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] cursor-pointer"
-                title="Скрыть левую панель"
+                title={pickL(settings.uiLang, 'Hide sidebar', 'Скрыть левую панель', '隐藏侧栏')}
                 aria-label="Hide sidebar"
               >
                 <EyeOff className="w-3.5 h-3.5" />
@@ -236,7 +241,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                     <div className="min-w-0">
                       <div className="text-sm font-semibold truncate">{profile.displayName}</div>
                       <div className="text-xs text-[#2D6A4F] dark:text-[#66BA93] font-semibold truncate">
-                        Lvl {level} · {rank.titleEn}
+                        {pickL(settings.uiLang, 'Lvl', 'Ур.', '级')} {level} · {getRankTitle(rank, settings.uiLang)}
                       </div>
                     </div>
                   </button>
@@ -290,7 +295,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                   type="button"
                   onClick={() => updateSidebarMode('rail')}
                   className="p-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
-                  title="Показать левую панель"
+                  title={pickL(settings.uiLang, 'Show sidebar', 'Показать левую панель', '显示侧栏')}
                   aria-label="Show sidebar"
                 >
                   <PanelLeftOpen className="w-4 h-4" />
@@ -369,7 +374,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
             </span>
             <div
               className="hidden sm:flex items-center gap-1 text-[#B87A24] dark:text-[#F3C86B]"
-              title="Таланты героя"
+              title={pickL(settings.uiLang, 'Talents', 'Таланты', '金币')}
             >
               <Coins className="w-3.5 h-3.5" />
               <span>{profile.talents ?? 0}</span>

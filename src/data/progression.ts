@@ -685,3 +685,120 @@ export function getLeagueForXp(xp: number): LeagueTierDef {
   }
   return tier;
 }
+
+const RANK_ZH: Record<number, string> = {
+  0: '行旅者',
+  1: '寻求者',
+  2: '诵读者',
+  3: '门徒',
+  4: '文士',
+  5: '译者',
+  6: '圣言守护者',
+  7: '诗篇吟诵者',
+  8: '导师',
+  9: '智者',
+  10: '启迪者',
+  11: '圣言大师',
+};
+
+const LEAGUE_ZH: Record<string, string> = {
+  bronze: '青铜卷轴',
+  silver: '银色橄榄',
+  gold: '金色灯台',
+  sapphire: '蓝宝石圣所',
+  emerald: '翡翠冠冕',
+};
+
+const ACH_ZH: Record<string, {title: string; desc: string}> = {
+  ach_first_step: {title: '第一步', desc: '完成你的第一节经文课程'},
+  ach_ten_lessons: {title: '勤勉门徒', desc: '完成 10 节课程'},
+  ach_thirty_lessons: {title: '圣道行者', desc: '完成 30 节课程'},
+  ach_perfect_lesson: {title: '完美无瑕', desc: '零失误完成 3 节课程'},
+  ach_treasure_hunter: {title: '寻宝者', desc: '打开 5 个路径宝箱'},
+  ach_xp_500: {title: '初露锋芒', desc: '累计获得 500 XP'},
+  ach_xp_2500: {title: '智慧行者', desc: '累计获得 2,500 XP'},
+  ach_xp_10000: {title: '圣言明灯', desc: '累计获得 10,000 XP'},
+  ach_voice_10: {title: '聆听圣言', desc: '收听 10 次俄语经文朗读'},
+  ach_voice_50: {title: '敏锐之耳', desc: '收听 50 次经文或单词朗读'},
+  ach_voice_200: {title: '会众诵读者', desc: '收听 200 次朗读'},
+  ach_game_first: {title: '脑力热身', desc: '完成 3 局经文小游戏'},
+  ach_game_variety: {title: '全能学者', desc: '体验 5 种不同的小游戏'},
+  ach_game_master: {title: '竞技大师', desc: '累计游玩 25 局小游戏'},
+  ach_combo_8: {title: '连击不息', desc: '连续答对 8 题'},
+  ach_srs_15: {title: '词汇宝库', desc: '收集 15 张 SRS 记忆卡'},
+  ach_srs_60: {title: '活水词库', desc: '收集 60 张 SRS 记忆卡'},
+  ach_notes_5: {title: '书页批注', desc: '高亮或批注 5 节经文'},
+  ach_avatar_collector: {title: '行者衣橱', desc: '解锁 35 件角色装扮'},
+  ach_streak_3: {title: '三日火花', desc: '连续学习 3 天'},
+  ach_streak_7: {title: '七日之约', desc: '连续学习 7 天'},
+  ach_streak_30: {title: '恩典之月', desc: '连续学习 30 天'},
+  ach_fellowship: {title: '弟兄同心', desc: '拥有至少 2 位学习好友'},
+  ach_manna_daily: {title: '清晨吗哪', desc: '完成每日吗哪阅读'},
+};
+
+const ACH_EN_DESC: Record<string, string> = {
+  ach_first_step: 'Complete your first course lesson',
+  ach_ten_lessons: 'Complete 10 course lessons',
+  ach_thirty_lessons: 'Complete 30 course lessons',
+  ach_perfect_lesson: 'Complete 3 lessons with zero mistakes',
+  ach_treasure_hunter: 'Open 5 Blessing Chests on the path',
+  ach_xp_500: 'Reach 500 total XP',
+  ach_xp_2500: 'Reach 2,500 total XP',
+  ach_xp_10000: 'Reach 10,000 total XP',
+  ach_voice_10: 'Listen to 10 Russian verses or words',
+  ach_voice_50: 'Listen to 50 spoken verses or phrases',
+  ach_voice_200: 'Listen to 200 spoken verses or words',
+  ach_game_first: 'Play 3 mini-game rounds',
+  ach_game_variety: 'Try 5 different mini-games',
+  ach_game_master: 'Play 25 mini-games',
+  ach_combo_8: 'Reach an 8-answer combo streak',
+  ach_srs_15: 'Collect 15 cards in your SRS deck',
+  ach_srs_60: 'Collect 60 cards in your SRS deck',
+  ach_notes_5: 'Highlight or annotate 5 Bible verses',
+  ach_avatar_collector: 'Unlock 35 Hero Studio items',
+  ach_streak_3: 'Maintain a 3-day study streak',
+  ach_streak_7: 'Maintain a 7-day study streak',
+  ach_streak_30: 'Reach a 30-day study streak',
+  ach_fellowship: 'Have 2 or more friends in Fellowship',
+  ach_manna_daily: 'Complete a Daily Manna card',
+};
+
+const QUEST_ZH: Record<string, {title: string; desc: string}> = {
+  q_daily_xp_30: {title: '每日火花', desc: '今日获得 30 XP'},
+  q_daily_xp_80: {title: '深度研读', desc: '今日获得 80 XP'},
+  q_daily_manna: {title: '清晨经文', desc: '完成今日吗哪灵修'},
+  q_daily_audio: {title: '聆听发音', desc: '收听 3 次经文朗读'},
+  q_daily_mix: {title: '脑力训练', desc: '完成至少 1 局小游戏或每日挑战'},
+};
+
+const QUEST_EN_DESC: Record<string, string> = {
+  q_daily_xp_30: 'Earn 30 XP today',
+  q_daily_xp_80: 'Earn 80 XP today',
+  q_daily_manna: 'Open and complete Daily Manna',
+  q_daily_audio: 'Listen to verse audio 3 times',
+  q_daily_mix: 'Play at least 1 mini-game or Daily Mix',
+};
+
+export function getRankTitle(r: RankDef, lang: 'en' | 'ru' | 'zh'): string {
+  if (lang === 'ru') return r.titleRu;
+  if (lang === 'zh') return RANK_ZH[r.index] ?? r.titleEn;
+  return r.titleEn;
+}
+
+export function getLeagueName(tier: LeagueTierDef, lang: 'en' | 'ru' | 'zh'): string {
+  if (lang === 'ru') return tier.nameRu;
+  if (lang === 'zh') return LEAGUE_ZH[tier.id] ?? tier.nameEn;
+  return tier.nameEn;
+}
+
+export function getAchievementCopy(ach: AchievementDef, lang: 'en' | 'ru' | 'zh'): {title: string; desc: string} {
+  if (lang === 'ru') return {title: ach.titleRu, desc: ach.descRu};
+  if (lang === 'zh') return ACH_ZH[ach.id] ?? {title: ach.titleEn, desc: ACH_EN_DESC[ach.id] ?? ach.descRu};
+  return {title: ach.titleEn, desc: ACH_EN_DESC[ach.id] ?? ach.descRu};
+}
+
+export function getQuestCopy(q: DailyQuestDef, lang: 'en' | 'ru' | 'zh'): {title: string; desc: string} {
+  if (lang === 'ru') return {title: q.titleRu, desc: q.descRu};
+  if (lang === 'zh') return QUEST_ZH[q.id] ?? {title: q.titleEn, desc: QUEST_EN_DESC[q.id] ?? q.descRu};
+  return {title: q.titleEn, desc: QUEST_EN_DESC[q.id] ?? q.descRu};
+}

@@ -355,37 +355,6 @@ export const LessonPlayer: React.FC<Props> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-[#6B6153] dark:text-[#A9A093]">
-            <Volume2 className="w-3.5 h-3.5" />
-            {settings.ttsEngine === 'edge-tts' ? (
-              <select
-                value={settings.edgeVoice ?? 'ru-RU-SvetlanaNeural'}
-                onChange={(e) => updateSettings({edgeVoice: e.target.value as EdgeVoiceId})}
-                className="rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] px-2 py-1 text-xs font-medium text-[#24211C] dark:text-[#F3EFE6]"
-                aria-label="Edge TTS narrator"
-              >
-                {EDGE_VOICES.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.nameRu}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <select
-                value={settings.geminiVoice}
-                onChange={(e) => updateSettings({geminiVoice: e.target.value as typeof settings.geminiVoice})}
-                className="rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] px-2 py-1 text-xs font-medium text-[#24211C] dark:text-[#F3EFE6]"
-                aria-label="Voice narrator"
-              >
-                {GEMINI_VOICES.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            )}
-          </label>
-
-          <label className="flex items-center gap-1.5 text-[#6B6153] dark:text-[#A9A093]">
             <Music className="w-3.5 h-3.5" />
             <select
               value={settings.ambientSound}

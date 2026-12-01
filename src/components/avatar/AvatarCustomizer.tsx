@@ -10,6 +10,7 @@ import {
 import {BiblicalAvatar} from './BiblicalAvatar';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 import {useApp} from '../../store/AppContext';
+import {pickL} from '../../utils/i18n';
 
 interface Props {
   avatar: AvatarConfig;
@@ -19,39 +20,29 @@ interface Props {
 
 type StudioTab = 'character' | 'robe' | 'frame' | 'accessory' | 'aura' | 'pet' | 'title';
 
-const TABS: Array<{key: StudioTab; label: string}> = [
-  {key: 'character', label: 'Герой'},
-  {key: 'robe', label: 'Одеяние'},
-  {key: 'frame', label: 'Рамка'},
-  {key: 'accessory', label: 'Реликвия'},
-  {key: 'aura', label: 'Аура'},
-  {key: 'pet', label: 'Спутник'},
-  {key: 'title', label: 'Титул'},
-];
-
 const BG_PALETTES = [
-  {name: 'Шалфей', hex: '#E9F5EE'},
-  {name: 'Пергамент', hex: '#F6EEDF'},
-  {name: 'Лазурь', hex: '#E3F1F8'},
-  {name: 'Закат', hex: '#FCE8D5'},
-  {name: 'Лаванда', hex: '#EEEAF8'},
-  {name: 'Ночь', hex: '#23312B'},
+  {en: 'Sage', ru: 'Шалфей', zh: '鼠尾草', hex: '#E9F5EE'},
+  {en: 'Parchment', ru: 'Пергамент', zh: '羊皮纸', hex: '#F6EEDF'},
+  {en: 'Azure', ru: 'Лазурь', zh: '天蓝', hex: '#E3F1F8'},
+  {en: 'Sunset', ru: 'Закат', zh: '日落', hex: '#FCE8D5'},
+  {en: 'Lavender', ru: 'Лаванда', zh: '薰衣草', hex: '#EEEAF8'},
+  {en: 'Night', ru: 'Ночь', zh: '深夜', hex: '#23312B'},
 ];
 
 const SKIN_TONES = [
-  {name: 'Светлый', hex: '#F5D6BA'},
-  {name: 'Персиковый', hex: '#E9BE9A'},
-  {name: 'Оливковый', hex: '#D8A47F'},
-  {name: 'Смуглый', hex: '#B87E57'},
-  {name: 'Тёмный', hex: '#7A4E33'},
+  {en: 'Fair', ru: 'Светлый', zh: '白皙', hex: '#F5D6BA'},
+  {en: 'Peach', ru: 'Персиковый', zh: '浅暖', hex: '#E9BE9A'},
+  {en: 'Olive', ru: 'Оливковый', zh: '橄榄', hex: '#D8A47F'},
+  {en: 'Tan', ru: 'Смуглый', zh: '小麦', hex: '#B87E57'},
+  {en: 'Deep', ru: 'Тёмный', zh: '深棕', hex: '#7A4E33'},
 ];
 
 const HAIR_COLORS = [
-  {name: 'Каштан', hex: '#4A3426'},
-  {name: 'Ворон', hex: '#1E1B1A'},
-  {name: 'Пшеница', hex: '#C99A4E'},
-  {name: 'Рыжий', hex: '#9D4A28'},
-  {name: 'Серебро', hex: '#A5ADB0'},
+  {en: 'Chestnut', ru: 'Каштан', zh: '栗棕', hex: '#4A3426'},
+  {en: 'Raven', ru: 'Ворон', zh: '乌黑', hex: '#1E1B1A'},
+  {en: 'Wheat', ru: 'Пшеница', zh: '麦金', hex: '#C99A4E'},
+  {en: 'Auburn', ru: 'Рыжий', zh: '红棕', hex: '#9D4A28'},
+  {en: 'Silver', ru: 'Серебро', zh: '银白', hex: '#A5ADB0'},
 ];
 
 const RARITY_STYLES: Record<NonNullable<AvatarItem['rarity']>, string> = {
@@ -62,10 +53,22 @@ const RARITY_STYLES: Record<NonNullable<AvatarItem['rarity']>, string> = {
 };
 
 export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange}) => {
-  const {profile, unlockAvatarItemWithTalents} = useApp();
+  const {profile, settings, unlockAvatarItemWithTalents} = useApp();
   const [tab, setTab] = useState<StudioTab>('character');
   const unlockedSet = new Set(unlockedIds);
   const talents = profile.talents ?? 0;
+  const lang = settings.uiLang;
+  const L = (en: string, ru: string, zh: string) => pickL(lang, en, ru, zh);
+
+  const TABS: Array<{key: StudioTab; label: string}> = [
+    {key: 'character', label: L('Hero', 'Герой', '角色')},
+    {key: 'robe', label: L('Attire', 'Одеяние', '服饰')},
+    {key: 'frame', label: L('Frame', 'Рамка', '边框')},
+    {key: 'accessory', label: L('Relic', 'Реликвия', '圣物')},
+    {key: 'aura', label: L('Aura', 'Аура', '光环')},
+    {key: 'pet', label: L('Companion', 'Спутник', '伙伴')},
+    {key: 'title', label: L('Title', 'Титул', '头衔')},
+  ];
 
   const activeStyle: AvatarStyleId = avatar.style ?? 'classic';
   const activeTitle = HERO_TITLES.find((t) => t.id === (avatar.titleId ?? 'title_wayfarer')) ?? HERO_TITLES[0];
@@ -112,7 +115,6 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
 
   return (
     <div className="surface-card p-5 sm:p-6 space-y-6">
-      {/* Top Hero Stage + Style Switcher */}
       <div className="flex flex-col lg:flex-row gap-6 items-center lg:items-start">
         {/* Live Preview Pedestal */}
         <div className="w-full lg:w-64 shrink-0 p-5 rounded-3xl bg-gradient-to-b from-[#F8F3E6] to-[#EFE6D2] dark:from-[#1B2520] dark:to-[#131B17] border border-[#E5DAC2] dark:border-[#2C3A32] flex flex-col items-center text-center gap-3">
@@ -126,16 +128,18 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
               style={{backgroundColor: activeTitle.color}}
             >
               <Sparkles className="w-3 h-3" />
-              <span>{activeTitle.titleRu}</span>
+              <span>{lang === 'ru' ? activeTitle.titleRu : activeTitle.titleEn}</span>
             </div>
             <div className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums pt-0.5">
-              Открыто: <strong>{unlockedIds.length}</strong> / {AVATAR_CATALOG.length}
+              {L('Unlocked', 'Открыто', '已解锁')}: <strong>{unlockedIds.length}</strong> / {AVATAR_CATALOG.length}
             </div>
           </div>
 
           <div className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFFDF8] dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#2C3A32] text-xs font-bold text-[#B87A24] dark:text-[#F3C86B]">
             <Coins className="w-4 h-4 shrink-0" />
-            <span className="tabular-nums">{talents} Талантов</span>
+            <span className="tabular-nums">
+              {talents} {L('Talents', 'Талантов', '金币')}
+            </span>
           </div>
 
           <div className="grid grid-cols-2 gap-2 w-full pt-1">
@@ -145,7 +149,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
               className="btn-primary text-xs py-2 px-3 flex items-center justify-center gap-1.5"
             >
               <Dices className="w-3.5 h-3.5" />
-              <span>Случайно</span>
+              <span>{L('Random', 'Случайно', '随机')}</span>
             </button>
             <button
               type="button"
@@ -156,21 +160,18 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
               className="btn-secondary text-xs py-2 px-3 flex items-center justify-center gap-1.5"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Сброс</span>
+              <span>{L('Reset', 'Сброс', '重置')}</span>
             </button>
           </div>
         </div>
 
-        {/* Right Controls: Style Switcher, Colors/Seed & Tabs */}
+        {/* Right Controls */}
         <div className="flex-1 w-full space-y-5 min-w-0">
-          {/* 1. Art Style Switcher (7 Free Styles!) */}
+          {/* Art Style Switcher */}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[#6B766C] dark:text-[#98A69C]">
-                Стиль персонажа (все открыты)
-              </span>
-              <span className="text-[11px] font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
-                {AVATAR_STYLES.find((s) => s.id === activeStyle)?.descRu}
+                {L('Character Style (all unlocked)', 'Стиль персонажа (все открыты)', '角色风格（全部已解锁）')}
               </span>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -190,7 +191,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
                         : 'border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#2D6A4F]'
                     }`}
                   >
-                    <span>{st.nameRu}</span>
+                    <span>{lang === 'ru' ? st.nameRu : st.nameEn}</span>
                     <span
                       className={`text-[9px] px-1.5 py-0.2 rounded-full ${
                         selected ? 'bg-white/20 text-white' : 'bg-[#EFE7D4] dark:bg-[#222C26] text-[#6B766C]'
@@ -204,16 +205,18 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
             </div>
           </div>
 
-          {/* 2. Seed Generator + Custom Colors Bar */}
+          {/* Seed & Color Customization */}
           <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-3">
             {activeStyle !== 'classic' && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-[#556157] dark:text-[#A4B2A8]">Вариация внешности:</span>
+                <span className="text-xs font-semibold text-[#556157] dark:text-[#A4B2A8]">
+                  {L('Seed:', 'Вариация:', '外观种子:')}
+                </span>
                 <input
                   type="text"
                   value={avatar.seed ?? ''}
                   onChange={(e) => onChange({...avatar, seed: e.target.value})}
-                  placeholder="Любое слово или имя..."
+                  placeholder={L('Any word or name...', 'Любое слово или имя...', '输入任意词语...')}
                   className="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#1A201D] text-xs font-mono"
                 />
                 <button
@@ -225,7 +228,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
                   className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5"
                 >
                   <Dices className="w-3.5 h-3.5" />
-                  <span>Новое лицо</span>
+                  <span>{L('New Face', 'Новое лицо', '随机面孔')}</span>
                 </button>
               </div>
             )}
@@ -233,12 +236,12 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
             <div className="flex flex-wrap items-center gap-4 text-xs">
               <div className="flex items-center gap-1.5">
                 <Palette className="w-3.5 h-3.5 text-[#6B766C]" />
-                <span className="font-semibold">Фон:</span>
+                <span className="font-semibold">{L('Bg:', 'Фон:', '背景:')}</span>
                 {BG_PALETTES.map((c) => (
                   <button
                     key={c.hex}
                     type="button"
-                    title={c.name}
+                    title={L(c.en, c.ru, c.zh)}
                     onClick={() => {
                       playTapSound();
                       onChange({...avatar, bgColor: c.hex});
@@ -252,12 +255,12 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="font-semibold">Кожа:</span>
+                <span className="font-semibold">{L('Skin:', 'Кожа:', '肤色:')}</span>
                 {SKIN_TONES.map((c) => (
                   <button
                     key={c.hex}
                     type="button"
-                    title={c.name}
+                    title={L(c.en, c.ru, c.zh)}
                     onClick={() => {
                       playTapSound();
                       onChange({...avatar, skinColor: c.hex});
@@ -271,12 +274,12 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="font-semibold">Волосы:</span>
+                <span className="font-semibold">{L('Hair:', 'Волосы:', '发色:')}</span>
                 {HAIR_COLORS.map((c) => (
                   <button
                     key={c.hex}
                     type="button"
-                    title={c.name}
+                    title={L(c.en, c.ru, c.zh)}
                     onClick={() => {
                       playTapSound();
                       onChange({...avatar, hairColor: c.hex});
@@ -291,7 +294,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
             </div>
           </div>
 
-          {/* 3. Category Tabs */}
+          {/* Category Tabs */}
           <div className="inline-flex gap-1 p-1 rounded-xl bg-[#F3ECD9] dark:bg-[#222C26] overflow-x-auto max-w-full">
             {TABS.map((t) => (
               <button
@@ -312,7 +315,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
             ))}
           </div>
 
-          {/* 4. Item Cards Grid */}
+          {/* Items Grid */}
           {tab === 'title' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {HERO_TITLES.map((title) => {
@@ -333,9 +336,11 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
                   >
                     <div>
                       <div className="text-sm font-bold" style={{color: title.color}}>
-                        {title.titleRu}
+                        {lang === 'ru' ? title.titleRu : title.titleEn}
                       </div>
-                      <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">{title.titleEn}</div>
+                      <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">
+                        {lang === 'ru' ? title.titleEn : title.titleRu}
+                      </div>
                     </div>
                     {isSelected && <Check className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93]" />}
                   </button>
@@ -384,7 +389,9 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
                             background: `linear-gradient(135deg, ${item.colorPrimary}, ${item.colorSecondary})`,
                           }}
                         />
-                        <span className="text-xs sm:text-sm font-semibold truncate">{item.nameRu}</span>
+                        <span className="text-xs sm:text-sm font-semibold truncate">
+                          {lang === 'ru' ? item.nameRu : item.nameEn}
+                        </span>
                       </div>
                       <span
                         className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-full ${RARITY_STYLES[rarity]}`}
@@ -395,7 +402,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
 
                     {isUnlocked ? (
                       <p className="text-[11px] text-[#6B766C] dark:text-[#98A69C] leading-tight">
-                        {isSelected ? 'Выбрано' : item.nameEn}
+                        {isSelected ? L('Selected', 'Выбрано', '已选') : L('Unlocked', 'Открыто', '已解锁')}
                       </p>
                     ) : (
                       <button
@@ -409,7 +416,9 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
                         }`}
                       >
                         <Unlock className="w-3 h-3" />
-                        <span>Открыть · {cost}</span>
+                        <span>
+                          {L('Unlock', 'Открыть', '解锁')} · {cost}
+                        </span>
                       </button>
                     )}
 

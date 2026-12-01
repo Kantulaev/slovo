@@ -19,9 +19,10 @@ import {
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {ProfileSection} from '../../types';
-import {getLeagueForXp, getLevelInfo, HERO_TITLES, MAX_LEVEL, RANKS} from '../../data/progression';
+import {getLeagueForXp, getLeagueName, getLevelInfo, getRankTitle, HERO_TITLES, MAX_LEVEL, RANKS} from '../../data/progression';
 import {DEVOTIONAL_JOURNEYS} from '../../data/studyData';
 import {getTodayKey} from '../../utils/srsAlgorithm';
+import {pickL} from '../../utils/i18n';
 import {BiblicalAvatar} from '../avatar/BiblicalAvatar';
 import {AvatarCustomizer} from '../avatar/AvatarCustomizer';
 import {GamificationPanel} from '../gamification/GamificationPanel';
@@ -72,6 +73,9 @@ export const ProfileView: React.FC = () => {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(profile.displayName);
   const [showShareCard, setShowShareCard] = useState(false);
+
+  const lang = settings.uiLang;
+  const L = (en: string, ru: string, zh: string) => pickL(lang, en, ru, zh);
 
   const levelInfo = getLevelInfo(profile.xp);
   const last28 = useMemo(() => getLast28Days(), []);
@@ -199,7 +203,7 @@ export const ProfileView: React.FC = () => {
 
                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
                   <span>
-                    Уровень {levelInfo.level} / {MAX_LEVEL} · {levelInfo.rank.titleRu}
+                    {L('Level', 'Уровень', '等级')} {levelInfo.level} / {MAX_LEVEL} · {getRankTitle(levelInfo.rank, lang)}
                   </span>
                   <span
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold text-white"
@@ -209,11 +213,13 @@ export const ProfileView: React.FC = () => {
                     }}
                   >
                     <Sparkles className="w-3 h-3" />
-                    {(HERO_TITLES.find((t) => t.id === (profile.avatar.titleId ?? 'title_wayfarer')) ?? HERO_TITLES[0]).titleRu}
+                    {lang === 'ru'
+                      ? (HERO_TITLES.find((t) => t.id === (profile.avatar.titleId ?? 'title_wayfarer')) ?? HERO_TITLES[0]).titleRu
+                      : (HERO_TITLES.find((t) => t.id === (profile.avatar.titleId ?? 'title_wayfarer')) ?? HERO_TITLES[0]).titleEn}
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#FDF4E2] dark:bg-[#2B2111] text-[#B87A24] dark:text-[#F3C86B]">
                     <Coins className="w-3 h-3" />
-                    {profile.talents ?? 0} Талантов
+                    {profile.talents ?? 0} {L('Talents', 'Талантов', '金币')}
                   </span>
                 </div>
 
@@ -294,7 +300,8 @@ export const ProfileView: React.FC = () => {
             <div className="surface-card p-5 space-y-3 md:col-span-2">
               <div className="flex items-center justify-between text-xs text-[#6B766C] dark:text-[#98A69C]">
                 <span className="font-semibold text-[#222B24] dark:text-[#F4EFE6]">
-                  Прогресс уровня ({levelInfo.level} / {MAX_LEVEL}) · Лига: {getLeagueForXp(profile.xp).nameRu}
+                  {L('Level Progress', 'Прогресс уровня', '等级进度')} ({levelInfo.level} / {MAX_LEVEL}) ·{' '}
+                  {getLeagueName(getLeagueForXp(profile.xp), lang)}
                 </span>
                 <span className="tabular-nums">
                   {profile.xp} / {levelInfo.nextThreshold} XP
@@ -370,7 +377,9 @@ export const ProfileView: React.FC = () => {
 
           {/* Customizable Hero Avatar Studio */}
           <section className="space-y-3">
-            <h2 className="font-serif text-xl font-bold">Студия Героя · Свободная кастомизация</h2>
+            <h2 className="font-serif text-xl font-bold">
+              {L('Hero Studio · Full Customization', 'Студия Героя · Свободная кастомизация', '英雄工作室 · 自由装扮')}
+            </h2>
             <AvatarCustomizer
               avatar={profile.avatar}
               unlockedIds={profile.unlockedAvatarItems}
@@ -385,7 +394,9 @@ export const ProfileView: React.FC = () => {
           <section className="surface-card p-5 space-y-3">
             <div className="flex items-center gap-2">
               <Award className="w-5 h-5 text-[#D98A2B] dark:text-[#E7AD56]" />
-              <h2 className="font-serif text-lg font-bold">12 рангов паломника</h2>
+              <h2 className="font-serif text-lg font-bold">
+                {L('12 Pilgrim Ranks', '12 рангов паломника', '12 个成长称号')}
+              </h2>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
               {RANKS.map((r) => {
@@ -400,10 +411,11 @@ export const ProfileView: React.FC = () => {
                     }`}
                   >
                     <div className="font-semibold" style={{color: reached ? r.badgeColor : undefined}}>
-                      {r.titleRu}
+                      {getRankTitle(r, lang)}
                     </div>
-                    <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">{r.titleEn}</div>
-                    <div className="text-[#6B766C] dark:text-[#98A69C] tabular-nums">Ур. {r.minLevel}+</div>
+                    <div className="text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+                      {L('Lvl', 'Ур.', '级')} {r.minLevel}+
+                    </div>
                   </div>
                 );
               })}

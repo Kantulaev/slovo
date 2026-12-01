@@ -246,12 +246,8 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
     const voices = synth.getVoices();
     const preferred =
       (opts?.voiceName && voices.find((v) => v.name === opts.voiceName)) ||
-      voices.find(
-        (v) =>
-          v.lang.toLowerCase().startsWith('ru') &&
-          /svetlana|dmitry|dariya|microsoft.*natural|online.*russian/i.test(v.name)
-      ) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('ru') && /milena|yuri|katya|siri|google|irina/i.test(v.name)) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('ru') && /google/i.test(v.name)) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('ru') && /milena|yuri|katya|siri|irina/i.test(v.name)) ||
       voices.find((v) => v.lang.toLowerCase().startsWith('ru'));
     if (preferred) utterance.voice = preferred;
 
