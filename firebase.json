@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "thewordslovo",
     "public": "dist",
     "ignore": [
       "firebase.json",
