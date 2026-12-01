@@ -582,6 +582,27 @@ export const SettingsView: React.FC = () => {
             </label>
           )}
         </div>
+
+        {settings.ttsEngine === 'edge-tts' && (
+          <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] space-y-2">
+            <label className="block space-y-1 text-xs">
+              <span className="font-semibold block">
+                Edge TTS Server / Cloudflare Worker URL (для статического хостинга Firebase)
+              </span>
+              <input
+                type="url"
+                value={settings.edgeTtsUrl ?? ''}
+                onChange={(e) => updateSettings({edgeTtsUrl: e.target.value})}
+                placeholder="По умолчанию /api/edge/tts (или https://ваш-worker.workers.dev)"
+                className="w-full px-3 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono"
+              />
+            </label>
+            <p className="text-[11px] text-[#6B766C] dark:text-[#98A69C] leading-relaxed">
+              На локальном сервере (<code>npm run dev</code>) <code>/api/edge/tts</code> работает сразу. На статическом{' '}
+              <code>thewordslovo.web.app</code> без указания Worker URL браузер автоматически переходит на встроенный Web Speech API, так как Microsoft блокирует прямые CORS/WebSocket запросы из браузера. В репозитории лежит готовый бесплатный <code>cloudflare-edge-tts-worker.js</code>.
+            </p>
+          </div>
+        )}
       </section>
 
       {/* Cloud Sync, Backups & Offline Audio Cache */}

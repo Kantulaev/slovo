@@ -238,6 +238,7 @@ export interface AppSettings {
   ambientVolume: number;
   ttsEngine: TtsEngine;
   edgeVoice: EdgeVoiceId;
+  edgeTtsUrl?: string;
   geminiVoice: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
   ttsRate: number;
   ttsVoiceName: string;

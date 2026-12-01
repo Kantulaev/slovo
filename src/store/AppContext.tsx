@@ -26,7 +26,7 @@ import {
   getLevelInfo,
 } from '../data/progression';
 import {AvatarItem} from '../types';
-import {setAudioPlayedListener, setDefaultEdgeVoice} from '../services/speechService';
+import {setAudioPlayedListener, setCustomEdgeTtsUrl, setDefaultEdgeVoice} from '../services/speechService';
 import {fireLessonConfetti} from '../utils/celebrationFx';
 import {db, loadStoredProfile, loadStoredSettings, saveStoredProfile, saveStoredSettings} from '../db/dexieDb';
 import {
@@ -474,7 +474,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     root.dataset.uiScale = settings.uiScale ?? 'normal';
     setSoundEffectsEnabled(settings.soundEffects);
     setDefaultEdgeVoice(settings.edgeVoice ?? 'ru-RU-SvetlanaNeural');
-  }, [settings.theme, settings.uiLang, settings.uiScale, settings.soundEffects, settings.edgeVoice]);
+    setCustomEdgeTtsUrl(settings.edgeTtsUrl);
+  }, [settings.theme, settings.uiLang, settings.uiScale, settings.soundEffects, settings.edgeVoice, settings.edgeTtsUrl]);
 
   const t = useCallback((key: I18nKey) => translate(settings.uiLang, key), [settings.uiLang]);
 

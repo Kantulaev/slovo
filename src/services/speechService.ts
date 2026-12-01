@@ -31,6 +31,22 @@ export function setDefaultEdgeVoice(v: EdgeVoiceId): void {
   defaultEdgeVoice = v;
 }
 
+let customEdgeTtsUrl = '';
+export function setCustomEdgeTtsUrl(url?: string): void {
+  const next = (url ?? '').trim().replace(/\/+$/, '');
+  if (next !== customEdgeTtsUrl) {
+    customEdgeTtsUrl = next;
+    edgeBackendUnavailableUntil = 0;
+  }
+}
+
+export function getEdgeTtsEndpoint(): string {
+  if (customEdgeTtsUrl) return customEdgeTtsUrl;
+  const envUrl = (import.meta as unknown as {env?: Record<string, string | undefined>}).env?.VITE_EDGE_TTS_URL;
+  if (envUrl && envUrl.trim()) return envUrl.trim().replace(/\/+$/, '');
+  return '/api/edge/tts';
+}
+
 // Safari / WebKit detection for audio & speechSynthesis quirks
 const isWebKitSafari = (): boolean => {
   if (typeof navigator === 'undefined') return false;
@@ -408,16 +424,18 @@ async function fetchEdgeTtsPayload(
   if (Date.now() < edgeBackendUnavailableUntil) return null;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
 
+  const endpoint = getEdgeTtsEndpoint();
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timeoutId = controller ? window.setTimeout(() => controller.abort(), 8500) : null;
   try {
-    const res = await fetch('/api/edge/tts', {
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({text: clean, voice, rate, slow}),
       signal: controller?.signal,
     });
-    if (res.status === 404 || res.status === 405) {
+    const contentType = res.headers.get('content-type') || '';
+    if (res.status === 404 || res.status === 405 || !contentType.includes('application/json')) {
       edgeBackendUnavailableUntil = Date.now() + 10 * 60_000;
       return null;
     }
