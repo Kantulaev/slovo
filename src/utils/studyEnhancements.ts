@@ -3,6 +3,7 @@ import {DAILY_MANNA_ITEMS, DailyMannaItem} from '../data/studyData';
 import {SEED_VERSES} from '../data/seedVerses';
 import {formatVerseRef} from '../data/books';
 import {normalizeRussianForCompare} from './russianLinguistics';
+import {findCrossVerseExamplesFast} from '../services/offlineBibleEngine';
 
 /** Deterministic Daily Manna verse selector based on YYYY-MM-DD key */
 export function getDailyMannaForDate(dateKey: string): DailyMannaItem {
@@ -112,6 +113,9 @@ export function findCrossVerseExamples(
   excludeRef: string,
   limit = 2
 ): Array<{refEn: string; ru: string; en: string}> {
+  const fastHits = findCrossVerseExamplesFast(russianWord, excludeRef, limit);
+  if (fastHits.length > 0) return fastHits;
+
   const norm = normalizeRussianForCompare(russianWord);
   if (norm.length < 3) return [];
   const stem = norm.length >= 5 ? norm.slice(0, Math.min(norm.length - 1, 5)) : norm;

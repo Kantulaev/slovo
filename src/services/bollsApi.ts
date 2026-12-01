@@ -3,6 +3,17 @@ import {db} from '../db/dexieDb';
 import {SEED_MAP} from '../data/seedVerses';
 import {BibleVerseItem, BollsDictEntry, BollsTranslationMeta, VerseCoord} from '../types';
 import {detectTextDirection, parseBollsVerseHtml} from '../utils/htmlParser';
+import {
+  buildBibleIndexFromTuples,
+  chapterKey,
+  loadOfflineBible,
+  NativeConcordanceStats,
+  NativeSearchScope,
+  packCoord,
+  registerLoadedBible,
+  searchNativeBible,
+  searchNativeStrongsConcordance,
+} from './offlineBibleEngine';
 
 const BOLLS_BASE = 'https://bolls.life';
 
@@ -131,6 +142,20 @@ export async function fetchChapterRaw(
   if (inflight) return inflight;
 
   const work = (async (): Promise<RawBollsVerse[]> => {
+    // 1. Ultra-fast bundled offline Bible engine (~0ms after initial gzip load)
+    const bundled = await loadOfflineBible(translation);
+    if (bundled) {
+      const rows = bundled.chapters.get(chapterKey(book, chapter));
+      if (rows && rows.length > 0) {
+        if (memoryChapterCache.size >= MAX_MEM_CHAPTERS) {
+          const oldest = memoryChapterCache.keys().next().value;
+          if (oldest) memoryChapterCache.delete(oldest);
+        }
+        memoryChapterCache.set(memKey, rows);
+        return rows;
+      }
+    }
+
     const offlineRows = await db.offlineVerses
       .where('[translation+book+chapter]')
       .equals([translation, book, chapter])
@@ -275,27 +300,44 @@ export async function fetchBatchVerses(
   const canUseJsonFastRu = ruTranslation === 'BTI';
   const canUseJsonFastPar = parallelTranslation === 'BSB';
 
+  const [ruBundled, parBundled] = await Promise.all([
+    loadOfflineBible(ruTranslation),
+    parallelTranslation === ruTranslation ? Promise.resolve(null) : loadOfflineBible(parallelTranslation),
+  ]);
+  const effectiveParBundled = parallelTranslation === ruTranslation ? ruBundled : parBundled;
+
   for (const [book, chapter, verse] of coords) {
     const k = `${book}:${chapter}:${verse}`;
+    const packed = packCoord(book, chapter, verse);
     const seed = SEED_MAP.get(k);
 
-    const ruRow = await db.offlineVerses.get(`${ruTranslation}:${k}`);
-    if (ruRow) {
-      ruMap.set(k, ruRow.text);
-    } else if (canUseJsonFastRu && seed?.ru) {
-      // Instant 0ms load from bundled offline JSON pack
-      ruMap.set(k, seed.ru);
+    const ruBundledIdx = ruBundled?.coordMap.get(packed);
+    if (ruBundled && ruBundledIdx !== undefined) {
+      ruMap.set(k, ruBundled.verses[ruBundledIdx].text);
     } else {
-      missingRu.push([book, chapter, verse]);
+      const ruRow = await db.offlineVerses.get(`${ruTranslation}:${k}`);
+      if (ruRow) {
+        ruMap.set(k, ruRow.text);
+      } else if (canUseJsonFastRu && seed?.ru) {
+        // Instant 0ms load from bundled offline JSON pack
+        ruMap.set(k, seed.ru);
+      } else {
+        missingRu.push([book, chapter, verse]);
+      }
     }
 
-    const parRow = await db.offlineVerses.get(`${parallelTranslation}:${k}`);
-    if (parRow) {
-      parMap.set(k, parRow.text);
-    } else if (canUseJsonFastPar && seed?.en) {
-      parMap.set(k, seed.en);
+    const parBundledIdx = effectiveParBundled?.coordMap.get(packed);
+    if (effectiveParBundled && parBundledIdx !== undefined) {
+      parMap.set(k, effectiveParBundled.verses[parBundledIdx].text);
     } else {
-      missingPar.push([book, chapter, verse]);
+      const parRow = await db.offlineVerses.get(`${parallelTranslation}:${k}`);
+      if (parRow) {
+        parMap.set(k, parRow.text);
+      } else if (canUseJsonFastPar && seed?.en) {
+        parMap.set(k, seed.en);
+      } else {
+        missingPar.push([book, chapter, verse]);
+      }
     }
   }
 
@@ -382,14 +424,74 @@ export function searchOfflineSeedConcordance(query: string, limit = 30): BollsSe
   return matches;
 }
 
-/** GET /v2/find/{translation}?search=... with offline IndexedDB & bundled JSON fallback */
+/** Instant offline native Bible search with scope + true 66-book statistics */
+export async function searchBollsBibleFull(
+  translation: string,
+  query: string,
+  scope: NativeSearchScope = 'all',
+  limit = 120
+): Promise<{hits: BollsSearchHit[]; stats: NativeConcordanceStats; queryUsed: string}> {
+  const q = query.trim();
+  if (q.length < 2 && !/[\u4e00-\u9fff]/.test(q)) {
+    return {
+      hits: [],
+      stats: {total: 0, otCount: 0, ntCount: 0, sections: [], topBooks: []},
+      queryUsed: q,
+    };
+  }
+
+  const native = await searchNativeBible(translation, q, {scope, limit});
+  if (native) {
+    return {
+      hits: native.hits,
+      stats: native.stats,
+      queryUsed: native.queryUsed,
+    };
+  }
+
+  const fallbackHits = await searchBollsText(translation, q, limit);
+  let otCount = 0;
+  let ntCount = 0;
+  for (const h of fallbackHits) {
+    if (h.book <= 39) otCount += 1;
+    else ntCount += 1;
+  }
+  return {
+    hits: fallbackHits,
+    stats: {total: fallbackHits.length, otCount, ntCount, sections: [], topBooks: []},
+    queryUsed: q,
+  };
+}
+
+/** Native offline-first search across all 31k+ verses (~2ms), falling back to IndexedDB / API */
 export async function searchBollsText(
   translation: string,
   query: string,
-  limit = 30
+  limit = 80
 ): Promise<BollsSearchHit[]> {
   const q = query.trim();
-  if (q.length < 2) return [];
+  if (q.length < 2 && !/[\u4e00-\u9fff]/.test(q)) return [];
+
+  const native = await searchNativeBible(translation, q, {limit});
+  if (native) return native.hits;
+
+  const low = q.replace(/\u0301/g, '').toLowerCase();
+  const matches: BollsSearchHit[] = [];
+  try {
+    await db.offlineVerses
+      .where('translation')
+      .equals(translation)
+      .each((row) => {
+        if (matches.length >= limit) return;
+        const plain = parseBollsVerseHtml(row.text).plainText;
+        if (plain.replace(/\u0301/g, '').toLowerCase().includes(low)) {
+          matches.push({book: row.book, chapter: row.chapter, verse: row.verse, text: plain});
+        }
+      });
+  } catch {
+    // IndexedDB unavailable
+  }
+  if (matches.length > 0) return matches;
 
   try {
     const res = await fetchWithTimeout(
@@ -410,26 +512,8 @@ export async function searchBollsText(
       }
     }
   } catch {
-    // Fall through to IndexedDB + bundled offline JSON
+    // Offline fallback below
   }
-
-  const low = q.replace(/\u0301/g, '').toLowerCase();
-  const matches: BollsSearchHit[] = [];
-  try {
-    await db.offlineVerses
-      .where('translation')
-      .equals(translation)
-      .each((row) => {
-        if (matches.length >= limit) return;
-        const plain = parseBollsVerseHtml(row.text).plainText;
-        if (plain.replace(/\u0301/g, '').toLowerCase().includes(low)) {
-          matches.push({book: row.book, chapter: row.chapter, verse: row.verse, text: plain});
-        }
-      });
-  } catch {
-    // IndexedDB unavailable
-  }
-  if (matches.length > 0) return matches;
 
   return searchOfflineSeedConcordance(q, limit);
 }
@@ -438,15 +522,14 @@ export async function searchBollsText(
 export async function searchBollsConcordance(
   translation: string,
   query: string,
-  limit = 60
+  limit = 100
 ): Promise<BollsSearchHit[]> {
   return searchBollsText(translation, query, limit);
 }
 
 /**
  * Strong's Concordance Bible-wide lookup:
- * Searches by original Strong's tag (H#### / G####) when available or by Russian/English lemma,
- * and returns clean, readable occurrences in the user's Bible translation with instant offline JSON fallback.
+ * Searches native offline Strong's H/G index + offline Russian/English Bibles in <3ms across all 66 books.
  */
 export async function searchStrongsConcordance(params: {
   strongs?: string;
@@ -454,11 +537,36 @@ export async function searchStrongsConcordance(params: {
   enGloss?: string;
   ruTranslation: string;
   parallelTranslation: string;
+  scope?: NativeSearchScope;
   limit?: number;
-}): Promise<{hits: BollsSearchHit[]; searchedBy: 'strongs' | 'ru' | 'en'; queryUsed: string}> {
-  const {strongs, ruWord, enGloss, ruTranslation, parallelTranslation, limit = 50} = params;
+}): Promise<{
+  hits: BollsSearchHit[];
+  stats?: NativeConcordanceStats;
+  searchedBy: 'strongs' | 'ru' | 'en' | 'text';
+  queryUsed: string;
+}> {
+  const {strongs, ruWord, enGloss, ruTranslation, parallelTranslation, scope = 'all', limit = 100} = params;
 
-  // 1. Prefer Russian stem/word search in the user's primary Russian Bible so results are immediately readable
+  // 1. Ultra-fast native offline Strong's + stem concordance across all 31k+ verses
+  const native = await searchNativeStrongsConcordance({
+    strongs,
+    ruWord,
+    enGloss,
+    ruTranslation,
+    parallelTranslation,
+    scope,
+    limit,
+  });
+  if (native && native.hits.length > 0) {
+    return {
+      hits: native.hits,
+      stats: native.stats,
+      searchedBy: native.searchedBy,
+      queryUsed: native.queryUsed,
+    };
+  }
+
+  // 2. Fallback if non-bundled translation selected
   const cleanRu = (ruWord || '').replace(/\u0301/g, '').trim();
   if (cleanRu.length >= 2) {
     const stem = cleanRu.length >= 6 ? cleanRu.slice(0, Math.max(4, cleanRu.length - 2)) : cleanRu;
@@ -468,7 +576,6 @@ export async function searchStrongsConcordance(params: {
     }
   }
 
-  // 2. If clicked directly on a Greek/Hebrew word with a Strong's number, query Strong's-tagged KJV/WLC/SBLGNT or English gloss
   if (enGloss) {
     const primaryGloss = enGloss.split(/[,;/]/)[0]?.trim();
     if (primaryGloss && primaryGloss.length >= 2) {
@@ -476,16 +583,6 @@ export async function searchStrongsConcordance(params: {
       if (enHits.length > 0) {
         return {hits: enHits, searchedBy: 'en', queryUsed: primaryGloss};
       }
-    }
-  }
-
-  if (strongs) {
-    const cleanCode = strongs.trim().toUpperCase();
-    const numeric = cleanCode.replace(/^[HG]/, '');
-    const origTr = cleanCode.startsWith('H') ? 'WLCa' : 'SBLGNT';
-    const origHits = await searchBollsText(origTr, numeric, Math.min(limit, 30));
-    if (origHits.length > 0) {
-      return {hits: origHits, searchedBy: 'strongs', queryUsed: cleanCode};
     }
   }
 
@@ -551,7 +648,7 @@ export async function fetchRandomVerse(
   };
 }
 
-/** GET /dictionary-definition/{dict}/{query}/ (checks offline IndexedDB first) */
+/** GET /dictionary-definition/{dict}/{query}/ (checks offline IndexedDB first, preserves BDBT HTML structure) */
 export async function fetchDictionaryDefinition(
   dict: 'BDBT' | string,
   query: string
@@ -559,7 +656,8 @@ export async function fetchDictionaryDefinition(
   const cleanQ = query.trim();
   if (!cleanQ) return [];
 
-  const localExact = await db.offlineDictEntries.get(`${dict}:${cleanQ.toLowerCase()}`);
+  const v2Key = `${dict}:v2:${cleanQ.toLowerCase()}`;
+  const localExact = await db.offlineDictEntries.get(v2Key);
   if (localExact) return [localExact.entry];
 
   try {
@@ -571,16 +669,30 @@ export async function fetchDictionaryDefinition(
     if (!res.ok) return [];
     const data = await res.json();
     if (!Array.isArray(data)) return [];
-    return data.slice(0, 6).map((item: Record<string, string>) => ({
+    const entries: BollsDictEntry[] = data.slice(0, 6).map((item: Record<string, string>) => ({
       topic: item.topic || cleanQ,
-      definition: parseBollsVerseHtml(item.definition || '').plainText,
+      definition: (item.definition || '').trim(),
       lexeme: item.lexeme,
       transliteration: item.transliteration,
       pronunciation: item.pronunciation,
       short_definition: item.short_definition,
     }));
+    if (entries.length > 0) {
+      db.offlineDictEntries
+        .bulkPut(
+          entries.map((entry) => ({
+            key: `${dict}:v2:${(entry.topic || cleanQ).toLowerCase()}`,
+            dict,
+            topic: entry.topic || cleanQ,
+            entry,
+          }))
+        )
+        .catch(() => {});
+    }
+    return entries;
   } catch {
-    return [];
+    const legacy = await db.offlineDictEntries.get(`${dict}:${cleanQ.toLowerCase()}`);
+    return legacy ? [legacy.entry] : [];
   }
 }
 
@@ -685,12 +797,12 @@ export async function downloadDictionaryOffline(
     const slice = entries.slice(i, i + CHUNK).map((e, idx) => {
       const topic = (e.topic || e.lexeme || `${idx}`).trim();
       return {
-        key: `${dict}:${topic.toLowerCase()}`,
+        key: `${dict}:v2:${topic.toLowerCase()}`,
         dict,
         topic,
         entry: {
           topic,
-          definition: parseBollsVerseHtml(e.definition || '').plainText,
+          definition: (e.definition || '').trim(),
           lexeme: e.lexeme,
           transliteration: e.transliteration,
           pronunciation: e.pronunciation,

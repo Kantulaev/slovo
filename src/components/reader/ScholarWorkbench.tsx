@@ -27,10 +27,15 @@ import {
   searchOfflineSeedConcordance,
   searchStrongsConcordance,
 } from '../../services/bollsApi';
+import {
+  buildStressInsensitiveHighlightRegex,
+  NativeConcordanceStats,
+} from '../../services/offlineBibleEngine';
 import {speakRussian} from '../../services/speechService';
 import {
   analyzeRussianGrammar,
   applyStressToSentence,
+  stripStress,
   stressWordInSentence,
   transliterateRussian,
 } from '../../utils/russianLinguistics';
@@ -77,12 +82,13 @@ interface Props {
 }
 
 function highlightMatch(text: string, query: string): React.ReactNode {
-  const clean = query.trim();
-  if (clean.length < 2) return text;
-  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+  const clean = query.replace(/\u0301/g, '').trim();
+  if (clean.length < 2 || /^[HG]\d+$/i.test(clean)) return text;
+  const rx = buildStressInsensitiveHighlightRegex(clean);
+  if (!rx) return text;
+  const parts = text.split(rx);
   return parts.map((p, i) =>
-    p.toLowerCase() === clean.toLowerCase() ? (
+    i % 2 === 1 ? (
       <mark
         key={i}
         className="bg-[#FCE8B2] dark:bg-[#4A3815] text-[#222B24] dark:text-[#FFF2CC] rounded px-0.5 font-semibold"
@@ -195,11 +201,13 @@ export const ScholarWorkbench: React.FC<Props> = ({
     };
   }, [lookupStrongsCode]);
 
-  // Bible-wide Strong's Concordance search
+  // Bible-wide Strong's Concordance search (offline native-speed engine)
   const [concLoading, setConcLoading] = useState(false);
   const [concHits, setConcHits] = useState<BollsSearchHit[]>([]);
+  const [concFullStats, setConcFullStats] = useState<NativeConcordanceStats | null>(null);
   const [concQueryUsed, setConcQueryUsed] = useState('');
   const [concScope, setConcScope] = useState<'all' | 'ot' | 'nt'>('all');
+  const [concLimit, setConcLimit] = useState(80);
 
   const bdbtPrimary = bdbtEntries[0];
   const conciseBdbtSummary = useMemo(
@@ -221,24 +229,17 @@ export const ScholarWorkbench: React.FC<Props> = ({
   );
 
   useEffect(() => {
+    setConcLimit(80);
+  }, [lookupStrongsCode, searchTriggerRu, searchTriggerEn]);
+
+  useEffect(() => {
     if (!hasActiveWordSelection) {
       setConcHits([]);
+      setConcFullStats(null);
       setConcQueryUsed('');
       return;
     }
     let alive = true;
-
-    // Instant 0ms local JSON matches so users see Bible occurrences right away (even offline)
-    const cleanSeedTerm = (searchTriggerRu || searchTriggerEn || '').replace(/\u0301/g, '').trim();
-    const seedStem =
-      cleanSeedTerm.length >= 6
-        ? cleanSeedTerm.slice(0, Math.max(4, cleanSeedTerm.length - 2))
-        : cleanSeedTerm;
-    const instantHits = seedStem.length >= 2 ? searchOfflineSeedConcordance(seedStem, 25) : [];
-    if (instantHits.length > 0) {
-      setConcHits(instantHits);
-      setConcQueryUsed(seedStem);
-    }
 
     setConcLoading(true);
     searchStrongsConcordance({
@@ -247,13 +248,21 @@ export const ScholarWorkbench: React.FC<Props> = ({
       enGloss: searchTriggerEn,
       ruTranslation: settings.ruTranslation,
       parallelTranslation: settings.parallelTranslation,
-      limit: 50,
+      scope: concScope,
+      limit: concLimit,
     })
       .then((res) => {
         if (!alive) return;
         if (res.hits.length > 0) {
           setConcHits(res.hits);
+          setConcFullStats(res.stats ?? null);
           setConcQueryUsed(res.queryUsed);
+        } else {
+          const cleanSeedTerm = (searchTriggerRu || searchTriggerEn || '').replace(/\u0301/g, '').trim();
+          const fallback = cleanSeedTerm.length >= 2 ? searchOfflineSeedConcordance(cleanSeedTerm, 25) : [];
+          setConcHits(fallback);
+          setConcFullStats(null);
+          setConcQueryUsed(cleanSeedTerm);
         }
         setConcLoading(false);
       })
@@ -270,9 +279,12 @@ export const ScholarWorkbench: React.FC<Props> = ({
     searchTriggerEn,
     settings.ruTranslation,
     settings.parallelTranslation,
+    concScope,
+    concLimit,
   ]);
 
-  const concStats = useMemo(() => computeConcordanceStats(concHits), [concHits]);
+  const fallbackStats = useMemo(() => computeConcordanceStats(concHits), [concHits]);
+  const concStats = concFullStats ?? fallbackStats;
   const filteredConcHits = useMemo(() => {
     if (concScope === 'ot') return concHits.filter((h) => h.book <= 39);
     if (concScope === 'nt') return concHits.filter((h) => h.book >= 40);
@@ -718,7 +730,6 @@ export const ScholarWorkbench: React.FC<Props> = ({
                       {concStats.total > 0 && (
                         <span className="text-[11px] font-semibold tabular-nums text-[#6B766C] dark:text-[#98A69C]">
                           {concStats.total}
-                          {concStats.total >= 50 ? '+' : ''}
                         </span>
                       )}
                     </div>
@@ -792,10 +803,27 @@ export const ScholarWorkbench: React.FC<Props> = ({
                               <span className="text-[10px] opacity-75">{t('scholar.jump')} →</span>
                             </div>
                             <p className="text-xs leading-relaxed text-[#3F4A41] dark:text-[#D1DACF]">
-                              {highlightMatch(h.text, concQueryUsed)}
+                              {highlightMatch(
+                                settings.showStressMarks ? h.text : stripStress(h.text),
+                                searchTriggerRu || concQueryUsed
+                              )}
                             </p>
                           </button>
                         ))}
+                        {filteredConcHits.length >= concLimit &&
+                          (concScope === 'all'
+                            ? concStats.total
+                            : concScope === 'ot'
+                            ? concStats.otCount
+                            : concStats.ntCount) > filteredConcHits.length && (
+                            <button
+                              type="button"
+                              onClick={() => setConcLimit((n) => n + 80)}
+                              className="w-full py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4]/75 dark:bg-[#151C18] text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:border-[#2D6A4F] cursor-pointer"
+                            >
+                              +80
+                            </button>
+                          )}
                       </div>
                     </>
                   )}
@@ -843,7 +871,7 @@ export const ScholarWorkbench: React.FC<Props> = ({
                           {settings.ruTranslation}
                         </div>
                         <p className="font-serif text-sm leading-relaxed">
-                          {settings.showStressMarks ? applyStressToSentence(targetVerse.ruText) : targetVerse.ruText}
+                          {settings.showStressMarks ? applyStressToSentence(targetVerse.ruText) : stripStress(targetVerse.ruText)}
                         </p>
                       </div>
                       {targetVerse.parallelText && (
@@ -876,7 +904,7 @@ export const ScholarWorkbench: React.FC<Props> = ({
                             {showDiff
                               ? diffRussianVerses(
                                   targetVerse.ruText,
-                                  settings.showStressMarks ? applyStressToSentence(row.text) : row.text
+                                  settings.showStressMarks ? applyStressToSentence(row.text) : stripStress(row.text)
                                 ).map((dt, idx) =>
                                   dt.changed ? (
                                     <span
@@ -889,8 +917,10 @@ export const ScholarWorkbench: React.FC<Props> = ({
                                     <React.Fragment key={idx}>{dt.word}</React.Fragment>
                                   )
                                 )
-                              : isRussian && settings.showStressMarks
-                              ? applyStressToSentence(row.text)
+                              : isRussian
+                              ? settings.showStressMarks
+                                ? applyStressToSentence(row.text)
+                                : stripStress(row.text)
                               : row.text}
                           </p>
                         </div>

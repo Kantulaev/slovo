@@ -498,6 +498,8 @@ export function stripStress(word: string): string {
  * - Never fabricates a false guessed accent on unknown words.
  */
 export function addRussianStress(word: string, ctx?: StressContext): string {
+  // Preserve pre-computed neural/contextual stress marks when already present (e.g. from offline stressed Bible corpus)
+  if (word.includes(ACUTE) && /[а-яА-ЯёЁ]/.test(word)) return word;
   const clean = stripStress(word);
   if (!/[а-яА-ЯёЁ]/.test(clean)) return clean;
 

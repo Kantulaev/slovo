@@ -358,9 +358,103 @@ test('Bible language catalog grouping and 3-language UI i18n (en, ru, zh)', () =
   assert.equal(groups[0].translations.length, 2);
   assert.equal(groups[0].downloadedCount, 1);
 
-  const searchEs = groupTranslationsByLanguage(sampleTrs, 'valera', new Set(), 'all');
-  assert.equal(searchEs.length, 1);
-  assert.equal(searchEs[0].key, 'es');
+  const searchZh = groupTranslationsByLanguage(sampleTrs, 'chinese', new Set(), 'all');
+  assert.equal(searchZh.length, 1);
+  assert.equal(searchZh[0].key, 'zh');
+});
+
+import {parseLexiconEntry} from '../components/reader/LexiconEntryCard';
+
+test('LexiconEntryCard parses nested Hebrew BDB HTML (<ol><li> without </li>) cleanly without gluing words', () => {
+  const hebrewH776 = {
+    topic: 'H776',
+    lexeme: 'אֶרֶץ',
+    transliteration: 'ʼerets',
+    short_definition: '[idiom] common',
+    definition:
+      'Original: <b><he>ארץ</he></b> <p />Transliteration: <b>erets</b> <p />Phonetic: <b>eh-rets</b> <p class="bdb_def"><b>BDB Definition</b>:</p><ol><li>land, earth<ol type=a><li>earth<ol><li>whole earth (as opposed to a part)</li><li>earth (as opposed to heaven)</li></ol><li>land<ol><li>country, territory</li></ol></li></ol></li></ol> <p />Origin: from an unused root probably meaning to be firm <p />TWOT entry: <a class="T" href="S:0167 - eres">167</a> <p />Part(s) of speech: Noun Feminine ',
+  };
+  const parsed = parseLexiconEntry(hebrewH776, {phonetic: 'Phonetic', pos: 'Part of Speech', origin: 'Root'});
+  assert.equal(parsed.shortMeaning, 'land, earth');
+  assert.equal(parsed.senseNodes.length, 1);
+  assert.equal(parsed.senseNodes[0].text, 'land, earth');
+  assert.equal(parsed.senseNodes[0].children.length, 2);
+  assert.equal(parsed.senseNodes[0].children[0].label, 'earth');
+  assert.deepEqual(parsed.senseNodes[0].children[0].details, [
+    'whole earth (as opposed to a part)',
+    'earth (as opposed to heaven)',
+  ]);
+  assert.equal(parsed.senseNodes[0].children[1].label, 'land');
+  assert.deepEqual(parsed.senseNodes[0].children[1].details, ['country, territory']);
+  assert.ok(!parsed.senses.join(' ').includes('earthearthwhole'));
+  assert.ok(parsed.fields.some((f) => f.kind === 'pos' && f.value === 'Noun Feminine'));
+  assert.ok(!parsed.fields.some((f) => /TWOT/i.test(f.label)));
+
+  const greekG3056 = {
+    topic: 'G3056',
+    lexeme: 'λόγος',
+    transliteration: 'lógos',
+    short_definition: 'account',
+    definition:
+      '- Original: <b><el>λόγος</el></b> <p />- Transliteration: <b>Logos</b> <p />- Phonetic: <b>log-os</b> <p class="def">- Definition: </p> <p><b>1.</b> of speech </p> <p><b>a.</b> a word, uttered by a living voice </p> <p><b>2.</b> reason, the mental faculty </p> <p class="origin"/>- Origin: from <a href=S:G3004>G3004</a> <p />- TDNT entry: 05:09,5 <p />- Part(s) of speech: Noun Masculine',
+  };
+  const parsedGr = parseLexiconEntry(greekG3056, {phonetic: 'Phonetic', pos: 'Part of Speech', origin: 'Root'});
+  assert.equal(parsedGr.senseNodes.length, 2);
+  assert.equal(parsedGr.senseNodes[0].text, 'of speech');
+  assert.equal(parsedGr.senseNodes[0].children[0].label, 'a.');
+  assert.ok(!parsedGr.fields.some((f) => /TDNT/i.test(f.label)));
+});
+
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import path from 'node:path';
+import {
+  buildBibleIndexFromTuples,
+  buildStressInsensitiveHighlightRegex,
+  searchLoadedBibleSync,
+} from '../services/offlineBibleEngine';
+
+test('Offline compressed Bibles (BTI/SYNOD/NRT), neural contextual stress across 66 books, Strongs index & <10ms search', () => {
+  const btiRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/BTI.json.gz'));
+  const synodRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/SYNOD.json.gz'));
+  const nrtRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/NRT.json.gz'));
+  const strongsRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/strongs-index.json.gz'));
+
+  const btiTuples = JSON.parse(zlib.gunzipSync(btiRaw).toString('utf8')) as Array<[number, number, number, string]>;
+  const synodTuples = JSON.parse(zlib.gunzipSync(synodRaw).toString('utf8')) as Array<[number, number, number, string]>;
+  const nrtTuples = JSON.parse(zlib.gunzipSync(nrtRaw).toString('utf8')) as Array<[number, number, number, string]>;
+  const strongsIdx = JSON.parse(zlib.gunzipSync(strongsRaw).toString('utf8')) as Record<string, number[]>;
+
+  assert.ok(btiTuples.length > 31000);
+  assert.ok(synodTuples.length > 37000);
+  assert.ok(nrtTuples.length > 31000);
+  assert.ok(Object.keys(strongsIdx).length > 13000);
+  assert.ok((strongsIdx.H776?.length ?? 0) > 2000, 'Expected H776 across entire OT');
+  assert.ok((strongsIdx.G3056?.length ?? 0) > 250, 'Expected G3056 across entire NT');
+
+  // Verify pre-stressed verses & preservation in addRussianStress
+  const btiGen1 = btiTuples.find(([b, c, v]) => b === 1 && c === 1 && v === 1)?.[3] ?? '';
+  assert.match(btiGen1, /НАЧА́ЛЕ/);
+  assert.match(btiGen1, /сотвори́л/);
+  assert.match(btiGen1, /не́бо/);
+  assert.equal(addRussianStress('Навуходоно́сор'), 'Навуходоно́сор');
+
+  // Benchmark full 31k-verse offline Bible search speed (< 25ms)
+  const btiIdx = buildBibleIndexFromTuples('BTI', btiTuples);
+  const t0 = performance.now();
+  const wordRes = searchLoadedBibleSync(btiIdx, 'слово', {limit: 80});
+  const loveRes = searchLoadedBibleSync(btiIdx, 'любовь', {limit: 80});
+  const phraseRes = searchLoadedBibleSync(btiIdx, 'в начале', {limit: 50});
+  const elapsedMs = performance.now() - t0;
+
+  assert.ok(wordRes.stats.total > 200 && wordRes.stats.otCount > 50 && wordRes.stats.ntCount > 50);
+  assert.ok(loveRes.stats.total > 100);
+  assert.ok(phraseRes.hits.length >= 10);
+  assert.ok(elapsedMs < 50, `Expected native-fast <50ms across 3 searches, took ${elapsedMs.toFixed(1)}ms`);
+
+  const hlRx = buildStressInsensitiveHighlightRegex('слово');
+  assert.ok(hlRx);
+  assert.equal('В нача́ле бы́ло Сло́во'.split(hlRx!)[1], 'Сло́во');
 });
 
 

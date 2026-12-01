@@ -52,7 +52,7 @@ export function parseBollsVerseHtml(html: string): {plainText: string; tokens: P
       continue;
     }
 
-    const match = cleanedChunk.match(/^([^\p{L}\p{N}]*)([\p{L}\p{N}\-']+?)([^\p{L}\p{N}]*)$/u);
+    const match = cleanedChunk.match(/^([^\p{L}\p{N}\p{M}]*)([\p{L}\p{N}\p{M}\-']+?)([^\p{L}\p{N}\p{M}]*)$/u);
     if (match) {
       tokens.push({
         raw: cleanedChunk,

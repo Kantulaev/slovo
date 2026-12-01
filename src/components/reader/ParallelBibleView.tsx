@@ -43,11 +43,16 @@ import {
   fetchChapterRaw,
   fetchParallelChapter,
   fetchRandomVerse,
-  searchBollsText,
+  searchBollsBibleFull,
 } from '../../services/bollsApi';
+import {
+  buildStressInsensitiveHighlightRegex,
+  warmupOfflineBibleEngine,
+} from '../../services/offlineBibleEngine';
 import {prefetchRussianAudio, speakRussian, stopSpeech} from '../../services/speechService';
 import {
   applyStressToSentence,
+  stripStress,
   stressSentenceTokens,
   transliterateRussian,
 } from '../../utils/russianLinguistics';
@@ -121,12 +126,11 @@ const SEARCH_SCOPES: Array<{id: SearchScope; label: string}> = [
 ];
 
 function renderHighlightedSnippet(text: string, query: string): React.ReactNode {
-  const cleanQ = query.trim();
-  if (cleanQ.length < 2) return text;
-  const escaped = cleanQ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+  const rx = buildStressInsensitiveHighlightRegex(query);
+  if (!rx) return text;
+  const parts = text.split(rx);
   return parts.map((part, idx) =>
-    part.toLowerCase() === cleanQ.toLowerCase() ? (
+    idx % 2 === 1 ? (
       <mark
         key={idx}
         className="bg-[#FCE8B2] dark:bg-[#4A3815] text-[#222B24] dark:text-[#FFF2CC] rounded px-0.5 font-semibold"
@@ -221,10 +225,15 @@ export const ParallelBibleView: React.FC = () => {
   const [searching, setSearching] = useState(false);
   const [searchLangUsed, setSearchLangUsed] = useState<string>('');
   const [searchScope, setSearchScope] = useState<SearchScope>('all');
+  const [searchTotalCount, setSearchTotalCount] = useState<number>(0);
   const [searchResults, setSearchResults] = useState<
     Array<{book: number; chapter: number; verse: number; text: string}>
   >([]);
   const [randomVerse, setRandomVerse] = useState<BibleVerseItem | null>(null);
+
+  useEffect(() => {
+    warmupOfflineBibleEngine(settings.ruTranslation, settings.parallelTranslation);
+  }, [settings.ruTranslation, settings.parallelTranslation]);
 
   const currentBook = BOOK_MAP.get(bookId) ?? BIBLE_BOOKS[0];
 
@@ -438,16 +447,18 @@ export const ParallelBibleView: React.FC = () => {
     }
   };
 
-  const runSmartSearch = async (rawTerm: string) => {
+  const runSmartSearch = async (rawTerm: string, scopeOverride?: SearchScope) => {
     const term = rawTerm.trim();
-    if (term.length < 2) return;
+    if (term.length < 2 && !/[\u4e00-\u9fff]/.test(term)) return;
     playTapSound();
     setSearching(true);
+    const activeScope = scopeOverride ?? searchScope;
     const isCyrillic = /[а-яА-ЯёЁ]/.test(term);
     const targetTr = isCyrillic ? settings.ruTranslation : settings.parallelTranslation;
     setSearchLangUsed(targetTr);
-    const rows = await searchBollsText(targetTr, term);
-    setSearchResults(rows);
+    const res = await searchBollsBibleFull(targetTr, term, activeScope, 120);
+    setSearchResults(res.hits);
+    setSearchTotalCount(res.stats.total || res.hits.length);
     setSearching(false);
   };
 
@@ -1042,7 +1053,11 @@ export const ParallelBibleView: React.FC = () => {
               <X className="w-4 h-4" />
             </button>
           </div>
-          <p className="font-serif text-lg leading-relaxed">{randomVerse.ruText}</p>
+          <p className="font-serif text-lg leading-relaxed">
+            {settings.showStressMarks
+              ? applyStressToSentence(randomVerse.ruText)
+              : stripStress(randomVerse.ruText)}
+          </p>
           <p dir={randomVerse.parallelDir} className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]">
             {randomVerse.parallelText}
           </p>
@@ -1203,11 +1218,14 @@ export const ParallelBibleView: React.FC = () => {
         <section className="surface-card p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold">
-              Search Results in {searchLangUsed || settings.ruTranslation} for “{searchQuery}” ({filteredSearchResults.length} of {searchResults.length})
+              Search Results in {searchLangUsed || settings.ruTranslation} for “{searchQuery}” ({filteredSearchResults.length} of {searchTotalCount || searchResults.length})
             </span>
             <button
               type="button"
-              onClick={() => setSearchResults([])}
+              onClick={() => {
+                setSearchResults([]);
+                setSearchTotalCount(0);
+              }}
               className="text-[#6B766C] hover:text-[#222B24] dark:hover:text-white cursor-pointer"
             >
               Clear
@@ -1220,8 +1238,8 @@ export const ParallelBibleView: React.FC = () => {
                 key={sc.id}
                 type="button"
                 onClick={() => {
-                  playTapSound();
                   setSearchScope(sc.id);
+                  void runSmartSearch(searchQuery, sc.id);
                 }}
                 className={`px-2.5 py-1 rounded-lg font-semibold border transition cursor-pointer ${
                   searchScope === sc.id
@@ -1259,7 +1277,10 @@ export const ParallelBibleView: React.FC = () => {
                       {formatVerseRef(hit.book, hit.chapter, hit.verse, 'en')}
                     </div>
                     <div className="text-sm line-clamp-2 mt-0.5">
-                      {renderHighlightedSnippet(hit.text, searchQuery)}
+                      {renderHighlightedSnippet(
+                        settings.showStressMarks ? hit.text : stripStress(hit.text),
+                        searchQuery
+                      )}
                     </div>
                   </button>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1433,7 +1454,7 @@ export const ParallelBibleView: React.FC = () => {
                             ? stressSentenceTokens(v.ruTokens)
                             : null;
                           return v.ruTokens.map((tok, tIdx) => {
-                            const wordText = stressedList ? stressedList[tIdx] : tok.clean;
+                            const wordText = stressedList ? stressedList[tIdx] : stripStress(tok.clean);
                             const isActiveKaraoke = isSpeaking && activeWordIdx === tIdx;
                             const isScholarMatch =
                               scholarMode && tokenMatchesScholarHighlight(tok.clean, scholarHighlightLemma);
@@ -1504,7 +1525,7 @@ export const ParallelBibleView: React.FC = () => {
                         {secondRuText
                           ? diffRussianVerses(
                               v.ruText,
-                              settings.showStressMarks ? applyStressToSentence(secondRuText) : secondRuText
+                              settings.showStressMarks ? applyStressToSentence(secondRuText) : stripStress(secondRuText)
                             ).map((dt, dIdx) =>
                               dt.changed ? (
                                 <span

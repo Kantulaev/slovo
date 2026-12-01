@@ -9,34 +9,109 @@ export interface ParsedLexiconField {
   kind: 'original' | 'pronunciation' | 'pos' | 'etymology' | 'other';
 }
 
+export interface LexiconSenseChild {
+  label: string;
+  details: string[];
+}
+
+export interface LexiconSenseNode {
+  text: string;
+  children: LexiconSenseChild[];
+}
+
 export interface ParsedLexiconEntry {
   headword: string;
   translit: string;
   shortMeaning: string;
   senses: string[];
+  senseNodes: LexiconSenseNode[];
   fields: ParsedLexiconField[];
 }
 
-function decodeHtmlAndClean(raw: string): string {
-  return raw
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(?:p|div|li|tr|h[1-6])>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '\n• ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&laquo;/gi, '«')
-    .replace(/&raquo;/gi, '»')
-    .replace(/&mdash;/gi, '—')
-    .replace(/&ndash;/gi, '–')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+const ENTITY_DECODE: Record<string, string> = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&lt;': '<',
+  '&gt;': '>',
+  '&laquo;': '«',
+  '&raquo;': '»',
+  '&mdash;': '—',
+  '&ndash;': '–',
+};
+
+function decodeEntities(raw: string): string {
+  return raw.replace(/&[a-zA-Z#0-9]+;/g, (m) => ENTITY_DECODE[m] ?? m);
 }
 
-const KNOWN_LABELS: Array<{pattern: string; key: 'orig' | 'translit' | 'phonetic' | 'pos' | 'origin' | 'tdnt' | 'twot' | 'strongs' | 'def'; kind: ParsedLexiconField['kind']}> = [
+interface HtmlLine {
+  depth: number;
+  kind: 'li' | 'p';
+  text: string;
+}
+
+/**
+ * Parses raw Bolls BDBT HTML (both nested Hebrew `<ol><li>` trees—even with omitted `</li>`—
+ * and Greek `<p><b>1.</b>...</p>` outlines) into structured depth-aware lines without gluing words together.
+ */
+function tokenizeLexiconHtml(raw: string): HtmlLine[] {
+  const lines: HtmlLine[] = [];
+  let listDepth = 0;
+  let curDepth = 0;
+  let curKind: 'li' | 'p' = 'p';
+  let curText = '';
+
+  const flush = () => {
+    const cleaned = decodeEntities(curText)
+      .replace(/[ \t\r\n]+/g, ' ')
+      .trim();
+    if (cleaned) {
+      lines.push({depth: curDepth, kind: curKind, text: cleaned});
+    }
+    curText = '';
+  };
+
+  const parts = raw.split(/(<[^>]+>)/g);
+  for (const part of parts) {
+    if (!part) continue;
+    if (part.startsWith('<')) {
+      const tag = part.toLowerCase();
+      if (/^<(?:ol|ul)\b/.test(tag)) {
+        flush();
+        listDepth += 1;
+      } else if (/^<\/(?:ol|ul)>/.test(tag)) {
+        flush();
+        listDepth = Math.max(0, listDepth - 1);
+        curDepth = listDepth;
+        curKind = listDepth > 0 ? 'li' : 'p';
+      } else if (/^<li\b/.test(tag)) {
+        flush();
+        curDepth = Math.max(1, listDepth);
+        curKind = 'li';
+      } else if (/^<\/li>/.test(tag)) {
+        flush();
+      } else if (/^<(?:\/?(?:p|div|tr|h[1-6])|br)\b/.test(tag)) {
+        flush();
+        curDepth = 0;
+        curKind = 'p';
+      } else if (!/^<\/?(?:b|strong|i|em|u|span|a|he|el|font)\b/.test(tag)) {
+        curText += ' ';
+      }
+      continue;
+    }
+    curText += part;
+  }
+  flush();
+  return lines;
+}
+
+const KNOWN_LABELS: Array<{
+  pattern: string;
+  key: 'orig' | 'translit' | 'phonetic' | 'pos' | 'origin' | 'tdnt' | 'twot' | 'strongs' | 'def';
+  kind: ParsedLexiconField['kind'];
+}> = [
   {pattern: 'Original(?: Word)?', key: 'orig', kind: 'original'},
   {pattern: 'Transliteration', key: 'translit', kind: 'pronunciation'},
   {pattern: 'Phonetic Spelling', key: 'phonetic', kind: 'pronunciation'},
@@ -54,12 +129,40 @@ const KNOWN_LABELS: Array<{pattern: string; key: 'orig' | 'translit' | 'phonetic
   {pattern: 'Definition', key: 'def', kind: 'other'},
 ];
 
+const LABEL_ALTERNATION = KNOWN_LABELS.map((l) => l.pattern).join('|');
+const LINE_LABEL_RE = new RegExp(`^[\\s.;—-]*(${LABEL_ALTERNATION})\\s*:\\s*(.*)$`, 'i');
+const INLINE_LABEL_SPLIT_RE = new RegExp(`(?=(?:^|[\\s.;-])(?:${LABEL_ALTERNATION})\\s*:)`, 'gi');
+
 function cleanFieldValue(val: string): string {
   return val
     .replace(/\s*[-–—]+\s*$/, '')
-    .replace(/^[.:;\s-]+/, '')
+    .replace(/^[.:;\s"'-]+/, '')
+    .replace(/["']+$/, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function addConciseField(
+  fields: ParsedLexiconField[],
+  seenFieldKeys: Set<string>,
+  key: 'phonetic' | 'pos' | 'origin',
+  rawValue: string,
+  labels: Record<'phonetic' | 'pos' | 'origin', string>
+) {
+  const cleaned = cleanFieldValue(rawValue);
+  if (!cleaned) return;
+  const label = key === 'pos' ? labels.pos : key === 'origin' ? labels.origin : labels.phonetic;
+  const kind: ParsedLexiconField['kind'] =
+    key === 'pos' ? 'pos' : key === 'origin' ? 'etymology' : 'pronunciation';
+  const conciseVal =
+    key === 'pos'
+      ? cleaned.split(/[.;(]/)[0].trim()
+      : cleaned.split(/[.;]/)[0].trim();
+  const dedupeKey = `${key}:${conciseVal.toLowerCase()}`;
+  if (conciseVal && !seenFieldKeys.has(dedupeKey)) {
+    seenFieldKeys.add(dedupeKey);
+    fields.push({label, value: conciseVal, kind});
+  }
 }
 
 export function parseLexiconEntry(
@@ -68,76 +171,209 @@ export function parseLexiconEntry(
 ): ParsedLexiconEntry {
   const headword = (entry.lexeme || entry.topic || '').trim();
   const translit = (entry.transliteration || entry.pronunciation || '').trim();
-  const shortMeaning = decodeHtmlAndClean(entry.short_definition || '');
-  const body = decodeHtmlAndClean(entry.definition || '');
+  const rawDef = entry.definition || '';
+  const hasHtml = /<[a-z!/]/i.test(rawDef);
 
-  const labelAlternation = KNOWN_LABELS.map((l) => l.pattern).join('|');
-  const labelSplitRe = new RegExp(`(?=(?:^|[\\s.;-])(?:${labelAlternation})\\s*:)`, 'gi');
-  const labelMatchRe = new RegExp(`^[\\s.;-]*(${labelAlternation})\\s*:\\s*([\\s\\S]+)$`, 'i');
-
-  const chunks = body.split(labelSplitRe);
-  const proseParts: string[] = [];
   const fields: ParsedLexiconField[] = [];
-  let defBody = '';
   const seenFieldKeys = new Set<string>();
+  const senseNodes: LexiconSenseNode[] = [];
 
-  for (const chunk of chunks) {
-    const trimmed = chunk.trim();
-    if (!trimmed) continue;
-    const m = trimmed.match(labelMatchRe);
-    if (m) {
-      const rawLabel = m[1].trim();
-      const rawValue = cleanFieldValue(m[2]);
-      const meta = KNOWN_LABELS.find((l) => new RegExp(`^${l.pattern}$`, 'i').test(rawLabel));
-      if (!meta || !rawValue) continue;
-      if (meta.key === 'def') {
-        defBody = rawValue;
+  if (hasHtml) {
+    const htmlLines = tokenizeLexiconHtml(rawDef);
+    let inDefSection = false;
+    let curTop: LexiconSenseNode | null = null as LexiconSenseNode | null;
+    let curSub: LexiconSenseChild | null = null as LexiconSenseChild | null;
+    let expectedSubNum = 1;
+
+    const pushTop = (text: string): LexiconSenseNode => {
+      const node: LexiconSenseNode = {text, children: []};
+      senseNodes.push(node);
+      expectedSubNum = 1;
+      return node;
+    };
+
+    for (const line of htmlLines) {
+      const labelMatch = line.text.match(LINE_LABEL_RE);
+      if (line.depth === 0 && labelMatch) {
+        const rawLabel = labelMatch[1].trim();
+        const rest = (labelMatch[2] || '').trim();
+        const meta = KNOWN_LABELS.find((l) => new RegExp(`^${l.pattern}$`, 'i').test(rawLabel));
+        if (meta) {
+          if (meta.key === 'def') {
+            inDefSection = true;
+            if (rest) {
+              curTop = pushTop(rest.replace(/^\d{1,2}\.\s*/, '').trim());
+              curSub = null;
+            }
+            continue;
+          }
+          if (meta.key === 'phonetic' || meta.key === 'pos' || meta.key === 'origin') {
+            inDefSection = false;
+            addConciseField(fields, seenFieldKeys, meta.key, rest, labels);
+            continue;
+          }
+          // Skip Original / Transliteration / TDNT / TWOT / Strongs wall-of-text metadata
+          inDefSection = false;
+          continue;
+        }
+      }
+
+      // Hierarchical list items (Hebrew BDB <ol><li>...<ol><li>...)
+      if (line.depth >= 1) {
+        inDefSection = true;
+        if (line.depth === 1) {
+          curTop = pushTop(line.text);
+          curSub = null;
+        } else if (line.depth === 2) {
+          if (!curTop) {
+            curTop = pushTop(line.text);
+            curSub = null;
+          } else {
+            curSub = {label: line.text, details: []};
+            curTop.children.push(curSub);
+          }
+        } else {
+          if (!curTop) {
+            curTop = pushTop(line.text);
+            curSub = null;
+          } else if (!curSub) {
+            curSub = {label: line.text, details: []};
+            curTop.children.push(curSub);
+          } else {
+            curSub.details.push(line.text);
+          }
+        }
         continue;
       }
-      if (meta.key === 'orig' || meta.key === 'translit' || meta.key === 'tdnt' || meta.key === 'twot' || meta.key === 'strongs') {
-        continue;
+
+      // Paragraph outlines (Greek Thayer: <p><b>1.</b> ... </p><p><b>a.</b> ...</p>)
+      if (inDefSection) {
+        const numMatch = line.text.match(/^(\d{1,2})\.\s+([\s\S]+)$/);
+        const alphaMatch = line.text.match(/^([a-z])\.\s+([\s\S]+)$/i);
+        if (numMatch) {
+          const n = Number(numMatch[1]);
+          if (!curTop) {
+            curTop = pushTop(numMatch[2].trim());
+            curSub = null;
+          } else if (curSub && n !== senseNodes.length + 1 && (n === expectedSubNum || n === 1)) {
+            curSub.details.push(numMatch[2].trim());
+            expectedSubNum = n + 1;
+          } else if (curSub && n === 1 && senseNodes.length >= 1) {
+            curSub.details.push(numMatch[2].trim());
+            expectedSubNum = 2;
+          } else {
+            curTop = pushTop(numMatch[2].trim());
+            curSub = null;
+          }
+        } else if (alphaMatch) {
+          if (!curTop) {
+            curTop = pushTop(alphaMatch[2].trim());
+            curSub = null;
+          } else {
+            curSub = {label: `${alphaMatch[1].toLowerCase()}.`, details: [alphaMatch[2].trim()]};
+            expectedSubNum = 1;
+            curTop.children.push(curSub);
+          }
+        } else if (!/^(Original|Transliteration|Phonetic|Origin|TDNT|TWOT|Part|Strong)/i.test(line.text)) {
+          if (!curTop) {
+            curTop = pushTop(line.text);
+            curSub = null;
+          } else if (curSub) {
+            curSub.details.push(line.text);
+          } else {
+            curTop.children.push({label: line.text, details: []});
+          }
+        }
       }
-      const label = meta.key === 'pos' ? labels.pos : meta.key === 'origin' ? labels.origin : labels.phonetic;
-      const conciseVal =
-        meta.key === 'pos'
-          ? rawValue.split(/[.;(]/)[0].trim()
-          : meta.key === 'origin'
-          ? rawValue.split(/[.;]/)[0].trim()
-          : rawValue.split(/[.;]/)[0].trim();
-      const dedupeKey = `${meta.key}:${conciseVal.toLowerCase()}`;
-      if (conciseVal && !seenFieldKeys.has(dedupeKey)) {
-        seenFieldKeys.add(dedupeKey);
-        fields.push({label, value: conciseVal, kind: meta.kind});
+    }
+  } else {
+    // Plain-text fallback when HTML structure was absent
+    const cleanPlain = decodeEntities(rawDef).replace(/\s+/g, ' ').trim();
+    const chunks = cleanPlain.split(INLINE_LABEL_SPLIT_RE);
+    const proseParts: string[] = [];
+    let defBody = '';
+
+    for (const chunk of chunks) {
+      const trimmed = chunk.trim();
+      if (!trimmed) continue;
+      const m = trimmed.match(LINE_LABEL_RE);
+      if (m) {
+        const rawLabel = m[1].trim();
+        const rawValue = (m[2] || '').trim();
+        const meta = KNOWN_LABELS.find((l) => new RegExp(`^${l.pattern}$`, 'i').test(rawLabel));
+        if (!meta) continue;
+        if (meta.key === 'def') {
+          defBody = cleanFieldValue(rawValue);
+        } else if (meta.key === 'phonetic' || meta.key === 'pos' || meta.key === 'origin') {
+          addConciseField(fields, seenFieldKeys, meta.key, rawValue, labels);
+        }
+      } else {
+        proseParts.push(trimmed);
       }
-    } else {
-      proseParts.push(trimmed);
+    }
+
+    let mainProse = (defBody || proseParts.join(' ')).replace(/\s+/g, ' ').trim();
+    if (headword && mainProse.startsWith(headword)) {
+      mainProse = mainProse.slice(headword.length).replace(/^[\s,;:.—-]+/, '').trim();
+    }
+    const items = mainProse
+      .replace(/•\s*/g, '\n')
+      .replace(/\s+(?=\d{1,2}\.\s)/g, '\n')
+      .split('\n')
+      .map((s) => s.replace(/^\d{1,2}\.\s*/, '').trim())
+      .filter((s) => s.length > 1);
+    for (const item of items.slice(0, 7)) {
+      senseNodes.push({text: item, children: []});
     }
   }
 
-  let mainProse = (defBody || proseParts.join(' ')).replace(/\s+/g, ' ').trim();
-  if (headword && mainProse.startsWith(headword)) {
-    mainProse = mainProse.slice(headword.length).replace(/^[\s,;:.—-]+/, '').trim();
-  }
-  if (shortMeaning && mainProse.toLowerCase() === shortMeaning.toLowerCase()) {
-    mainProse = '';
+  // Pick a genuinely meaningful primary meaning (filter Bolls KJV artifacts like "[idiom] common")
+  const rawShort = decodeEntities(entry.short_definition || '').replace(/\s+/g, ' ').trim();
+  const isNoisyShort = !rawShort || /^\[/.test(rawShort) || /^[+X]\s/.test(rawShort);
+  const firstSenseText = senseNodes[0]?.text || '';
+  const firstChildSummary = senseNodes[0]?.children
+    .slice(0, 3)
+    .map((c) => (c.details.length > 0 && /^[a-z]\.$/.test(c.label) ? c.details[0] : c.label))
+    .join(', ');
+
+  let shortMeaning = rawShort;
+  if (isNoisyShort) {
+    shortMeaning =
+      firstSenseText && !/^\(/.test(firstSenseText)
+        ? firstSenseText
+        : firstChildSummary || rawShort.replace(/\[[^\]]+\]\s*/g, '').trim();
+  } else if (
+    firstSenseText &&
+    firstSenseText.length <= 45 &&
+    !/^\(/.test(firstSenseText) &&
+    !firstSenseText.toLowerCase().includes(rawShort.toLowerCase()) &&
+    ['account', 'choose', 'exceeding', 'angels'].includes(rawShort.toLowerCase())
+  ) {
+    shortMeaning = firstSenseText;
   }
 
-  // Split numbered/bulleted senses cleanly so every sense renders as a crisp short item
-  const rawSenses = mainProse
-    ? mainProse
-        .replace(/•\s*/g, '\n')
-        .replace(/\s+(?=\d{1,2}\.\s)/g, '\n')
-        .replace(/\s+(?=[a-f]\.\s)/gi, '\n')
-        .split('\n')
-        .map((s) => s.replace(/^\d{1,2}\.\s*|^[a-f]\.\s*/i, '').trim())
-        .filter((s) => s.length > 1)
-    : [];
+  const trimmedNodes = senseNodes.slice(0, 6).map((n) => ({
+    text: n.text,
+    children: n.children.slice(0, 6).map((c) => ({
+      label: c.label,
+      details: c.details.slice(0, 6),
+    })),
+  }));
+
+  const flatSenses = trimmedNodes.map((n) => {
+    if (n.children.length === 0) return n.text;
+    const subText = n.children
+      .map((c) => (c.details.length > 0 ? `${c.label}: ${c.details.join('; ')}` : c.label))
+      .join(' · ');
+    return `${n.text} — ${subText}`;
+  });
 
   return {
     headword,
     translit,
     shortMeaning,
-    senses: rawSenses.slice(0, 7),
+    senses: flatSenses,
+    senseNodes: trimmedNodes,
     fields,
   };
 }
@@ -237,15 +473,47 @@ export const LexiconEntryCard: React.FC<Props> = ({entry, onSelectStrongs, compa
         </div>
       )}
 
-      {/* Clean, Concise Numbered Senses (visible immediately, no clutter) */}
-      {parsed.senses.length > 0 && (
-        <ol className="space-y-1 text-xs text-[#3B463D] dark:text-[#D1DACF] leading-snug list-none pl-0">
-          {parsed.senses.map((sense, i) => (
-            <li key={i} className="flex items-start gap-1.5">
-              <span className="font-mono text-[10px] font-bold text-[#2D6A4F] dark:text-[#66BA93] mt-0.5 shrink-0">
-                {i + 1}.
-              </span>
-              <span>{renderWithStrongsLinks(sense, onSelectStrongs)}</span>
+      {/* Structured Hierarchical Senses (handles both Hebrew BDB <ol><li> trees & Greek Thayer outlines) */}
+      {parsed.senseNodes.length > 0 && (
+        <ol className="space-y-2 text-xs text-[#3B463D] dark:text-[#D1DACF] leading-snug list-none pl-0">
+          {parsed.senseNodes.map((node, i) => (
+            <li key={i} className="space-y-1">
+              <div className="flex items-start gap-1.5">
+                <span className="font-mono text-[10px] font-bold text-[#2D6A4F] dark:text-[#66BA93] mt-0.5 shrink-0">
+                  {i + 1}.
+                </span>
+                <span className={node.children.length > 0 ? 'font-semibold text-[#222B24] dark:text-[#F4EFE6]' : ''}>
+                  {renderWithStrongsLinks(node.text, onSelectStrongs)}
+                </span>
+              </div>
+              {node.children.length > 0 && (
+                <ul className="pl-4 space-y-0.5 border-l-2 border-[#E7DEC9] dark:border-[#2A3830] ml-1.5 list-none">
+                  {node.children.map((ch, ci) => {
+                    const isLetterLabel = /^[a-z]\.$/.test(ch.label);
+                    return (
+                      <li key={ci} className="text-[11px] leading-snug text-[#4E5B51] dark:text-[#BDCAC1]">
+                        {isLetterLabel ? (
+                          <>
+                            <span className="font-mono font-bold text-[#9A5E14] dark:text-[#E7AD56] mr-1">
+                              {ch.label}
+                            </span>
+                            <span>{renderWithStrongsLinks(ch.details.join('; '), onSelectStrongs)}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+                              {renderWithStrongsLinks(ch.label, onSelectStrongs)}
+                            </span>
+                            {ch.details.length > 0 && (
+                              <span> — {renderWithStrongsLinks(ch.details.join('; '), onSelectStrongs)}</span>
+                            )}
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </li>
           ))}
         </ol>

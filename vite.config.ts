@@ -50,6 +50,14 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           runtimeCaching: [
             {
+              urlPattern: /\/data\/.*\.(json|json\.gz)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'slovo-offline-bibles-v1',
+                expiration: {maxEntries: 25, maxAgeSeconds: 60 * 60 * 24 * 90},
+              },
+            },
+            {
               urlPattern: /^https:\/\/bolls\.life\/static\/bolls\/app\/views\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {

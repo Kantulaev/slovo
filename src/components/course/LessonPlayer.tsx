@@ -31,7 +31,7 @@ import {getBreakthroughForNode} from '../../data/russianBreakthroughs';
 import {formatVerseRef} from '../../data/books';
 import {fetchBatchVerses} from '../../services/bollsApi';
 import {prefetchRussianAudio, speakRussian, stopSpeech} from '../../services/speechService';
-import {stressSentenceTokens, transliterateRussian} from '../../utils/russianLinguistics';
+import {stressSentenceTokens, stripStress, transliterateRussian} from '../../utils/russianLinguistics';
 import {splitRussianSyllables} from '../../utils/russianGrammar';
 import {playCorrectSound, playGentleWrongSound, playStepSound, playTapSound} from '../../utils/soundEffects';
 import {fireBreakthroughSpark, fireLessonConfetti} from '../../utils/celebrationFx';
@@ -551,7 +551,7 @@ export const LessonPlayer: React.FC<Props> = ({
                     ? stressSentenceTokens(currentVerse.ruTokens)
                     : null;
                   return currentVerse.ruTokens.map((tok, idx) => {
-                    const displayWord = stressedList ? stressedList[idx] : tok.clean;
+                    const displayWord = stressedList ? stressedList[idx] : stripStress(tok.clean);
                     const isSpokenWord = activeWordIdx === idx;
                   return (
                     <React.Fragment key={`${idx}-${tok.clean}`}>
