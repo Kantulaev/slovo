@@ -40,11 +40,13 @@ export function setCustomEdgeTtsUrl(url?: string): void {
   }
 }
 
+const DEFAULT_EDGE_TTS_WORKER_URL = 'https://edge-tts.kantulaev.workers.dev';
+
 export function getEdgeTtsEndpoint(): string {
   if (customEdgeTtsUrl) return customEdgeTtsUrl;
   const envUrl = (import.meta as unknown as {env?: Record<string, string | undefined>}).env?.VITE_EDGE_TTS_URL;
   if (envUrl && envUrl.trim()) return envUrl.trim().replace(/\/+$/, '');
-  return '/api/edge/tts';
+  return DEFAULT_EDGE_TTS_WORKER_URL;
 }
 
 // Safari / WebKit detection for audio & speechSynthesis quirks

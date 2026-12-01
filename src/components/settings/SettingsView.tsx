@@ -593,7 +593,7 @@ export const SettingsView: React.FC = () => {
                 type="url"
                 value={settings.edgeTtsUrl ?? ''}
                 onChange={(e) => updateSettings({edgeTtsUrl: e.target.value})}
-                placeholder="По умолчанию /api/edge/tts (или https://ваш-worker.workers.dev)"
+                placeholder="https://edge-tts.kantulaev.workers.dev"
                 className="w-full px-3 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono"
               />
             </label>
