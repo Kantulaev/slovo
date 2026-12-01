@@ -1832,7 +1832,7 @@ export const MiniGameEngine: React.FC<Props> = ({
   difficulty = 'standard',
   onComplete,
 }) => {
-  const {settings, addMistake} = useApp();
+  const {settings, addMistake, recordCombo} = useApp();
 
   const primaryVerse = verses[0] ?? {
     book: 43,
@@ -1847,12 +1847,23 @@ export const MiniGameEngine: React.FC<Props> = ({
     (txt: string, slow = false) =>
       speakRussian(txt, {
         engine: settings.ttsEngine,
+        edgeVoice: settings.edgeVoice,
         geminiVoice: settings.geminiVoice,
         rate: settings.ttsRate,
         slow,
         voiceName: settings.ttsVoiceName,
       }),
-    [settings.ttsEngine, settings.geminiVoice, settings.ttsRate, settings.ttsVoiceName]
+    [settings.ttsEngine, settings.edgeVoice, settings.geminiVoice, settings.ttsRate, settings.ttsVoiceName]
+  );
+
+  const handleOutcome = useCallback(
+    (outcome: MiniGameOutcome) => {
+      if (outcome.score >= 70) {
+        recordCombo(Math.max(3, Math.round(outcome.score / 10)));
+      }
+      onComplete(outcome);
+    },
+    [onComplete, recordCombo]
   );
 
   const recordGentleMistake = useCallback(
@@ -1877,7 +1888,7 @@ export const MiniGameEngine: React.FC<Props> = ({
     difficulty,
     speak,
     recordGentleMistake,
-    onComplete,
+    onComplete: handleOutcome,
   };
 
   switch (gameId) {

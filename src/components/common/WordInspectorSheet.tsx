@@ -13,6 +13,7 @@ import {fetchGeminiWordInsight, GeminiWordInsight, speakRussian} from '../../ser
 import {findCrossVerseExamples} from '../../utils/studyEnhancements';
 import {useApp} from '../../store/AppContext';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
+import {LexiconEntryCard} from '../reader/LexiconEntryCard';
 
 interface Props {
   token: ParsedWordToken;
@@ -258,26 +259,11 @@ export const WordInspectorSheet: React.FC<Props> = ({
               <Loader2 className="w-4 h-4 animate-spin" /> Looking up word roots and lexicon entry...
             </div>
           ) : dictEntries.length > 0 ? (
-            dictEntries.map((entry, idx) => (
-              <div
-                key={idx}
-                className="p-3.5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] text-sm space-y-1"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
-                    {entry.lexeme || entry.topic}
-                  </span>
-                  {entry.transliteration && (
-                    <span className="text-xs text-[#6B766C] italic">{entry.transliteration}</span>
-                  )}
-                </div>
-                {entry.short_definition && <p className="font-medium">{entry.short_definition}</p>}
-                <p className="text-xs text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed whitespace-pre-line">
-                  {entry.definition.slice(0, 420)}
-                  {entry.definition.length > 420 ? '…' : ''}
-                </p>
-              </div>
-            ))
+            <div className="space-y-2.5">
+              {dictEntries.slice(0, 3).map((entry, idx) => (
+                <LexiconEntryCard key={idx} entry={entry} />
+              ))}
+            </div>
           ) : (
             <div className="p-3.5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] text-xs text-[#6B766C] dark:text-[#98A69C] space-y-1">
               <p>In the context of {verseRef}, the English parallel verse reads:</p>

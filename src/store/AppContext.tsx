@@ -17,7 +17,17 @@ import {
   UserProfile,
   VerseAnnotation,
 } from '../types';
-import {AVATAR_CATALOG, DEFAULT_AVATAR, getLevelInfo} from '../data/progression';
+import {
+  ACHIEVEMENTS_CATALOG,
+  AVATAR_CATALOG,
+  DEFAULT_AVATAR,
+  FREE_STARTER_AVATAR_IDS,
+  getDailyQuestsForDate,
+  getLevelInfo,
+} from '../data/progression';
+import {AvatarItem} from '../types';
+import {setAudioPlayedListener, setDefaultEdgeVoice} from '../services/speechService';
+import {fireLessonConfetti} from '../utils/celebrationFx';
 import {db, loadStoredProfile, loadStoredSettings, saveStoredProfile, saveStoredSettings} from '../db/dexieDb';
 import {
   applyStreakActivity,
@@ -70,7 +80,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   soundEffects: true,
   ambientSound: 'off',
   ambientVolume: 0.35,
-  ttsEngine: 'web-speech',
+  ttsEngine: 'edge-tts',
+  edgeVoice: 'ru-RU-SvetlanaNeural',
   geminiVoice: 'Kore',
   ttsRate: 0.92,
   ttsVoiceName: '',
@@ -175,6 +186,7 @@ function createFreshProfile(): UserProfile {
     xp: 0,
     todayXp: 0,
     todayDate: today,
+    talents: 120,
     streak: 0,
     bestStreak: 0,
     lastActiveDate: null,
@@ -182,10 +194,20 @@ function createFreshProfile(): UserProfile {
     shieldedDates: [],
     graceShields: 2,
     avatar: DEFAULT_AVATAR,
-    unlockedAvatarItems: ['char_shepherd', 'robe_sand', 'frame_parchment', 'acc_none'],
+    unlockedAvatarItems: FREE_STARTER_AVATAR_IDS,
     completedRounds: {},
     nodeLastPracticedAt: {},
     claimedChests: [],
+    claimedAchievements: [],
+    claimedDailyQuests: {},
+    stats: {
+      lessonsCompleted: 0,
+      audioPlayed: 0,
+      gamesPlayed: 0,
+      perfectLessons: 0,
+      maxCombo: 0,
+      chaptersRead: 0,
+    },
     dailyMixCompletedDate: null,
     dailyMannaCompletedDate: null,
     placementLevel: null,
@@ -199,6 +221,15 @@ const ENCOURAGEMENT_LABELS: Record<EncouragementType, string> = {
   keep_going: 'Keep going!',
   amen: 'Amen!',
 };
+
+export interface LevelUpEvent {
+  level: number;
+  rankTitleRu: string;
+  rankTitleEn: string;
+  rankColor: string;
+  talentsBonus: number;
+  newlyUnlocked: AvatarItem[];
+}
 
 interface AppContextValue {
   ready: boolean;
@@ -216,11 +247,19 @@ interface AppContextValue {
   annotations: Record<string, VerseAnnotation>;
   circles: ReadingCircle[];
   toasts: ToastMsg[];
+  levelUpEvent: LevelUpEvent | null;
+  dismissLevelUpEvent: () => void;
   notify: (text: string, tone?: 'info' | 'success' | 'gold') => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
   updateDisplayName: (name: string) => void;
   updateAvatar: (avatar: AvatarConfig) => void;
-  awardXp: (amount: number, reason?: string) => void;
+  awardXp: (amount: number, reason?: string, talentsBonus?: number) => void;
+  claimAchievement: (achievementId: string) => void;
+  claimDailyQuest: (questId: string) => void;
+  unlockAvatarItemWithTalents: (itemId: string) => boolean;
+  buyGraceShieldWithTalents: () => boolean;
+  recordCombo: (combo: number) => void;
+  recordPerfectLesson: () => void;
   completeCourseRound: (nodeId: string, roundIndex: number, xpEarned: number) => void;
   claimNodeChest: (nodeId: string, rewardType: string, rewardId: string) => void;
   claimMilestoneChest: (milestoneId: string, bonusXp: number) => void;
@@ -299,7 +338,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [annotations, setAnnotations] = useState<Record<string, VerseAnnotation>>({});
   const [circles, setCircles] = useState<ReadingCircle[]>([]);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
+  const [levelUpEvent, setLevelUpEvent] = useState<LevelUpEvent | null>(null);
   const [readerTarget, setReaderTarget] = useState<{bookId: number; chapter: number; verse?: number} | null>(null);
+  const dismissLevelUpEvent = useCallback(() => setLevelUpEvent(null), []);
 
   const syncTimer = useRef<number | null>(null);
   const pendingSyncProfileRef = useRef<UserProfile | null>(null);
@@ -341,6 +382,20 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         ? {
             ...fresh,
             ...p,
+            talents: typeof p.talents === 'number' ? p.talents : 120,
+            unlockedAvatarItems: Array.from(
+              new Set([...(p.unlockedAvatarItems ?? []), ...FREE_STARTER_AVATAR_IDS])
+            ),
+            claimedAchievements: p.claimedAchievements ?? [],
+            claimedDailyQuests: p.claimedDailyQuests ?? {},
+            stats: {
+              lessonsCompleted: p.stats?.lessonsCompleted ?? 0,
+              audioPlayed: p.stats?.audioPlayed ?? 0,
+              gamesPlayed: p.stats?.gamesPlayed ?? 0,
+              perfectLessons: p.stats?.perfectLessons ?? 0,
+              maxCombo: p.stats?.maxCombo ?? 0,
+              chaptersRead: p.stats?.chaptersRead ?? 0,
+            },
             nodeLastPracticedAt: p.nodeLastPracticedAt ?? {},
             dailyMannaCompletedDate: p.dailyMannaCompletedDate ?? null,
             placementLevel: p.placementLevel ?? null,
@@ -363,6 +418,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         ? {
             ...DEFAULT_SETTINGS,
             ...s,
+            // Upgrade legacy default 'web-speech' users seamlessly to crisp Edge TTS
+            ttsEngine:
+              !s.edgeVoice && s.ttsEngine === 'web-speech'
+                ? 'edge-tts'
+                : (s.ttsEngine ?? DEFAULT_SETTINGS.ttsEngine),
+            edgeVoice: s.edgeVoice ?? DEFAULT_SETTINGS.edgeVoice,
             uiLang: validUiLang,
             equippedArtifacts: Array.isArray(s.equippedArtifacts)
               ? s.equippedArtifacts
@@ -412,7 +473,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     root.lang = settings.uiLang;
     root.dataset.uiScale = settings.uiScale ?? 'normal';
     setSoundEffectsEnabled(settings.soundEffects);
-  }, [settings.theme, settings.uiLang, settings.uiScale, settings.soundEffects]);
+    setDefaultEdgeVoice(settings.edgeVoice ?? 'ru-RU-SvetlanaNeural');
+  }, [settings.theme, settings.uiLang, settings.uiScale, settings.soundEffects, settings.edgeVoice]);
 
   const t = useCallback((key: I18nKey) => translate(settings.uiLang, key), [settings.uiLang]);
 
@@ -605,7 +667,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       setProfile((prev) => {
         const next = {...updater(prev), updatedAt: Date.now()};
         const {level} = getLevelInfo(next.xp);
-        const unlocked = new Set(next.unlockedAvatarItems);
+        const unlocked = new Set([...(next.unlockedAvatarItems ?? []), ...FREE_STARTER_AVATAR_IDS]);
         for (const item of AVATAR_CATALOG) {
           if (item.unlockLevel && level >= item.unlockLevel) unlocked.add(item.id);
         }
@@ -617,6 +679,23 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     },
     [scheduleCloudSync]
   );
+
+  useEffect(() => {
+    setAudioPlayedListener(() => {
+      persistProfile((prev) => ({
+        ...prev,
+        stats: {
+          lessonsCompleted: prev.stats?.lessonsCompleted ?? 0,
+          audioPlayed: (prev.stats?.audioPlayed ?? 0) + 1,
+          gamesPlayed: prev.stats?.gamesPlayed ?? 0,
+          perfectLessons: prev.stats?.perfectLessons ?? 0,
+          maxCombo: prev.stats?.maxCombo ?? 0,
+          chaptersRead: prev.stats?.chaptersRead ?? 0,
+        },
+      }));
+    });
+    return () => setAudioPlayedListener(null);
+  }, [persistProfile]);
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
@@ -643,38 +722,195 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   );
 
   const awardXp = useCallback(
-    (amount: number, reason?: string) => {
-      if (amount <= 0) return;
+    (amount: number, reason?: string, talentsBonus = 0) => {
+      if (amount <= 0 && talentsBonus <= 0) return;
       const today = getTodayKey();
       let shieldsUsed = 0;
-      let leveledUpTo: number | null = null;
+      let levelUpPayload: LevelUpEvent | null = null;
 
       persistProfile((prev) => {
         const oldLevel = getLevelInfo(prev.xp).level;
         const {updated, usedShields} = applyStreakActivity(prev, today);
         shieldsUsed = usedShields;
         const nextXp = updated.xp + amount;
-        const newLevel = getLevelInfo(nextXp).level;
-        if (newLevel > oldLevel) leveledUpTo = newLevel;
+        const newInfo = getLevelInfo(nextXp);
+        const levelUpBonus = newInfo.level > oldLevel ? 50 * (newInfo.level - oldLevel) : 0;
+        if (newInfo.level > oldLevel) {
+          const newlyUnlocked = AVATAR_CATALOG.filter(
+            (it) =>
+              it.unlockLevel &&
+              it.unlockLevel > oldLevel &&
+              it.unlockLevel <= newInfo.level &&
+              !prev.unlockedAvatarItems.includes(it.id)
+          );
+          levelUpPayload = {
+            level: newInfo.level,
+            rankTitleRu: newInfo.rank.titleRu,
+            rankTitleEn: newInfo.rank.titleEn,
+            rankColor: newInfo.rank.badgeColor,
+            talentsBonus: levelUpBonus,
+            newlyUnlocked,
+          };
+        }
         const todayXp = updated.todayDate === today ? updated.todayXp + amount : amount;
         return {
           ...updated,
           xp: nextXp,
           todayXp,
           todayDate: today,
+          talents: (updated.talents ?? 120) + talentsBonus + levelUpBonus,
         };
       });
 
-      if (shieldsUsed > 0) {
+      if (levelUpPayload) {
+        setLevelUpEvent(levelUpPayload);
+        playLessonCompleteFanfare();
+        fireLessonConfetti();
+      } else if (shieldsUsed > 0) {
         notify(`Grace Shield protected your streak (${shieldsUsed}d)`, 'gold');
-      } else if (leveledUpTo) {
-        notify(`Level ${leveledUpTo} reached! New sanctuary gifts unlocked`, 'gold');
       } else if (reason) {
-        notify(`+${amount} XP · ${reason}`, 'success');
+        const tLabel = talentsBonus > 0 ? ` · +${talentsBonus} Талантов` : '';
+        notify(`+${amount} XP${tLabel} · ${reason}`, 'success');
       }
     },
     [persistProfile, notify]
   );
+
+  const claimAchievement = useCallback(
+    (achievementId: string) => {
+      const def = ACHIEVEMENTS_CATALOG.find((a) => a.id === achievementId);
+      if (!def) return;
+      let claimedNow = false;
+      persistProfile((prev) => {
+        const list = prev.claimedAchievements ?? [];
+        if (list.includes(achievementId)) return prev;
+        claimedNow = true;
+        return {
+          ...prev,
+          claimedAchievements: [...list, achievementId],
+        };
+      });
+      if (claimedNow) {
+        playChestOpenSound();
+        fireLessonConfetti();
+        awardXp(def.xpReward, `Достижение: ${def.titleRu}`, def.talentReward);
+      }
+    },
+    [persistProfile, awardXp]
+  );
+
+  const claimDailyQuest = useCallback(
+    (questId: string) => {
+      const today = getTodayKey();
+      const quests = getDailyQuestsForDate(today);
+      const def = quests.find((q) => q.id === questId);
+      if (!def) return;
+      let claimedNow = false;
+      persistProfile((prev) => {
+        const claimedMap = prev.claimedDailyQuests ?? {};
+        const todayClaimed = claimedMap[today] ?? [];
+        if (todayClaimed.includes(questId)) return prev;
+        claimedNow = true;
+        return {
+          ...prev,
+          claimedDailyQuests: {
+            ...claimedMap,
+            [today]: [...todayClaimed, questId],
+          },
+        };
+      });
+      if (claimedNow) {
+        playChestOpenSound();
+        fireLessonConfetti();
+        awardXp(def.xpReward, `Задание дня: ${def.titleRu}`, def.talentReward);
+      }
+    },
+    [persistProfile, awardXp]
+  );
+
+  const unlockAvatarItemWithTalents = useCallback(
+    (itemId: string): boolean => {
+      const item = AVATAR_CATALOG.find((i) => i.id === itemId);
+      if (!item) return false;
+      const cost = item.talentCost ?? 40;
+      let unlockedOk = false;
+      persistProfile((prev) => {
+        if (prev.unlockedAvatarItems.includes(itemId)) {
+          unlockedOk = true;
+          return prev;
+        }
+        const curTalents = prev.talents ?? 0;
+        if (curTalents < cost) return prev;
+        unlockedOk = true;
+        return {
+          ...prev,
+          talents: curTalents - cost,
+          unlockedAvatarItems: [...prev.unlockedAvatarItems, itemId],
+        };
+      });
+      if (unlockedOk) {
+        playChestOpenSound();
+        notify(`Открыт предмет «${item.nameRu}»!`, 'gold');
+      } else {
+        notify(`Нужно ${cost} Талантов для открытия`, 'info');
+      }
+      return unlockedOk;
+    },
+    [persistProfile, notify]
+  );
+
+  const buyGraceShieldWithTalents = useCallback((): boolean => {
+    const cost = 50;
+    let bought = false;
+    persistProfile((prev) => {
+      if (prev.graceShields >= 5 || (prev.talents ?? 0) < cost) return prev;
+      bought = true;
+      return {
+        ...prev,
+        talents: (prev.talents ?? 0) - cost,
+        graceShields: Math.min(5, prev.graceShields + 1),
+      };
+    });
+    if (bought) {
+      playChestOpenSound();
+      notify('Приобретён Щит Благодати (+1)!', 'gold');
+    } else {
+      notify('Нужно 50 Талантов (и меньше 5 щитов)', 'info');
+    }
+    return bought;
+  }, [persistProfile, notify]);
+
+  const recordCombo = useCallback(
+    (combo: number) => {
+      if (combo <= 0) return;
+      persistProfile((prev) => ({
+        ...prev,
+        stats: {
+          lessonsCompleted: prev.stats?.lessonsCompleted ?? 0,
+          audioPlayed: prev.stats?.audioPlayed ?? 0,
+          gamesPlayed: prev.stats?.gamesPlayed ?? 0,
+          perfectLessons: prev.stats?.perfectLessons ?? 0,
+          maxCombo: Math.max(prev.stats?.maxCombo ?? 0, combo),
+          chaptersRead: prev.stats?.chaptersRead ?? 0,
+        },
+      }));
+    },
+    [persistProfile]
+  );
+
+  const recordPerfectLesson = useCallback(() => {
+    persistProfile((prev) => ({
+      ...prev,
+      stats: {
+        lessonsCompleted: prev.stats?.lessonsCompleted ?? 0,
+        audioPlayed: prev.stats?.audioPlayed ?? 0,
+        gamesPlayed: prev.stats?.gamesPlayed ?? 0,
+        perfectLessons: (prev.stats?.perfectLessons ?? 0) + 1,
+        maxCombo: prev.stats?.maxCombo ?? 0,
+        chaptersRead: prev.stats?.chaptersRead ?? 0,
+      },
+    }));
+  }, [persistProfile]);
 
   const completeCourseRound = useCallback(
     (nodeId: string, roundIndex: number, xpEarned: number) => {
@@ -693,6 +929,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             ...(prev.nodeLastPracticedAt ?? {}),
             [nodeId]: Date.now(),
           },
+          stats: {
+            lessonsCompleted: (prev.stats?.lessonsCompleted ?? 0) + 1,
+            audioPlayed: prev.stats?.audioPlayed ?? 0,
+            gamesPlayed: prev.stats?.gamesPlayed ?? 0,
+            perfectLessons: prev.stats?.perfectLessons ?? 0,
+            maxCombo: prev.stats?.maxCombo ?? 0,
+            chaptersRead: prev.stats?.chaptersRead ?? 0,
+          },
         };
       });
       // Gently increment user's weekly verse count inside reading circles
@@ -708,7 +952,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           return updated;
         })
       );
-      awardXp(xpEarned, `Lesson ${roundIndex + 1} completed`);
+      awardXp(xpEarned, `Lesson ${roundIndex + 1} completed`, 20);
     },
     [persistProfile, awardXp]
   );
@@ -733,7 +977,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           claimedChests: [...prev.claimedChests, nodeId],
         };
       });
-      awardXp(45, 'Blessing Chest opened');
+      awardXp(45, 'Blessing Chest opened', 35);
     },
     [persistProfile, awardXp]
   );
@@ -749,7 +993,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           claimedChests: [...prev.claimedChests, milestoneId],
         };
       });
-      awardXp(bonusXp, 'Trail Milestone Blessing + 1 Grace Shield');
+      awardXp(bonusXp, 'Trail Milestone Blessing + 1 Grace Shield', 40);
     },
     [persistProfile, awardXp]
   );
@@ -762,7 +1006,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         ...prev,
         dailyMannaCompletedDate: today,
       }));
-      awardXp(xpEarned, 'Daily Manna completed');
+      awardXp(xpEarned, 'Daily Manna completed', 15);
     },
     [persistProfile, awardXp]
   );
@@ -822,16 +1066,27 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         db.gameStats.put(updated);
         return {...prev, [gameId]: updated};
       });
-      if (xpEarned > 0) awardXp(xpEarned, 'Mini-game complete');
+      persistProfile((prev) => ({
+        ...prev,
+        stats: {
+          lessonsCompleted: prev.stats?.lessonsCompleted ?? 0,
+          audioPlayed: prev.stats?.audioPlayed ?? 0,
+          gamesPlayed: (prev.stats?.gamesPlayed ?? 0) + 1,
+          perfectLessons: prev.stats?.perfectLessons ?? 0,
+          maxCombo: prev.stats?.maxCombo ?? 0,
+          chaptersRead: prev.stats?.chaptersRead ?? 0,
+        },
+      }));
+      if (xpEarned > 0) awardXp(xpEarned, 'Mini-game complete', 12);
     },
-    [awardXp]
+    [awardXp, persistProfile]
   );
 
   const markDailyMixDone = useCallback(() => {
     playLessonCompleteFanfare();
     const today = getTodayKey();
     persistProfile((p) => ({...p, dailyMixCompletedDate: today}));
-    awardXp(60, 'Daily Mix Bonus');
+    awardXp(60, 'Daily Mix Bonus', 25);
   }, [persistProfile, awardXp]);
 
   const addMistake = useCallback(
@@ -1230,11 +1485,19 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         annotations,
         circles,
         toasts,
+        levelUpEvent,
+        dismissLevelUpEvent,
         notify,
         updateSettings,
         updateDisplayName,
         updateAvatar,
         awardXp,
+        claimAchievement,
+        claimDailyQuest,
+        unlockAvatarItemWithTalents,
+        buyGraceShieldWithTalents,
+        recordCombo,
+        recordPerfectLesson,
         completeCourseRound,
         claimNodeChest,
         claimMilestoneChest,

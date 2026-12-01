@@ -78,20 +78,39 @@ export interface BollsDictEntry {
   short_definition?: string;
 }
 
+export type AvatarStyleId =
+  | 'classic'
+  | 'adventurer'
+  | 'lorelei'
+  | 'avataaars'
+  | 'personas'
+  | 'toonHead'
+  | 'pixelArt';
+
 export interface AvatarConfig {
   character: string;
   robe: string;
   frame: string;
   accessory: string;
+  style?: AvatarStyleId;
+  seed?: string;
+  aura?: string;
+  pet?: string;
+  bgColor?: string;
+  hairColor?: string;
+  skinColor?: string;
+  titleId?: string;
 }
 
 export interface AvatarItem {
   id: string;
-  category: 'character' | 'robe' | 'frame' | 'accessory';
+  category: 'character' | 'robe' | 'frame' | 'accessory' | 'aura' | 'pet';
   nameRu: string;
   nameEn: string;
   unlockHintRu: string;
   unlockLevel?: number;
+  talentCost?: number;
+  rarity?: 'common' | 'rare' | 'epic' | 'mythic';
   colorPrimary: string;
   colorSecondary: string;
 }
@@ -198,6 +217,12 @@ export interface FriendRecord {
   updatedAt: number;
 }
 
+export type TtsEngine = 'edge-tts' | 'gemini-auto' | 'web-speech';
+export type EdgeVoiceId =
+  | 'ru-RU-SvetlanaNeural'
+  | 'ru-RU-DmitryNeural'
+  | 'ru-RU-DariyaNeural';
+
 export interface AppSettings {
   theme: 'light' | 'dark';
   uiLang: UILanguage;
@@ -211,7 +236,8 @@ export interface AppSettings {
   soundEffects: boolean;
   ambientSound: AmbientSoundType;
   ambientVolume: number;
-  ttsEngine: 'gemini-auto' | 'web-speech';
+  ttsEngine: TtsEngine;
+  edgeVoice: EdgeVoiceId;
   geminiVoice: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
   ttsRate: number;
   ttsVoiceName: string;
@@ -227,6 +253,15 @@ export interface AppSettings {
   equippedArtifacts: Artifact3DId[];
 }
 
+export interface PlayerStatsCounters {
+  lessonsCompleted: number;
+  audioPlayed: number;
+  gamesPlayed: number;
+  perfectLessons: number;
+  maxCombo: number;
+  chaptersRead: number;
+}
+
 export interface UserProfile {
   uid: string;
   isGuest: boolean;
@@ -236,6 +271,7 @@ export interface UserProfile {
   xp: number;
   todayXp: number;
   todayDate: string;
+  talents?: number;
   streak: number;
   bestStreak: number;
   lastActiveDate: string | null;
@@ -247,6 +283,9 @@ export interface UserProfile {
   completedRounds: Record<string, number[]>;
   nodeLastPracticedAt: Record<string, number>;
   claimedChests: string[];
+  claimedAchievements?: string[];
+  claimedDailyQuests?: Record<string, string[]>;
+  stats?: PlayerStatsCounters;
   dailyMixCompletedDate: string | null;
   dailyMannaCompletedDate: string | null;
   placementLevel: CEFRLevel | null;

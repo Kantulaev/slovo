@@ -50,6 +50,7 @@ import {LessonPlayer} from './LessonPlayer';
 import {MistakeBankView} from './MistakeBankView';
 import {SrsReviewView} from './SrsReviewView';
 import {DailyMannaCard} from './DailyMannaCard';
+import {GamificationPanel} from '../gamification/GamificationPanel';
 import {PlacementModal} from './PlacementModal';
 import {CyrillicSoundLab} from './CyrillicSoundLab';
 import {RootTreeExplorer} from './RootTreeExplorer';
@@ -442,6 +443,9 @@ export const CoursePathView: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Daily Quests, League & Talents Summary */}
+      <GamificationPanel compact />
 
       {/* Duolingo-Style Winding Top-to-Bottom Stepping-Stone Trail — Immediately Visible! */}
       <div className="space-y-10 pb-8">

@@ -21,9 +21,11 @@ import {
   BibleVerseItem,
   CompanionMood,
   CourseNodeDef,
+  EdgeVoiceId,
   MiniGameId,
   ParsedWordToken,
 } from '../../types';
+import {EDGE_VOICES} from '../../data/progression';
 import {CEFR_META, getNodeRoundMiniGames, getNodeRounds, LESSON_STEPS_COUNT} from '../../data/curriculum365';
 import {getBreakthroughForNode} from '../../data/russianBreakthroughs';
 import {formatVerseRef} from '../../data/books';
@@ -77,7 +79,7 @@ export const LessonPlayer: React.FC<Props> = ({
   refreshMode = false,
   onExit,
 }) => {
-  const {settings, updateSettings, srsCards, addOrUpdateSrsCard, completeCourseRound} = useApp();
+  const {settings, updateSettings, srsCards, addOrUpdateSrsCard, completeCourseRound, recordPerfectLesson} = useApp();
   const [verses, setVerses] = useState<BibleVerseItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -234,6 +236,7 @@ export const LessonPlayer: React.FC<Props> = ({
       const avg =
         nextScores.length > 0 ? Math.round(nextScores.reduce((a, b) => a + b, 0) / nextScores.length) : 90;
       const earnedXp = (refreshMode ? 30 : 45) + Math.round(avg * 0.3);
+      if (avg >= 100) recordPerfectLesson();
       completeCourseRound(node.id, roundIndex, earnedXp);
       setCompletedSaved(true);
       fireLessonConfetti();
@@ -353,18 +356,33 @@ export const LessonPlayer: React.FC<Props> = ({
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-[#6B6153] dark:text-[#A9A093]">
             <Volume2 className="w-3.5 h-3.5" />
-            <select
-              value={settings.geminiVoice}
-              onChange={(e) => updateSettings({geminiVoice: e.target.value as typeof settings.geminiVoice})}
-              className="rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] px-2 py-1 text-xs font-medium text-[#24211C] dark:text-[#F3EFE6]"
-              aria-label="Voice narrator"
-            >
-              {GEMINI_VOICES.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
+            {settings.ttsEngine === 'edge-tts' ? (
+              <select
+                value={settings.edgeVoice ?? 'ru-RU-SvetlanaNeural'}
+                onChange={(e) => updateSettings({edgeVoice: e.target.value as EdgeVoiceId})}
+                className="rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] px-2 py-1 text-xs font-medium text-[#24211C] dark:text-[#F3EFE6]"
+                aria-label="Edge TTS narrator"
+              >
+                {EDGE_VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.nameRu}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                value={settings.geminiVoice}
+                onChange={(e) => updateSettings({geminiVoice: e.target.value as typeof settings.geminiVoice})}
+                className="rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] px-2 py-1 text-xs font-medium text-[#24211C] dark:text-[#F3EFE6]"
+                aria-label="Voice narrator"
+              >
+                {GEMINI_VOICES.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            )}
           </label>
 
           <label className="flex items-center gap-1.5 text-[#6B6153] dark:text-[#A9A093]">

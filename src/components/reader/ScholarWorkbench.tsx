@@ -47,6 +47,7 @@ import {
 } from '../../utils/scholarUtils';
 import {useApp} from '../../store/AppContext';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
+import {LexiconEntryCard} from './LexiconEntryCard';
 
 export type ScholarTab = 'root' | 'compare';
 
@@ -164,32 +165,56 @@ export const ScholarWorkbench: React.FC<Props> = ({
     return {...vData, language: ch.language};
   }, [targetVerse]);
 
-  // Concise BDBT lexicon fetch for any Strong's code (especially words outside curated list)
+  // Concise RUSD + BDBT lexicon fetch for any tapped word or Strong's code
   const [bdbtEntries, setBdbtEntries] = useState<BollsDictEntry[]>([]);
+  const [rusdEntries, setRusdEntries] = useState<BollsDictEntry[]>([]);
   const [lexLoading, setLexLoading] = useState(false);
 
   const lookupStrongsCode = effectiveStrongsCode || curatedRoot?.strongs;
+  const lexiconQuery = lookupStrongsCode || effectiveRuWord || '';
 
   useEffect(() => {
-    if (!lookupStrongsCode) {
+    if (!lexiconQuery) {
       setBdbtEntries([]);
+      setRusdEntries([]);
       return;
     }
     let alive = true;
     setLexLoading(true);
-    fetchDictionaryDefinition('BDBT', lookupStrongsCode)
-      .then((entries) => {
-        if (!alive) return;
-        setBdbtEntries(entries);
-        setLexLoading(false);
-      })
-      .catch(() => {
-        if (alive) setLexLoading(false);
-      });
+
+    const tasks: Promise<void>[] = [];
+    tasks.push(
+      fetchDictionaryDefinition('RUSD', lexiconQuery)
+        .then((entries) => {
+          if (alive) setRusdEntries(entries);
+        })
+        .catch(() => {
+          if (alive) setRusdEntries([]);
+        })
+    );
+
+    if (lookupStrongsCode) {
+      tasks.push(
+        fetchDictionaryDefinition('BDBT', lookupStrongsCode)
+          .then((entries) => {
+            if (alive) setBdbtEntries(entries);
+          })
+          .catch(() => {
+            if (alive) setBdbtEntries([]);
+          })
+      );
+    } else {
+      setBdbtEntries([]);
+    }
+
+    Promise.all(tasks).finally(() => {
+      if (alive) setLexLoading(false);
+    });
+
     return () => {
       alive = false;
     };
-  }, [lookupStrongsCode]);
+  }, [lexiconQuery, lookupStrongsCode]);
 
   // Bible-wide Strong's Concordance search
   const [concLoading, setConcLoading] = useState(false);
@@ -636,19 +661,46 @@ export const ScholarWorkbench: React.FC<Props> = ({
                       </span>
                     </div>
                   )}
-
-                  {/* Optional Collapsible Concise Lexicon Details (never raw walls!) */}
-                  {conciseBdbtSummary && curatedRoot && conciseBdbtSummary !== curatedRoot.coreMeaning && (
-                    <details className="text-xs text-[#556157] dark:text-[#A4B2A8]">
-                      <summary className="cursor-pointer font-semibold text-[#2D6A4F] dark:text-[#66BA93] text-[11px]">
-                        {t('scholar.moreLexicon')} ({lookupStrongsCode})
-                      </summary>
-                      <p className="mt-1.5 leading-relaxed text-[11px] text-[#4F5B52] dark:text-[#B1BDB4]">
-                        {conciseBdbtSummary}
-                      </p>
-                    </details>
-                  )}
                 </div>
+
+                {/* Formatted Biblical Lexicon Cards (RUSD / BDBT) */}
+                {(rusdEntries.length > 0 || bdbtEntries.length > 0) && (
+                  <div className="space-y-2">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B766C] dark:text-[#98A69C] px-0.5">
+                      Библейский словарь (RUSD / BDBT)
+                    </div>
+                    {(rusdEntries.length > 0 ? rusdEntries : bdbtEntries).slice(0, 2).map((entry, idx) => (
+                      <LexiconEntryCard
+                        key={`${entry.topic}-${idx}`}
+                        entry={entry}
+                        compact
+                        onSelectStrongs={(code) => {
+                          playTapSound();
+                          setManualQuery(code);
+                          setActiveManualQuery(code);
+                        }}
+                      />
+                    ))}
+                    {rusdEntries.length > 0 && bdbtEntries.length > 0 && (
+                      <details className="text-xs">
+                        <summary className="cursor-pointer font-semibold text-[#2D6A4F] dark:text-[#66BA93] text-[11px] px-1">
+                          {t('scholar.moreLexicon')} (BDBT · {lookupStrongsCode})
+                        </summary>
+                        <div className="mt-2 space-y-2">
+                          <LexiconEntryCard
+                            entry={bdbtEntries[0]}
+                            compact
+                            onSelectStrongs={(code) => {
+                              playTapSound();
+                              setManualQuery(code);
+                              setActiveManualQuery(code);
+                            }}
+                          />
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                )}
 
                 {/* Curated Canonical Cross-Refs for flagship verses (compact) */}
                 {curatedVerseExegesis && curatedVerseExegesis.keyTerms.length > 0 && (
@@ -820,6 +872,29 @@ export const ScholarWorkbench: React.FC<Props> = ({
                       >
                         {originalVerseText || curatedVerseExegesis?.originalText}
                       </p>
+                    </div>
+                  )}
+
+                  {synopsisRows.length === 0 && (
+                    <div className="space-y-2">
+                      <div className="p-2.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] space-y-1">
+                        <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93]">
+                          {settings.ruTranslation}
+                        </div>
+                        <p className="font-serif text-sm leading-relaxed">
+                          {settings.showStressMarks ? applyStressToSentence(targetVerse.ruText) : targetVerse.ruText}
+                        </p>
+                      </div>
+                      {targetVerse.parallelText && (
+                        <div className="p-2.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] space-y-1">
+                          <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93]">
+                            {settings.parallelTranslation}
+                          </div>
+                          <p dir={targetVerse.parallelDir ?? settings.parallelDir} className="font-serif text-sm leading-relaxed">
+                            {targetVerse.parallelText}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
 

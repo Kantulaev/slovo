@@ -18,7 +18,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
-import {AmbientSoundType, BollsTranslationMeta} from '../../types';
+import {EDGE_VOICES} from '../../data/progression';
+import {AmbientSoundType, BollsTranslationMeta, EdgeVoiceId, TtsEngine} from '../../types';
 import {FALLBACK_TRANSLATIONS, fetchBollsTranslations} from '../../services/bollsApi';
 import {getRussianVoices, speakRussian} from '../../services/speechService';
 import {getFirebaseCapabilities} from '../../services/firebaseService';
@@ -76,12 +77,16 @@ export const SettingsView: React.FC = () => {
     playTapSound();
     const engineUsed = await speakRussian('В начале было Слово, и Слово было с Богом.', {
       engine: settings.ttsEngine,
+      edgeVoice: settings.edgeVoice,
       geminiVoice: settings.geminiVoice,
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
     });
+    const edgeMeta = EDGE_VOICES.find((v) => v.id === settings.edgeVoice);
     notify(
-      engineUsed === 'gemini'
+      engineUsed === 'edge-tts'
+        ? `Озвучено через Edge Neural TTS (${edgeMeta?.nameRu ?? settings.edgeVoice})`
+        : engineUsed === 'gemini'
         ? `Played via Gemini AI Voice (${settings.geminiVoice})`
         : 'Played via built-in browser Web Speech',
       'info'
@@ -497,31 +502,49 @@ export const SettingsView: React.FC = () => {
             <span className="font-semibold block">Speech Engine</span>
             <select
               value={settings.ttsEngine}
-              onChange={(e) => updateSettings({ttsEngine: e.target.value as 'gemini-auto' | 'web-speech'})}
+              onChange={(e) => updateSettings({ttsEngine: e.target.value as TtsEngine})}
               className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-sm"
             >
+              <option value="edge-tts">Microsoft Edge Neural TTS (Бесплатно · Чёткий голос)</option>
               <option value="web-speech">{t('settings.voiceUnlimited')}</option>
               <option value="gemini-auto">{t('settings.voiceGeminiOptIn')}</option>
             </select>
           </label>
 
-          <label className="space-y-1.5 text-xs">
-            <span className="font-semibold block">Optional AI Voice Character</span>
-            <select
-              value={settings.geminiVoice}
-              disabled={settings.ttsEngine === 'web-speech'}
-              onChange={(e) =>
-                updateSettings({geminiVoice: e.target.value as (typeof GEMINI_VOICES)[number]})
-              }
-              className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-sm disabled:opacity-50"
-            >
-              {GEMINI_VOICES.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
+          {settings.ttsEngine === 'edge-tts' ? (
+            <label className="space-y-1.5 text-xs">
+              <span className="font-semibold block">Голос Edge TTS</span>
+              <select
+                value={settings.edgeVoice ?? 'ru-RU-SvetlanaNeural'}
+                onChange={(e) => updateSettings({edgeVoice: e.target.value as EdgeVoiceId})}
+                className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-sm"
+              >
+                {EDGE_VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.nameRu} — {v.toneRu}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label className="space-y-1.5 text-xs">
+              <span className="font-semibold block">Optional AI Voice Character</span>
+              <select
+                value={settings.geminiVoice}
+                disabled={settings.ttsEngine === 'web-speech'}
+                onChange={(e) =>
+                  updateSettings({geminiVoice: e.target.value as (typeof GEMINI_VOICES)[number]})
+                }
+                className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-sm disabled:opacity-50"
+              >
+                {GEMINI_VOICES.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">

@@ -172,6 +172,7 @@ export const ParallelBibleView: React.FC = () => {
 
   // Professor / Scholar Strong's Mode state (cleanly hidden until toggled ON)
   const [scholarMode, setScholarMode] = useState(false);
+  const [scholarDrawerOpen, setScholarDrawerOpen] = useState(false);
   const [showOriginalColumn, setShowOriginalColumn] = useState(true);
   const [scholarTab, setScholarTab] = useState<ScholarTab>('root');
   const [scholarVerse, setScholarVerse] = useState<BibleVerseItem | null>(null);
@@ -180,6 +181,17 @@ export const ParallelBibleView: React.FC = () => {
   const [scholarHighlightLemma, setScholarHighlightLemma] = useState<string | null>(null);
   const [originalMap, setOriginalMap] = useState<Record<number, ParsedOriginalVerse>>({});
   const [originalCodeUsed, setOriginalCodeUsed] = useState<string>('');
+  const scholarPanelRef = useRef<HTMLDivElement | null>(null);
+
+  const openScholarPanel = (tab: ScholarTab) => {
+    setScholarTab(tab);
+    setScholarDrawerOpen(true);
+    if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
+      window.setTimeout(() => {
+        scholarPanelRef.current?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+      }, 40);
+    }
+  };
 
   const [speakingVerseNum, setSpeakingVerseNum] = useState<number | null>(null);
   const [activeWordIdx, setActiveWordIdx] = useState<number>(-1);
@@ -1286,6 +1298,17 @@ export const ParallelBibleView: React.FC = () => {
               >
                 {showOriginalColumn ? 'Hide Original Column' : 'Show Original Column'}
               </button>
+              <span aria-hidden="true" className="xl:hidden">·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setScholarDrawerOpen(true);
+                }}
+                className="xl:hidden px-2 py-0.5 rounded-lg bg-[#2D6A4F] text-white font-semibold cursor-pointer"
+              >
+                Открыть панель разбора
+              </button>
             </div>
             {scholarHighlightLemma && (
               <div className="flex items-center gap-2 text-[#9A5E14] dark:text-[#F2B84B] font-semibold">
@@ -1413,7 +1436,7 @@ export const ParallelBibleView: React.FC = () => {
                                           setScholarToken(tok);
                                           setScholarOriginalToken(null);
                                           setScholarHighlightLemma(normalizeRussianToken(tok.clean));
-                                          setScholarTab('root');
+                                          openScholarPanel('root');
                                         } else {
                                           setInspected({token: tok, verse: v});
                                         }
@@ -1512,7 +1535,7 @@ export const ParallelBibleView: React.FC = () => {
                         onClick={() => {
                           playTapSound();
                           setScholarVerse(v);
-                          setScholarTab('compare');
+                          openScholarPanel('compare');
                         }}
                         className="font-sans normal-case font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer shrink-0"
                       >
@@ -1537,7 +1560,7 @@ export const ParallelBibleView: React.FC = () => {
                                 setScholarVerse(v);
                                 setScholarOriginalToken(ot);
                                 setScholarToken(null);
-                                setScholarTab('root');
+                                openScholarPanel('root');
                               }}
                               title={
                                 ot.morphLabel
@@ -1687,7 +1710,7 @@ export const ParallelBibleView: React.FC = () => {
                         onClick={() => {
                           playTapSound();
                           setScholarVerse(v);
-                          setScholarTab('root');
+                          openScholarPanel('root');
                         }}
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg transition cursor-pointer font-semibold ${
                           isScholarSelected
@@ -1777,41 +1800,92 @@ export const ParallelBibleView: React.FC = () => {
           )}
         </div>
 
-        {/* Docked Strong's Word Study Workbench */}
+        {/* Docked Strong's Word Study Workbench (Desktop xl+) */}
         {scholarMode && (
-          <ScholarWorkbench
-            bookId={bookId}
-            bookNameEn={currentBook.nameEn}
-            bookNameRu={currentBook.nameRu}
-            chapter={chapter}
-            verses={verses}
-            selectedVerse={scholarVerse}
-            selectedToken={scholarToken}
-            selectedOriginalToken={scholarOriginalToken}
-            originalVerseTokens={
-              scholarVerse ? originalMap[scholarVerse.verse]?.tokens : originalMap[1]?.tokens
-            }
-            activeTab={scholarTab}
-            onTabChange={setScholarTab}
-            originalCodeUsed={originalCodeUsed}
-            originalLabel={originalMeta.label}
-            originalVerseText={
-              scholarVerse ? originalMap[scholarVerse.verse]?.cleanText : originalMap[1]?.cleanText
-            }
-            originalDir={originalMeta.dir}
-            vocabStats={chapterVocabStats}
-            highlightLemma={scholarHighlightLemma}
-            onSelectHighlightLemma={setScholarHighlightLemma}
-            onJumpToVerse={(b, c, vNum) => {
-              setBookId(b);
-              setChapter(c);
-              setPendingScrollVerse(vNum);
-            }}
-            annotations={annotations}
-            onClose={() => setScholarMode(false)}
-          />
+          <div ref={scholarPanelRef} className="hidden xl:block">
+            <ScholarWorkbench
+              bookId={bookId}
+              bookNameEn={currentBook.nameEn}
+              bookNameRu={currentBook.nameRu}
+              chapter={chapter}
+              verses={verses}
+              selectedVerse={scholarVerse}
+              selectedToken={scholarToken}
+              selectedOriginalToken={scholarOriginalToken}
+              originalVerseTokens={
+                scholarVerse ? originalMap[scholarVerse.verse]?.tokens : originalMap[1]?.tokens
+              }
+              activeTab={scholarTab}
+              onTabChange={setScholarTab}
+              originalCodeUsed={originalCodeUsed}
+              originalLabel={originalMeta.label}
+              originalVerseText={
+                scholarVerse ? originalMap[scholarVerse.verse]?.cleanText : originalMap[1]?.cleanText
+              }
+              originalDir={originalMeta.dir}
+              vocabStats={chapterVocabStats}
+              highlightLemma={scholarHighlightLemma}
+              onSelectHighlightLemma={setScholarHighlightLemma}
+              onJumpToVerse={(b, c, vNum) => {
+                setBookId(b);
+                setChapter(c);
+                setPendingScrollVerse(vNum);
+              }}
+              annotations={annotations}
+              onClose={() => setScholarMode(false)}
+            />
+          </div>
         )}
       </div>
+
+      {/* Instant Slide-Over Scholar Drawer for Mobile, Tablet & Standard Laptops (< 1280px) */}
+      {scholarMode && scholarDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 xl:hidden bg-black/45 flex justify-end"
+          onClick={() => setScholarDrawerOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Strong's Word Study Drawer"
+        >
+          <div
+            className="w-full max-w-md h-full bg-[#FCF9F2] dark:bg-[#121614] overflow-y-auto p-3 sm:p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ScholarWorkbench
+              bookId={bookId}
+              bookNameEn={currentBook.nameEn}
+              bookNameRu={currentBook.nameRu}
+              chapter={chapter}
+              verses={verses}
+              selectedVerse={scholarVerse}
+              selectedToken={scholarToken}
+              selectedOriginalToken={scholarOriginalToken}
+              originalVerseTokens={
+                scholarVerse ? originalMap[scholarVerse.verse]?.tokens : originalMap[1]?.tokens
+              }
+              activeTab={scholarTab}
+              onTabChange={setScholarTab}
+              originalCodeUsed={originalCodeUsed}
+              originalLabel={originalMeta.label}
+              originalVerseText={
+                scholarVerse ? originalMap[scholarVerse.verse]?.cleanText : originalMap[1]?.cleanText
+              }
+              originalDir={originalMeta.dir}
+              vocabStats={chapterVocabStats}
+              highlightLemma={scholarHighlightLemma}
+              onSelectHighlightLemma={setScholarHighlightLemma}
+              onJumpToVerse={(b, c, vNum) => {
+                setBookId(b);
+                setChapter(c);
+                setPendingScrollVerse(vNum);
+                setScholarDrawerOpen(false);
+              }}
+              annotations={annotations}
+              onClose={() => setScholarDrawerOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Bottom Chapter Pager */}
       <div className={`flex items-center justify-between pt-2 ${chapterPlayerOpen ? 'pb-20' : ''}`}>

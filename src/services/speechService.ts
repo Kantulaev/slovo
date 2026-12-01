@@ -1,16 +1,34 @@
 import {stripStress, evaluatePronunciation, PronunciationWordEval} from '../utils/russianLinguistics';
 import {computeKaraokeWordEndFractions, getActiveKaraokeWordIndex} from '../utils/studyEnhancements';
 import {getCachedAudio, putCachedAudio} from '../db/dexieDb';
+import {EdgeVoiceId, TtsEngine} from '../types';
+
+export interface EdgeWordBoundary {
+  offsetMs: number;
+  durationMs: number;
+  text: string;
+}
 
 export interface TtsSpeakOptions {
   rate?: number;
   voiceName?: string;
-  engine?: 'gemini-auto' | 'web-speech';
+  engine?: TtsEngine;
+  edgeVoice?: EdgeVoiceId;
   geminiVoice?: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
   slow?: boolean;
   onStart?: () => void;
   onEnd?: () => void;
   onWordIndex?: (wordIndex: number) => void;
+}
+
+let audioPlayedListener: (() => void) | null = null;
+export function setAudioPlayedListener(fn: (() => void) | null): void {
+  audioPlayedListener = fn;
+}
+
+let defaultEdgeVoice: EdgeVoiceId = 'ru-RU-SvetlanaNeural';
+export function setDefaultEdgeVoice(v: EdgeVoiceId): void {
+  defaultEdgeVoice = v;
 }
 
 // Safari / WebKit detection for audio & speechSynthesis quirks
@@ -31,11 +49,13 @@ let activeFallbackTimer: number | null = null;
 let activeWatchdogTimer: number | null = null;
 let activeSpeakToken = 0;
 
-// In-memory LRU caches for instant replay (decoded AudioBuffers + raw base64/mime)
+// In-memory LRU caches for instant replay (decoded AudioBuffers + raw base64/mime + word boundaries)
 const decodedBufferCache = new Map<string, AudioBuffer>();
-const rawAudioCache = new Map<string, {base64: string; mimeType: string}>();
-const MAX_AUDIO_CACHE = 60;
+const rawAudioCache = new Map<string, {base64: string; mimeType: string; boundaries?: EdgeWordBoundary[]}>();
+const wordBoundaryCache = new Map<string, EdgeWordBoundary[]>();
+const MAX_AUDIO_CACHE = 90;
 let geminiTtsCooldownUntil = 0;
+let edgeBackendUnavailableUntil = 0;
 
 function getSharedAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -208,6 +228,11 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
     const voices = synth.getVoices();
     const preferred =
       (opts?.voiceName && voices.find((v) => v.name === opts.voiceName)) ||
+      voices.find(
+        (v) =>
+          v.lang.toLowerCase().startsWith('ru') &&
+          /svetlana|dmitry|dariya|microsoft.*natural|online.*russian/i.test(v.name)
+      ) ||
       voices.find((v) => v.lang.toLowerCase().startsWith('ru') && /milena|yuri|katya|siri|google|irina/i.test(v.name)) ||
       voices.find((v) => v.lang.toLowerCase().startsWith('ru'));
     if (preferred) utterance.voice = preferred;
@@ -290,13 +315,31 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
  * Works 100% reliably on iPhone/iPad Safari even after an async network fetch,
  * and drives 120Hz/144Hz karaoke highlighting via requestAnimationFrame.
  */
+function findWordIdxFromBoundaries(
+  elapsedMs: number,
+  boundaries: EdgeWordBoundary[],
+  fallbackCount: number
+): number {
+  let idx = 0;
+  for (let i = 0; i < boundaries.length; i++) {
+    if (elapsedMs >= boundaries[i].offsetMs - 35) {
+      idx = i;
+    } else {
+      break;
+    }
+  }
+  return Math.min(idx, Math.max(0, fallbackCount - 1));
+}
+
 function playDecodedBuffer(
   ctx: AudioContext,
   buffer: AudioBuffer,
   clean: string,
   opts: TtsSpeakOptions | undefined,
   slow: boolean,
-  token: number
+  token: number,
+  boundaries?: EdgeWordBoundary[],
+  preserveRate = false
 ): boolean {
   if (token !== activeSpeakToken) return false;
   if (ctx.state === 'suspended') {
@@ -306,13 +349,16 @@ function playDecodedBuffer(
   const src = ctx.createBufferSource();
   src.buffer = buffer;
   const playbackRate =
-    !slow && opts?.rate && opts.rate !== 0.92 ? Math.max(0.65, Math.min(1.3, opts.rate)) : 1;
+    preserveRate || slow || !opts?.rate || opts.rate === 0.92
+      ? 1
+      : Math.max(0.65, Math.min(1.3, opts.rate));
   src.playbackRate.value = playbackRate;
   src.connect(ctx.destination);
   activeBufferSource = src;
 
   const words = clean.split(/\s+/).filter(Boolean);
   const endFractions = computeKaraokeWordEndFractions(words);
+  const hasBoundaries = Boolean(boundaries && boundaries.length > 0 && words.length > 0);
   const startTime = ctx.currentTime;
   const totalSec = buffer.duration / playbackRate;
   let lastReportedIdx = -1;
@@ -327,8 +373,9 @@ function playDecodedBuffer(
     const tick = () => {
       if (token !== activeSpeakToken || activeBufferSource !== src) return;
       const elapsed = Math.max(0, ctx.currentTime - startTime);
-      const progress = Math.min(0.999, elapsed / totalSec);
-      const idx = getActiveKaraokeWordIndex(progress, endFractions);
+      const idx = hasBoundaries
+        ? findWordIdxFromBoundaries(elapsed * 1000 * playbackRate, boundaries!, words.length)
+        : getActiveKaraokeWordIndex(Math.min(0.999, elapsed / totalSec), endFractions);
       if (idx !== lastReportedIdx) {
         lastReportedIdx = idx;
         opts.onWordIndex?.(idx);
@@ -352,13 +399,122 @@ function playDecodedBuffer(
   return true;
 }
 
+async function fetchEdgeTtsPayload(
+  clean: string,
+  voice: EdgeVoiceId,
+  rate: number,
+  slow: boolean
+): Promise<{base64: string; mimeType: string; boundaries?: EdgeWordBoundary[]} | null> {
+  if (Date.now() < edgeBackendUnavailableUntil) return null;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? window.setTimeout(() => controller.abort(), 8500) : null;
+  try {
+    const res = await fetch('/api/edge/tts', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text: clean, voice, rate, slow}),
+      signal: controller?.signal,
+    });
+    if (res.status === 404 || res.status === 405) {
+      edgeBackendUnavailableUntil = Date.now() + 10 * 60_000;
+      return null;
+    }
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (!json?.audioBase64) return null;
+    return {
+      base64: json.audioBase64,
+      mimeType: json.mimeType || 'audio/mpeg',
+      boundaries: Array.isArray(json.wordBoundaries) ? json.wordBoundaries : undefined,
+    };
+  } catch {
+    return null;
+  } finally {
+    if (timeoutId !== null) window.clearTimeout(timeoutId);
+  }
+}
+
+async function playRawAudioClip(
+  raw: {base64: string; mimeType: string; boundaries?: EdgeWordBoundary[]},
+  cacheKey: string,
+  clean: string,
+  opts: TtsSpeakOptions | undefined,
+  slow: boolean,
+  token: number,
+  preserveRate: boolean
+): Promise<boolean> {
+  const ctx = getSharedAudioContext();
+  if (ctx) {
+    try {
+      const arrBuf = base64ToArrayBuffer(raw.base64);
+      const decoded = await decodeAudioSafe(ctx, arrBuf);
+      if (token !== activeSpeakToken) return true;
+      if (decodedBufferCache.size >= MAX_AUDIO_CACHE) {
+        const oldest = decodedBufferCache.keys().next().value;
+        if (oldest) decodedBufferCache.delete(oldest);
+      }
+      decodedBufferCache.set(cacheKey, decoded);
+      if (raw.boundaries) wordBoundaryCache.set(cacheKey, raw.boundaries);
+      playDecodedBuffer(ctx, decoded, clean, opts, slow, token, raw.boundaries, preserveRate);
+      return true;
+    } catch {
+      // Fall through to HTMLAudioElement
+    }
+  }
+
+  const dataUrl = `data:${raw.mimeType};base64,${raw.base64}`;
+  const audio = new Audio(dataUrl);
+  audio.setAttribute('playsinline', '');
+  (audio as unknown as {playsInline?: boolean}).playsInline = true;
+  if (!preserveRate && !slow && opts?.rate && opts.rate !== 0.92) {
+    audio.playbackRate = Math.max(0.65, Math.min(1.3, opts.rate));
+  }
+  const words = clean.split(/\s+/).filter(Boolean);
+  const endFractions = computeKaraokeWordEndFractions(words);
+  let lastReportedIdx = -1;
+
+  audio.ontimeupdate = () => {
+    if (token !== activeSpeakToken || !opts?.onWordIndex || !audio.duration || !Number.isFinite(audio.duration)) return;
+    const idx = raw.boundaries?.length
+      ? findWordIdxFromBoundaries(audio.currentTime * 1000, raw.boundaries, words.length)
+      : getActiveKaraokeWordIndex(audio.currentTime / audio.duration, endFractions);
+    if (idx !== lastReportedIdx) {
+      lastReportedIdx = idx;
+      opts.onWordIndex(idx);
+    }
+  };
+
+  activeAudioEl = audio;
+  opts?.onStart?.();
+  if (words.length > 0) opts?.onWordIndex?.(0);
+
+  return new Promise<boolean>((resolve) => {
+    audio.onended = () => {
+      if (activeAudioEl === audio) activeAudioEl = null;
+      if (token !== activeSpeakToken) return;
+      opts?.onWordIndex?.(-1);
+      opts?.onEnd?.();
+    };
+    audio.onerror = () => {
+      if (activeAudioEl === audio) activeAudioEl = null;
+      resolve(false);
+    };
+    audio.play().then(() => resolve(true)).catch(() => resolve(false));
+  });
+}
+
 /**
  * Primary Russian TTS orchestrator:
  * - Synchronously unlocks iOS/macOS Safari AudioContext inside user gesture before any await.
- * - Uses Gemini TTS (/api/gemini/tts) with LRU AudioBuffer caching & 144Hz karaoke sync.
- * - Falls back seamlessly to Safari-hardened Web Speech API offline.
+ * - Uses free, crisp Microsoft Edge Neural TTS (/api/edge/tts) by default with WordBoundary karaoke sync.
+ * - Supports optional Gemini TTS and falls back seamlessly to Web Speech API offline.
  */
-export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promise<'gemini' | 'web-speech'> {
+export async function speakRussian(
+  text: string,
+  opts?: TtsSpeakOptions
+): Promise<'edge-tts' | 'gemini' | 'web-speech'> {
   // MUST unlock Safari AudioContext synchronously inside user click/tap before any await!
   unlockSafariAudio();
   stopSpeech();
@@ -370,17 +526,67 @@ export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promis
     return 'web-speech';
   }
 
-  const preferGemini =
-    (opts?.engine ?? 'web-speech') === 'gemini-auto' && Date.now() >= geminiTtsCooldownUntil;
+  audioPlayedListener?.();
+
+  const engine = opts?.engine ?? 'edge-tts';
+  const eVoice: EdgeVoiceId = opts?.edgeVoice ?? defaultEdgeVoice;
   const gVoice = opts?.geminiVoice ?? 'Kore';
   const slow = Boolean(opts?.slow || (opts?.rate !== undefined && opts.rate <= 0.72));
+  const effRate = slow ? 0.72 : (opts?.rate ?? 0.95);
 
+  // 1) Primary Free Crisp Microsoft Edge Neural TTS
+  if (engine === 'edge-tts') {
+    const cacheKey = `edge:${eVoice}:${effRate.toFixed(2)}:${clean}`;
+    try {
+      const ctx = getSharedAudioContext();
+      if (ctx) {
+        const cachedBuf = decodedBufferCache.get(cacheKey);
+        if (cachedBuf) {
+          playDecodedBuffer(ctx, cachedBuf, clean, opts, slow, token, wordBoundaryCache.get(cacheKey), true);
+          return 'edge-tts';
+        }
+      }
+
+      let raw = rawAudioCache.get(cacheKey);
+      if (!raw) {
+        const idbHit = await getCachedAudio(cacheKey);
+        if (token !== activeSpeakToken) return 'edge-tts';
+        if (idbHit?.audioBase64) {
+          raw = {base64: idbHit.audioBase64, mimeType: idbHit.mimeType || 'audio/mpeg'};
+          rawAudioCache.set(cacheKey, raw);
+        }
+      }
+
+      if (!raw) {
+        const fetched = await fetchEdgeTtsPayload(clean, eVoice, effRate, slow);
+        if (token !== activeSpeakToken) return 'edge-tts';
+        if (fetched) {
+          raw = fetched;
+          if (rawAudioCache.size >= MAX_AUDIO_CACHE) {
+            const oldest = rawAudioCache.keys().next().value;
+            if (oldest) rawAudioCache.delete(oldest);
+          }
+          rawAudioCache.set(cacheKey, raw);
+          if (raw.boundaries) wordBoundaryCache.set(cacheKey, raw.boundaries);
+          putCachedAudio(cacheKey, raw.base64, raw.mimeType).catch(() => {});
+        }
+      }
+
+      if (raw) {
+        const played = await playRawAudioClip(raw, cacheKey, clean, opts, slow, token, true);
+        if (played) return 'edge-tts';
+      }
+    } catch {
+      // Fall through cleanly to Web Speech fallback
+    }
+  }
+
+  // 2) Optional Gemini TTS
+  const preferGemini = engine === 'gemini-auto' && Date.now() >= geminiTtsCooldownUntil;
   if (preferGemini) {
     const cacheKey = `${gVoice}:${slow ? 'slow' : 'norm'}:${clean}`;
     try {
       const ctx = getSharedAudioContext();
-
-      // Fast path 1: already decoded AudioBuffer in RAM (0ms instant playback!)
       if (ctx) {
         const cachedBuf = decodedBufferCache.get(cacheKey);
         if (cachedBuf) {
@@ -389,7 +595,6 @@ export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promis
         }
       }
 
-      // Fast path 2: RAM raw cache -> IndexedDB persistent offline cache -> network
       let raw = rawAudioCache.get(cacheKey);
       if (!raw) {
         const idbHit = await getCachedAudio(cacheKey);
@@ -440,67 +645,10 @@ export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promis
       }
 
       if (token !== activeSpeakToken) return 'gemini';
-
-      // Preferred Safari + Desktop path: Web Audio API AudioBufferSourceNode (immune to iOS async play() block!)
-      if (ctx) {
-        try {
-          const arrBuf = base64ToArrayBuffer(raw.base64);
-          const decoded = await decodeAudioSafe(ctx, arrBuf);
-          if (token !== activeSpeakToken) return 'gemini';
-          if (decodedBufferCache.size >= MAX_AUDIO_CACHE) {
-            const oldest = decodedBufferCache.keys().next().value;
-            if (oldest) decodedBufferCache.delete(oldest);
-          }
-          decodedBufferCache.set(cacheKey, decoded);
-          playDecodedBuffer(ctx, decoded, clean, opts, slow, token);
-          return 'gemini';
-        } catch {
-          // Fall through to HTMLAudioElement if Web Audio decoding fails
-        }
-      }
-
-      // Secondary HTMLAudioElement fallback with playsInline for iOS
-      const dataUrl = `data:${raw.mimeType};base64,${raw.base64}`;
-      const audio = new Audio(dataUrl);
-      audio.setAttribute('playsinline', '');
-      (audio as unknown as {playsInline?: boolean}).playsInline = true;
-      if (!slow && opts?.rate && opts.rate !== 0.92) {
-        audio.playbackRate = Math.max(0.65, Math.min(1.3, opts.rate));
-      }
-      const words = clean.split(/\s+/).filter(Boolean);
-      const endFractions = computeKaraokeWordEndFractions(words);
-      let lastReportedIdx = -1;
-
-      audio.ontimeupdate = () => {
-        if (token !== activeSpeakToken || !opts?.onWordIndex || !audio.duration || !Number.isFinite(audio.duration)) return;
-        const progress = audio.currentTime / audio.duration;
-        const idx = getActiveKaraokeWordIndex(progress, endFractions);
-        if (idx !== lastReportedIdx) {
-          lastReportedIdx = idx;
-          opts.onWordIndex(idx);
-        }
-      };
-
-      activeAudioEl = audio;
-      opts?.onStart?.();
-      if (words.length > 0) opts?.onWordIndex?.(0);
-      audio.onended = () => {
-        if (activeAudioEl === audio) activeAudioEl = null;
-        if (token !== activeSpeakToken) return;
-        opts?.onWordIndex?.(-1);
-        opts?.onEnd?.();
-      };
-      audio.onerror = () => {
-        if (activeAudioEl === audio) activeAudioEl = null;
-        if (token !== activeSpeakToken) return;
-        speakWithWebSpeech(clean, opts, token);
-      };
-      await audio.play();
-      return 'gemini';
+      const played = await playRawAudioClip(raw, cacheKey, clean, opts, slow, token, false);
+      if (played) return 'gemini';
     } catch {
       if (token !== activeSpeakToken) return 'web-speech';
-      speakWithWebSpeech(clean, opts, token);
-      return 'web-speech';
     }
   }
 
@@ -509,17 +657,48 @@ export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promis
 }
 
 /**
- * Loads already-cached offline audio clips from IndexedDB into RAM without spending remote API quota.
+ * Prefetches upcoming audio clips from IndexedDB or Edge TTS into RAM for instant zero-latency playback.
  */
 export function prefetchRussianAudio(
   text: string,
-  opts?: {engine?: 'gemini-auto' | 'web-speech'; geminiVoice?: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr'; slow?: boolean}
+  opts?: {
+    engine?: TtsEngine;
+    edgeVoice?: EdgeVoiceId;
+    geminiVoice?: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
+    rate?: number;
+    slow?: boolean;
+  }
 ): void {
-  if ((opts?.engine ?? 'web-speech') !== 'gemini-auto') return;
+  const engine = opts?.engine ?? 'edge-tts';
+  if (engine === 'web-speech') return;
   const clean = stripStress(text).trim();
-  if (!clean || clean.length > 500) return;
+  if (!clean || clean.length > 600) return;
+
+  const slow = Boolean(opts?.slow || (opts?.rate !== undefined && opts.rate <= 0.72));
+  if (engine === 'edge-tts') {
+    const eVoice = opts?.edgeVoice ?? defaultEdgeVoice;
+    const effRate = slow ? 0.72 : (opts?.rate ?? 0.95);
+    const cacheKey = `edge:${eVoice}:${effRate.toFixed(2)}:${clean}`;
+    if (rawAudioCache.has(cacheKey) || decodedBufferCache.has(cacheKey)) return;
+
+    getCachedAudio(cacheKey)
+      .then(async (existing) => {
+        if (existing?.audioBase64) {
+          rawAudioCache.set(cacheKey, {base64: existing.audioBase64, mimeType: existing.mimeType || 'audio/mpeg'});
+          return;
+        }
+        const fetched = await fetchEdgeTtsPayload(clean, eVoice, effRate, slow);
+        if (fetched) {
+          rawAudioCache.set(cacheKey, fetched);
+          if (fetched.boundaries) wordBoundaryCache.set(cacheKey, fetched.boundaries);
+          putCachedAudio(cacheKey, fetched.base64, fetched.mimeType).catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return;
+  }
+
   const gVoice = opts?.geminiVoice ?? 'Kore';
-  const slow = Boolean(opts?.slow);
   const cacheKey = `${gVoice}:${slow ? 'slow' : 'norm'}:${clean}`;
   if (rawAudioCache.has(cacheKey) || decodedBufferCache.has(cacheKey)) return;
 

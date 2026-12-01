@@ -4,6 +4,7 @@ import {
   BookOpen,
   Check,
   Cloud,
+  Coins,
   Flame,
   HardDrive,
   LogIn,
@@ -12,16 +13,18 @@ import {
   Settings,
   Share2,
   Shield,
+  Sparkles,
   User,
   Users,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {ProfileSection} from '../../types';
-import {getLevelInfo, RANKS} from '../../data/progression';
+import {getLeagueForXp, getLevelInfo, HERO_TITLES, MAX_LEVEL, RANKS} from '../../data/progression';
 import {DEVOTIONAL_JOURNEYS} from '../../data/studyData';
 import {getTodayKey} from '../../utils/srsAlgorithm';
 import {BiblicalAvatar} from '../avatar/BiblicalAvatar';
 import {AvatarCustomizer} from '../avatar/AvatarCustomizer';
+import {GamificationPanel} from '../gamification/GamificationPanel';
 import {RootTreeExplorer} from '../course/RootTreeExplorer';
 import {AchievementCardModal} from './AchievementCardModal';
 import {playTapSound} from '../../utils/soundEffects';
@@ -194,8 +197,24 @@ export const ProfileView: React.FC = () => {
                   </div>
                 )}
 
-                <div className="text-sm font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
-                  Level {levelInfo.level} · {levelInfo.rank.titleEn}
+                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+                  <span>
+                    Уровень {levelInfo.level} / {MAX_LEVEL} · {levelInfo.rank.titleRu}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold text-white"
+                    style={{
+                      backgroundColor:
+                        (HERO_TITLES.find((t) => t.id === (profile.avatar.titleId ?? 'title_wayfarer')) ?? HERO_TITLES[0]).color,
+                    }}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    {(HERO_TITLES.find((t) => t.id === (profile.avatar.titleId ?? 'title_wayfarer')) ?? HERO_TITLES[0]).titleRu}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#FDF4E2] dark:bg-[#2B2111] text-[#B87A24] dark:text-[#F3C86B]">
+                    <Coins className="w-3 h-3" />
+                    {profile.talents ?? 0} Талантов
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-2 text-xs text-[#6B766C] dark:text-[#98A69C]">
@@ -275,7 +294,7 @@ export const ProfileView: React.FC = () => {
             <div className="surface-card p-5 space-y-3 md:col-span-2">
               <div className="flex items-center justify-between text-xs text-[#6B766C] dark:text-[#98A69C]">
                 <span className="font-semibold text-[#222B24] dark:text-[#F4EFE6]">
-                  Level Progress ({levelInfo.level} / 20)
+                  Прогресс уровня ({levelInfo.level} / {MAX_LEVEL}) · Лига: {getLeagueForXp(profile.xp).nameRu}
                 </span>
                 <span className="tabular-nums">
                   {profile.xp} / {levelInfo.nextThreshold} XP
@@ -349,13 +368,26 @@ export const ProfileView: React.FC = () => {
             </div>
           </section>
 
-          {/* 10 Thematic Ranks */}
+          {/* Customizable Hero Avatar Studio */}
+          <section className="space-y-3">
+            <h2 className="font-serif text-xl font-bold">Студия Героя · Свободная кастомизация</h2>
+            <AvatarCustomizer
+              avatar={profile.avatar}
+              unlockedIds={profile.unlockedAvatarItems}
+              onChange={updateAvatar}
+            />
+          </section>
+
+          {/* Gamification Hub: Leagues, 30 Levels, Daily Quests & 24 Achievements */}
+          <GamificationPanel />
+
+          {/* 12 Thematic Ranks */}
           <section className="surface-card p-5 space-y-3">
             <div className="flex items-center gap-2">
               <Award className="w-5 h-5 text-[#D98A2B] dark:text-[#E7AD56]" />
-              <h2 className="font-serif text-lg font-bold">10 Pilgrim Ranks</h2>
+              <h2 className="font-serif text-lg font-bold">12 рангов паломника</h2>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
               {RANKS.map((r) => {
                 const reached = levelInfo.level >= r.minLevel;
                 return (
@@ -368,9 +400,10 @@ export const ProfileView: React.FC = () => {
                     }`}
                   >
                     <div className="font-semibold" style={{color: reached ? r.badgeColor : undefined}}>
-                      {r.titleEn}
+                      {r.titleRu}
                     </div>
-                    <div className="text-[#6B766C] dark:text-[#98A69C] tabular-nums">Lvl {r.minLevel}+</div>
+                    <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">{r.titleEn}</div>
+                    <div className="text-[#6B766C] dark:text-[#98A69C] tabular-nums">Ур. {r.minLevel}+</div>
                   </div>
                 );
               })}
@@ -418,16 +451,6 @@ export const ProfileView: React.FC = () => {
           {/* Living Roots Lexicon */}
           <section className="surface-card p-5">
             <RootTreeExplorer embedded />
-          </section>
-
-          {/* Customizable Biblical SVG Avatar */}
-          <section className="space-y-3">
-            <h2 className="font-serif text-xl font-bold">Biblical Avatar Studio</h2>
-            <AvatarCustomizer
-              avatar={profile.avatar}
-              unlockedIds={profile.unlockedAvatarItems}
-              onChange={updateAvatar}
-            />
           </section>
         </div>
       )}

@@ -4,6 +4,7 @@ import http from 'http';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {GoogleGenAI, Type, ThinkingLevel} from '@google/genai';
+import {MsEdgeTTS, OUTPUT_FORMAT} from 'msedge-tts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,6 +25,15 @@ const ALLOWED_UI_LANGS = new Set([
   'en', 'ru', 'uk', 'es', 'pt', 'fr', 'de', 'it', 'pl', 'tr', 'ar', 'he', 'zh', 'ko', 'ja', 'hi', 'id', 'ro',
 ]);
 const ALLOWED_GEMINI_VOICES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
+const SAFE_EDGE_VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z0-9]+Neural$/;
+const DEFAULT_EDGE_VOICE = 'ru-RU-SvetlanaNeural';
+
+interface EdgeTtsCacheEntry {
+  audioBase64: string;
+  wordBoundaries: Array<{offsetMs: number; durationMs: number; text: string}>;
+}
+const edgeTtsCache = new Map<string, EdgeTtsCacheEntry>();
+const MAX_EDGE_TTS_CACHE = 400;
 
 // Circuit breaker so free-tier 429 quotas never spam upstream or flood logs
 let ttsQuotaCooldownUntil = 0;
@@ -126,8 +136,109 @@ async function createServer() {
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
+      edgeTtsAvailable: true,
       geminiAvailable: Boolean(getAiClient()),
     });
+  });
+
+  /**
+   * POST /api/edge/tts
+   * Free, crisp Microsoft Edge Neural TTS with real-time WordBoundary timings.
+   * Returns base64 MP3 audio (audio/mpeg) and word timing boundaries for karaoke sync.
+   */
+  app.post('/api/edge/tts', defaultJson, async (req, res) => {
+    try {
+      const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+      const slow = Boolean(req.body?.slow);
+      const rawVoice = typeof req.body?.voice === 'string' ? req.body.voice.trim() : '';
+      const voice = SAFE_EDGE_VOICE_RE.test(rawVoice) ? rawVoice : DEFAULT_EDGE_VOICE;
+      const numericRate =
+        typeof req.body?.rate === 'number' && Number.isFinite(req.body.rate)
+          ? Math.max(0.55, Math.min(1.5, req.body.rate))
+          : 0.95;
+      const effectiveRate = slow ? 0.72 : numericRate;
+      const ratePct = Math.round((effectiveRate - 1) * 100);
+      const rateStr = `${ratePct >= 0 ? '+' : ''}${ratePct}%`;
+
+      if (!text || text.length > 1500) {
+        return res.status(400).json({error: 'Text must be between 1 and 1500 characters.'});
+      }
+
+      const cacheKey = `${voice}:${rateStr}:${text}`;
+      const cached = lruGet(edgeTtsCache, cacheKey);
+      if (cached) {
+        return res.json({
+          audioBase64: cached.audioBase64,
+          mimeType: 'audio/mpeg',
+          wordBoundaries: cached.wordBoundaries,
+          voice,
+          cached: true,
+        });
+      }
+
+      if (isRateLimited(`edge-tts:${getClientIp(req)}`, 180, 60_000)) {
+        return res.status(429).json({error: 'Too many TTS requests. Please wait a moment.'});
+      }
+
+      const tts = new MsEdgeTTS({connectionTimeoutMs: 8000, synthesisTimeoutMs: 15000});
+      try {
+        await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {
+          wordBoundaryEnabled: true,
+        });
+
+        const {audioStream, metadataStream} = tts.toStream(text, {rate: rateStr});
+        const chunks: Buffer[] = [];
+        const wordBoundaries: Array<{offsetMs: number; durationMs: number; text: string}> = [];
+
+        if (metadataStream) {
+          metadataStream.on('data', (rawMeta: Buffer | string) => {
+            try {
+              const parsed = JSON.parse(rawMeta.toString());
+              const events = Array.isArray(parsed?.Metadata) ? parsed.Metadata : [];
+              for (const ev of events) {
+                if (ev?.Type === 'WordBoundary' && ev?.Data) {
+                  wordBoundaries.push({
+                    offsetMs: Math.round((Number(ev.Data.Offset) || 0) / 10_000),
+                    durationMs: Math.round((Number(ev.Data.Duration) || 0) / 10_000),
+                    text: String(ev.Data.text?.Text ?? ''),
+                  });
+                }
+              }
+            } catch {
+              // Ignore malformed boundary frame
+            }
+          });
+        }
+
+        await new Promise<void>((resolve, reject) => {
+          audioStream.on('data', (chunk: Buffer) => chunks.push(chunk));
+          audioStream.on('end', () => resolve());
+          audioStream.on('error', (err: Error) => reject(err));
+        });
+
+        const fullBuf = Buffer.concat(chunks);
+        if (fullBuf.length === 0) {
+          return res.status(502).json({error: 'Empty audio from Edge TTS'});
+        }
+
+        const audioBase64 = fullBuf.toString('base64');
+        const entry: EdgeTtsCacheEntry = {audioBase64, wordBoundaries};
+        lruSet(edgeTtsCache, cacheKey, entry, MAX_EDGE_TTS_CACHE);
+
+        return res.json({
+          audioBase64,
+          mimeType: 'audio/mpeg',
+          wordBoundaries,
+          voice,
+          cached: false,
+        });
+      } finally {
+        tts.close();
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Edge TTS temporarily unavailable';
+      return res.status(502).json({error: message, fallback: 'web-speech'});
+    }
   });
 
   // Validated server-side proxy for Bolls Bible API batch verses

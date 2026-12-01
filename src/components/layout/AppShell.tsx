@@ -27,6 +27,8 @@ import {useOnlineStatus, usePWAInstall} from '../../hooks/usePWAInstall';
 import {playTapSound} from '../../utils/soundEffects';
 import {QuickJumpModal} from '../common/QuickJumpModal';
 import {UnitGuidebookModal} from '../course/UnitGuidebookModal';
+import {LevelUpModal} from '../gamification/LevelUpModal';
+import {Coins} from 'lucide-react';
 
 import {I18nKey} from '../../utils/i18n';
 
@@ -249,6 +251,16 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
             <div className="hidden sm:block text-[#222B24] dark:text-[#F4EFE6]">
               {profile.xp} XP
             </div>
+            <span aria-hidden="true" className="hidden sm:inline text-[#DDD2B8] dark:text-[#334239]">
+              ·
+            </span>
+            <div
+              className="hidden sm:flex items-center gap-1 text-[#B87A24] dark:text-[#F3C86B]"
+              title="Таланты героя"
+            >
+              <Coins className="w-3.5 h-3.5" />
+              <span>{profile.talents ?? 0}</span>
+            </div>
 
             <button
               type="button"
@@ -431,6 +443,8 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
           onClose={() => setQuickGuidebookLevel(null)}
         />
       )}
+
+      <LevelUpModal />
     </div>
   );
 };
