@@ -3,21 +3,27 @@ import {
   BookmarkCheck,
   BookmarkPlus,
   BookMarked,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Columns2,
   Columns3,
+  Eye,
+  EyeOff,
+  Feather,
   Gauge,
   GraduationCap,
   HardDrive,
   Heart,
   Highlighter,
   Languages,
+  Layers,
   Loader2,
   Maximize2,
   Mic,
   Minimize2,
   NotebookPen,
+  Palette,
   Pause,
   Play,
   Repeat,
@@ -45,13 +51,14 @@ import {
   fetchChapterRaw,
   fetchParallelChapter,
   fetchRandomVerse,
+  fetchVerseMultiTranslation,
   searchBollsBibleFull,
 } from '../../services/bollsApi';
 import {
   buildStressInsensitiveHighlightRegex,
   warmupOfflineBibleEngine,
 } from '../../services/offlineBibleEngine';
-import {prefetchRussianAudio, speakRussian, stopSpeech} from '../../services/speechService';
+import {speakRussian, stopSpeech} from '../../services/speechService';
 import {
   applyStressToSentence,
   stripStress,
@@ -59,6 +66,10 @@ import {
   transliterateRussian,
 } from '../../utils/russianLinguistics';
 import {diffRussianVerses} from '../../utils/russianGrammar';
+import {
+  isWordKnownByLearner,
+  splitSyllablesWithStress,
+} from '../../utils/russianPhonetics';
 import {parseBollsVerseHtml} from '../../utils/htmlParser';
 import {BibleVerseItem, BollsTranslationMeta, HighlightColor, ParsedWordToken} from '../../types';
 import {useApp} from '../../store/AppContext';
@@ -67,6 +78,8 @@ import {PronunciationModal} from '../common/PronunciationModal';
 import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
 import {VerseCardModal} from '../common/VerseCardModal';
 import {OfflineManagerModal} from './OfflineManagerModal';
+import {SlavonicBridgeModal} from './SlavonicBridgeModal';
+import {ChapterRetellingModal} from './ChapterRetellingModal';
 import {ScholarTab, ScholarWorkbench} from './ScholarWorkbench';
 import {pickL} from '../../utils/i18n';
 import {
@@ -84,8 +97,6 @@ import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 const PARALLEL_FONT_CLASSES: Record<string, string> = {
   serif: 'font-serif',
   sans: 'font-sans',
-  arabic: 'font-sans leading-[1.9]',
-  hebrew: 'font-serif leading-[1.9]',
   cjk: 'font-sans tracking-wide',
 };
 
@@ -147,6 +158,7 @@ function renderHighlightedSnippet(text: string, query: string): React.ReactNode 
 
 export const ParallelBibleView: React.FC = () => {
   const {
+    profile,
     settings,
     updateSettings,
     srsCards,
@@ -154,10 +166,14 @@ export const ParallelBibleView: React.FC = () => {
     annotations,
     saveVerseAnnotation,
     removeVerseAnnotation,
+    toughWords,
+    recordWordLookup,
+    importToughWordsToSrs,
     readerTarget,
     clearReaderTarget,
     t,
   } = useApp();
+  const isRuUi = settings.uiLang === 'ru';
   const [bookId, setBookId] = useState(43); // Gospel of John
   const [chapter, setChapter] = useState(1);
   const [pendingScrollVerse, setPendingScrollVerse] = useState<number | null>(null);
@@ -180,6 +196,85 @@ export const ParallelBibleView: React.FC = () => {
   const [pronounceVerse, setPronounceVerse] = useState<BibleVerseItem | null>(null);
   const [shadowVerse, setShadowVerse] = useState<BibleVerseItem | null>(null);
   const [cardVerse, setCardVerse] = useState<BibleVerseItem | null>(null);
+
+  // New creative reading aids (Syllables 0.7x, Dim Known Words, 3 Russian Styles, Slavonic Bridge, Tough Words, Free Retelling, XP Palettes)
+  const [syllableMode, setSyllableMode] = useState(false);
+  const [dimKnownWords, setDimKnownWords] = useState(false);
+  const [showSlavonicModal, setShowSlavonicModal] = useState(false);
+  const [showRetellingModal, setShowRetellingModal] = useState(false);
+  const [showToughWords, setShowToughWords] = useState(false);
+  const [readerPalette, setReaderPalette] = useState<'parchment' | 'scroll' | 'emerald' | 'sinai'>(() => {
+    try {
+      const saved = localStorage.getItem('slovo_reader_palette');
+      if (saved === 'scroll' || saved === 'emerald' || saved === 'sinai') return saved;
+    } catch {
+      // Ignore
+    }
+    return 'parchment';
+  });
+  const [threeStyleVerseNum, setThreeStyleVerseNum] = useState<number | null>(null);
+  const [threeStyleCache, setThreeStyleCache] = useState<
+    Record<string, Array<{code: string; text: string}>>
+  >({});
+  const [threeStyleLoading, setThreeStyleLoading] = useState(false);
+
+  const masteredSrsWords = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of srsCards) {
+      if (c.type === 'word' && (c.repetitions >= 2 || c.intervalDays >= 3)) {
+        const norm = stripStress(c.frontRu).toLowerCase().replace(/[^а-яё]/g, '');
+        if (norm) set.add(norm);
+      }
+    }
+    return set;
+  }, [srsCards]);
+
+  const READER_PALETTES = [
+    {id: 'parchment' as const, labelEn: 'Parchment', labelRu: 'Пергамент', minXp: 0, cardClass: ''},
+    {
+      id: 'scroll' as const,
+      labelEn: 'Warm Scroll',
+      labelRu: 'Свиток',
+      minXp: 0,
+      cardClass: 'bg-[#FAF0D7]/70 dark:bg-[#231D12]/80 border-[#DEC58E] dark:border-[#4A3B1F]',
+    },
+    {
+      id: 'emerald' as const,
+      labelEn: 'Emerald Study',
+      labelRu: 'Изумруд',
+      minXp: 100,
+      cardClass: 'bg-[#EEF7F1]/70 dark:bg-[#11221A]/85 border-[#B7DBC6] dark:border-[#244A37]',
+    },
+    {
+      id: 'sinai' as const,
+      labelEn: 'Night Sinai',
+      labelRu: 'Ночной Синай',
+      minXp: 250,
+      cardClass: 'bg-[#171E26] text-[#ECE7DC] border-[#2C3A4A]',
+    },
+  ];
+  const activePaletteMeta = READER_PALETTES.find((p) => p.id === readerPalette) ?? READER_PALETTES[0];
+
+  const handleToggleThreeStyles = async (v: BibleVerseItem) => {
+    playTapSound();
+    if (threeStyleVerseNum === v.verse) {
+      setThreeStyleVerseNum(null);
+      return;
+    }
+    setThreeStyleVerseNum(v.verse);
+    const key = `${v.book}:${v.chapter}:${v.verse}`;
+    if (threeStyleCache[key]) return;
+    setThreeStyleLoading(true);
+    try {
+      const rows = await fetchVerseMultiTranslation(v.book, v.chapter, v.verse, ['SYNOD', 'NRT', 'BTI']);
+      setThreeStyleCache((prev) => ({
+        ...prev,
+        [key]: rows.map((r) => ({code: r.code, text: r.text})),
+      }));
+    } finally {
+      setThreeStyleLoading(false);
+    }
+  };
 
   // Professor / Scholar Strong's Mode state (cleanly hidden until toggled ON)
   const [scholarMode, setScholarMode] = useState(false);
@@ -322,8 +417,7 @@ export const ParallelBibleView: React.FC = () => {
         settings.ruTranslation,
         settings.parallelTranslation,
         bookId,
-        chapter,
-        settings.parallelDir
+        chapter
       ),
       secondaryPromise,
     ])
@@ -346,7 +440,6 @@ export const ParallelBibleView: React.FC = () => {
     settings.ruTranslation,
     settings.secondaryRuTranslation,
     settings.parallelTranslation,
-    settings.parallelDir,
   ]);
 
   // Scholar Mode: automatically fetch Original Biblical Hebrew (OT) or Koine Greek (NT) chapter
@@ -477,8 +570,7 @@ export const ParallelBibleView: React.FC = () => {
     const loaded = await fetchBatchVerses(
       [[hit.book, hit.chapter, hit.verse]],
       settings.ruTranslation,
-      settings.parallelTranslation,
-      settings.parallelDir
+      settings.parallelTranslation
     );
     if (loaded[0]) {
       setShadowVerse(loaded[0]);
@@ -511,18 +603,7 @@ export const ParallelBibleView: React.FC = () => {
         el.scrollIntoView({behavior: 'smooth', block: 'center'});
       }
 
-      // Proactively prefetch the next verse audio into IndexedDB cache
-      const nextVerse = list[idx + 1];
-      if (nextVerse && settings.ttsEngine !== 'web-speech') {
-        prefetchRussianAudio(nextVerse.ruText, {
-          engine: settings.ttsEngine,
-          geminiVoice: settings.geminiVoice,
-        });
-      }
-
       await speakRussian(target.ruText, {
-        engine: settings.ttsEngine,
-        geminiVoice: settings.geminiVoice,
         rate: Number((settings.ttsRate * chapterSpeedRef.current).toFixed(2)),
         voiceName: settings.ttsVoiceName,
         slow: chapterSpeedRef.current <= 0.75,
@@ -543,7 +624,7 @@ export const ParallelBibleView: React.FC = () => {
         },
       });
     },
-    [settings.ttsEngine, settings.geminiVoice, settings.ttsRate, settings.ttsVoiceName, stopChapterPlayback]
+    [settings.ttsRate, settings.ttsVoiceName, stopChapterPlayback]
   );
 
   const handleToggleChapterPlay = () => {
@@ -562,8 +643,6 @@ export const ParallelBibleView: React.FC = () => {
     setSpeakingVerseNum(v.verse);
     setActiveWordIdx(0);
     await speakRussian(v.ruText, {
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
       slow,
@@ -576,10 +655,8 @@ export const ParallelBibleView: React.FC = () => {
   };
 
   const handleParallelTrChange = (shortName: string) => {
-    const found = translations.find((tr) => tr.short_name === shortName);
     updateSettings({
       parallelTranslation: shortName,
-      parallelDir: found?.dir === 'rtl' ? 'rtl' : 'ltr',
     });
   };
 
@@ -958,23 +1035,143 @@ export const ParallelBibleView: React.FC = () => {
           </form>
         </div>
 
-        {/* Smart Topic Quick-Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-[#6B766C] dark:text-[#98A69C] mr-1">Explore topic:</span>
-          {TOPIC_CHIPS.map((chip) => (
+        {/* Smart Topic Quick-Chips + Creative Study Toggles */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[#6B766C] dark:text-[#98A69C] mr-1">
+              {isRuUi ? 'Темы:' : 'Explore:'}
+            </span>
+            {TOPIC_CHIPS.map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() => {
+                  setSearchQuery(chip.queryRu);
+                  runSmartSearch(chip.queryRu);
+                }}
+                className="px-2.5 py-1 rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#2D6A4F] text-[#4F5B52] dark:text-[#B1BDB4] font-medium transition cursor-pointer"
+              >
+                {chip.label} · {chip.queryRu}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
-              key={chip.label}
               type="button"
               onClick={() => {
-                setSearchQuery(chip.queryRu);
-                runSmartSearch(chip.queryRu);
+                playTapSound();
+                setSyllableMode((v) => !v);
               }}
-              className="px-2.5 py-1 rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#2D6A4F] text-[#4F5B52] dark:text-[#B1BDB4] font-medium transition cursor-pointer"
+              title={isRuUi ? 'Разбиение на слоги с подсветкой ударного слога (0.7×)' : 'Syllable rhythm mode with stressed vowel glow (0.7×)'}
+              className={`px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
+                syllableMode
+                  ? 'bg-[#D98A2B] text-white border-transparent'
+                  : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4] hover:border-[#D98A2B]'
+              }`}
             >
-              {chip.label} · {chip.queryRu}
+              <span>{isRuUi ? 'По слогам 0.7×' : 'Syllables 0.7×'}</span>
             </button>
-          ))}
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setDimKnownWords((v) => !v);
+              }}
+              title={isRuUi ? 'Приглушить знакомые слова A1/SRS, чтобы видеть только новую лексику' : 'Dim A1 & mastered SRS words to spotlight new vocabulary'}
+              className={`px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
+                dimKnownWords
+                  ? 'bg-[#2D6A4F] text-white border-transparent'
+                  : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4] hover:border-[#2D6A4F]'
+              }`}
+            >
+              {dimKnownWords ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{isRuUi ? 'Скрыть знакомые' : 'Focus New Words'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowSlavonicModal(true);
+              }}
+              className="px-2.5 py-1 rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#9A5E14] text-[#9A5E14] dark:text-[#F2C16B] font-semibold transition cursor-pointer inline-flex items-center gap-1"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{isRuUi ? 'Славянизмы' : 'Slavonic Bridge'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowToughWords((v) => !v);
+              }}
+              className={`px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
+                showToughWords
+                  ? 'bg-[#2D6A4F] text-white border-transparent'
+                  : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4] hover:border-[#2D6A4F]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{isRuUi ? 'Трудные слова' : 'Tough Words'}</span>
+              {toughWords.length > 0 && <span className="tabular-nums">({toughWords.length})</span>}
+            </button>
+          </div>
         </div>
+
+        {/* Auto-Tracked "My Tough Words" Collapsible Panel */}
+        {showToughWords && (
+          <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+                {isRuUi
+                  ? 'Мои трудные слова (собираются автоматически при кликах по словам)'
+                  : 'My Tough Words (auto-collected from words you tap while reading)'}
+              </div>
+              {toughWords.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playCorrectSound();
+                    importToughWordsToSrs();
+                  }}
+                  className="btn-primary text-[11px] py-1 px-3"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5" />
+                  <span>{isRuUi ? 'Добавить все в SRS' : 'Add All to SRS Deck'}</span>
+                </button>
+              )}
+            </div>
+            {toughWords.length === 0 ? (
+              <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                {isRuUi
+                  ? 'Нажимайте на незнакомые русские слова в тексте — они появятся здесь с счётчиком повторов.'
+                  : 'Tap any unfamiliar Russian word while reading and it will collect here automatically.'}
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {toughWords.slice(0, 14).map((tw) => (
+                  <button
+                    key={tw.word}
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      speakRussian(tw.word, {rate: 0.85, voiceName: settings.ttsVoiceName});
+                    }}
+                    className="px-2.5 py-1 rounded-xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] text-xs inline-flex items-center gap-1.5 hover:border-[#2D6A4F] cursor-pointer"
+                  >
+                    <span className="font-serif font-bold text-[#222B24] dark:text-[#F4EFE6]">{tw.stressed}</span>
+                    <span className="text-[10px] font-mono font-bold px-1 rounded bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F2C16B]">
+                      {tw.count}×
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Collapsible Independent Typography Controls */}
         {showTypography && (
@@ -1015,7 +1212,7 @@ export const ParallelBibleView: React.FC = () => {
                   value={settings.parallelFontFamily}
                   onChange={(e) =>
                     updateSettings({
-                      parallelFontFamily: e.target.value as 'serif' | 'sans' | 'arabic' | 'hebrew' | 'cjk',
+                      parallelFontFamily: e.target.value as 'serif' | 'sans' | 'cjk',
                     })
                   }
                   className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18]"
@@ -1035,6 +1232,43 @@ export const ParallelBibleView: React.FC = () => {
                     className="flex-1 accent-[#D98A2B]"
                   />
                 </label>
+              </div>
+            </div>
+
+            {/* XP-Unlockable Reader Color Palettes */}
+            <div className="sm:col-span-2 pt-2 border-t border-[#EFE7D4] dark:border-[#25312A] space-y-2">
+              <div className="flex items-center gap-1.5 font-semibold text-[#556157] dark:text-[#A4B2A8]">
+                <Palette className="w-3.5 h-3.5 text-[#D98A2B]" />
+                <span>{isRuUi ? 'Палитра читалки (открываются за XP)' : 'Reader Palettes (Unlock with XP)'}</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {READER_PALETTES.map((pal) => {
+                  const unlocked = profile.xp >= pal.minXp;
+                  const active = readerPalette === pal.id;
+                  return (
+                    <button
+                      key={pal.id}
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        setReaderPalette(pal.id);
+                        try {
+                          localStorage.setItem('slovo_reader_palette', pal.id);
+                        } catch {
+                          // Ignore
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                        active
+                          ? 'bg-[#2D6A4F] text-white border-transparent'
+                          : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#2D6A4F]'
+                      }`}
+                    >
+                      {isRuUi ? pal.labelRu : pal.labelEn}
+                      {!unlocked && <span className="ml-1 opacity-70">({pal.minXp} XP · Preview)</span>}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1463,6 +1697,15 @@ export const ParallelBibleView: React.FC = () => {
                             const isActiveKaraoke = isSpeaking && activeWordIdx === tIdx;
                             const isScholarMatch =
                               scholarMode && tokenMatchesScholarHighlight(tok.clean, scholarHighlightLemma);
+                            const isKnownDimmed =
+                              dimKnownWords &&
+                              !isActiveKaraoke &&
+                              !isScholarMatch &&
+                              isWordKnownByLearner(tok.clean, masteredSrsWords);
+                            const showSyllableParts = syllableMode || isActiveKaraoke;
+                            const syllableParts = showSyllableParts
+                              ? splitSyllablesWithStress(stressedList ? stressedList[tIdx] : wordText)
+                              : null;
                             return (
                               <React.Fragment key={`${tIdx}-${tok.clean}`}>
                                 <span className="whitespace-nowrap">
@@ -1472,6 +1715,13 @@ export const ParallelBibleView: React.FC = () => {
                                       type="button"
                                       onClick={() => {
                                         playTapSound();
+                                        recordWordLookup({
+                                          word: tok.clean,
+                                          stressed: stressedList ? stressedList[tIdx] : tok.clean,
+                                          verseRef: formatVerseRef(v.book, v.chapter, v.verse, 'en'),
+                                          hint: v.parallelText.slice(0, 75),
+                                          strongs: tok.strongs,
+                                        });
                                         if (scholarMode) {
                                           setScholarVerse(v);
                                           setScholarToken(tok);
@@ -1484,13 +1734,34 @@ export const ParallelBibleView: React.FC = () => {
                                       }}
                                       className={`inline rounded px-0.5 -mx-0.5 transition cursor-pointer ${
                                         isActiveKaraoke
-                                          ? 'bg-[#D98A2B]/30 text-[#1D4835] dark:text-[#F6D58E] font-semibold'
+                                          ? 'bg-[#D98A2B]/25 text-[#1D4835] dark:text-[#F6D58E] font-semibold'
                                           : isScholarMatch
                                           ? 'bg-[#FCE8B2] dark:bg-[#4A3815] text-[#222B24] dark:text-[#FFF2CC] font-semibold'
+                                          : isKnownDimmed
+                                          ? 'opacity-30 hover:opacity-100 hover:bg-[#E9F5EE] dark:hover:bg-[#193326]'
                                           : 'hover:bg-[#E9F5EE] dark:hover:bg-[#193326] hover:text-[#2D6A4F] dark:hover:text-[#7AD4A6]'
                                       }`}
                                     >
-                                      {wordText}
+                                      {syllableParts ? (
+                                        syllableParts.map((part, pIdx) => (
+                                          <React.Fragment key={pIdx}>
+                                            {pIdx > 0 && syllableMode && (
+                                              <span className="opacity-35 select-none">·</span>
+                                            )}
+                                            <span
+                                              className={
+                                                part.isStressed
+                                                  ? 'underline decoration-[#D98A2B] decoration-2 underline-offset-4 text-[#9A5E14] dark:text-[#F6C86E] font-bold'
+                                                  : ''
+                                              }
+                                            >
+                                              {part.text}
+                                            </span>
+                                          </React.Fragment>
+                                        ))
+                                      ) : (
+                                        wordText
+                                      )}
                                     </button>
                                   ) : null}
                                   {tok.trailingPunct}
@@ -1550,7 +1821,7 @@ export const ParallelBibleView: React.FC = () => {
 
                   {/* Parallel Translation Column */}
                   <div
-                    dir={v.parallelDir ?? settings.parallelDir}
+                    dir={v.parallelDir ?? 'ltr'}
                     className={`text-[#4F5B52] dark:text-[#B1BDB4] ${
                       settings.readerMode === 'columns'
                         ? hasSecondRussian
@@ -1751,6 +2022,20 @@ export const ParallelBibleView: React.FC = () => {
                       {saved ? <BookmarkCheck className="w-4 h-4" /> : <BookmarkPlus className="w-4 h-4" />}
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => handleToggleThreeStyles(v)}
+                      title={isRuUi ? 'Сравнить 3 русских стиля: SYNOD ↔ NRT ↔ BTI' : 'Compare 3 Russian styles: SYNOD ↔ NRT ↔ BTI'}
+                      aria-label="Compare 3 Russian styles"
+                      className={`p-1.5 rounded-lg transition cursor-pointer inline-flex items-center gap-1 ${
+                        threeStyleVerseNum === v.verse
+                          ? 'bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F2C16B]'
+                          : 'text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
+                      }`}
+                    >
+                      <Layers className="w-4 h-4" />
+                    </button>
+
                     {scholarMode && (
                       <button
                         type="button"
@@ -1841,9 +2126,104 @@ export const ParallelBibleView: React.FC = () => {
                     </button>
                   </div>
                 </div>
+
+                {/* Inline 3-Style Russian Compare Drawer (SYNOD ↔ NRT ↔ BTI) */}
+                {threeStyleVerseNum === v.verse && (
+                  <div className="ml-8 p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7C675]/60 dark:border-[#4A3B1F] space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold uppercase tracking-wider text-[10px] text-[#9A5E14] dark:text-[#F2C16B]">
+                        {isRuUi
+                          ? '3 русских стиля · Классический (SYNOD) · Живой (NRT) · Смысловой (BTI)'
+                          : '3 Russian Styles · Classic (SYNOD) · Living (NRT) · Semantic (BTI)'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setThreeStyleVerseNum(null)}
+                        className="text-[#7A857C] hover:text-[#222B24] cursor-pointer"
+                        aria-label="Close 3-style compare"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {threeStyleLoading && !threeStyleCache[coordKey] ? (
+                      <div className="flex items-center gap-2 text-[#6B766C]">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>{isRuUi ? 'Загружаем переводы...' : 'Loading Russian styles...'}</span>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        {(threeStyleCache[coordKey] ?? []).map((item) => {
+                          const styleLabel =
+                            item.code === 'SYNOD'
+                              ? isRuUi
+                                ? 'Высокий классический'
+                                : 'Classic Elevated'
+                              : item.code === 'NRT'
+                              ? isRuUi
+                                ? 'Живой современный'
+                                : 'Living Modern'
+                              : isRuUi
+                              ? 'Точный смысловой'
+                              : 'Clear Semantic';
+                          return (
+                            <div
+                              key={item.code}
+                              className="p-2.5 rounded-xl bg-[#FFFDF8] dark:bg-[#19221D] border border-[#EAE1CE] dark:border-[#28352D] space-y-1"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-mono font-bold text-[10px] text-[#2D6A4F] dark:text-[#66BA93]">
+                                  {item.code}
+                                </span>
+                                <span className="text-[10px] text-[#7A857C]">{styleLabel}</span>
+                              </div>
+                              <p className="font-serif text-sm leading-relaxed text-[#222B24] dark:text-[#F4EFE6]">
+                                {settings.showStressMarks ? applyStressToSentence(item.text) : item.text}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
                   </article>
                 );
               })}
+
+              {/* Free Retelling / Writing Prompt Card at Chapter Bottom (Idea #20) */}
+              {!loading && verses.length > 0 && (
+                <section
+                  className={`surface-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${activePaletteMeta.cardClass}`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+                      <Feather className="w-4 h-4" />
+                      <span>{isRuUi ? 'Закрепление главы · +30 XP' : 'Chapter Reflection · +30 XP'}</span>
+                    </div>
+                    <h3 className="font-serif text-lg font-bold">
+                      {isRuUi
+                        ? `Перескажите ${currentBook.nameRu} ${chapter} своими словами`
+                        : `Retell ${currentBook.nameEn} ${chapter} in Your Own Russian`}
+                    </h3>
+                    <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                      {isRuUi
+                        ? 'Напишите 1–2 предложения с подсказкой ключевых слов главы — лучший способ вывести лексику в актив.'
+                        : 'Write 1–2 Russian sentences using clickable chapter key words to lock vocabulary into active memory.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      setShowRetellingModal(true);
+                    }}
+                    className="btn-primary text-xs py-2.5 px-4 shrink-0"
+                  >
+                    <Feather className="w-3.5 h-3.5" />
+                    <span>{isRuUi ? 'Написать пересказ' : 'Start Retelling'}</span>
+                  </button>
+                </section>
+              )}
             </div>
           )}
         </div>
@@ -2079,6 +2459,20 @@ export const ParallelBibleView: React.FC = () => {
 
       {showOfflineModal && (
         <OfflineManagerModal translations={translations} onClose={() => setShowOfflineModal(false)} />
+      )}
+
+      {showSlavonicModal && (
+        <SlavonicBridgeModal onClose={() => setShowSlavonicModal(false)} />
+      )}
+
+      {showRetellingModal && verses.length > 0 && (
+        <ChapterRetellingModal
+          bookId={bookId}
+          bookName={isRuUi ? currentBook.nameRu : currentBook.nameEn}
+          chapter={chapter}
+          verses={verses}
+          onClose={() => setShowRetellingModal(false)}
+        />
       )}
     </div>
   );

@@ -59,7 +59,6 @@ export const SettingsView: React.FC = () => {
   const handleTestVoice = async () => {
     playTapSound();
     await speakRussian('В начале было Слово, и Слово было с Богом.', {
-      engine: 'web-speech',
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
     });
@@ -138,7 +137,6 @@ export const SettingsView: React.FC = () => {
                   playCorrectSound();
                   updateSettings({
                     parallelTranslation: currentUiLangMeta.suggestedBible,
-                    parallelDir: 'ltr',
                   });
                   notify(`${t('settings.useBibleForLang')} ${currentUiLangMeta.suggestedBible}`, 'success');
                 }}
@@ -312,7 +310,6 @@ export const SettingsView: React.FC = () => {
               onChange={(e) => {
                 updateSettings({
                   parallelTranslation: e.target.value,
-                  parallelDir: 'ltr',
                 });
               }}
               className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-sm"

@@ -1,7 +1,9 @@
 import React, {useMemo, useState} from 'react';
 import {
   ArrowLeft,
+  BookOpen,
   Brain,
+  Flame,
   GitBranch,
   Grid2X2,
   Headphones,
@@ -13,6 +15,7 @@ import {
   RotateCcw,
   ScrollText,
   SearchCheck,
+  Shield,
   Sparkles,
   Star,
   Target,
@@ -36,6 +39,8 @@ import {useApp} from '../../store/AppContext';
 import {MiniGameEngine, MiniGameOutcome} from './MiniGameEngine';
 import {CyrillicSoundLab} from '../course/CyrillicSoundLab';
 import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
+import {SlavonicBridgeModal} from '../reader/SlavonicBridgeModal';
+import {SecretVerseRiddleCard} from '../gamification/GamificationShowcaseModals';
 import {playLessonCompleteFanfare, playTapSound} from '../../utils/soundEffects';
 
 const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
@@ -49,6 +54,9 @@ const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
   Volume2,
   Target,
   SearchCheck,
+  Sparkles,
+  Flame,
+  Shield,
 };
 
 function pickSampleVerses(count = 12): BibleVerseItem[] {
@@ -89,6 +97,7 @@ export const GameHubView: React.FC = () => {
     xp: number;
   } | null>(null);
   const [showSoundLab, setShowSoundLab] = useState(false);
+  const [showSlavonicBridge, setShowSlavonicBridge] = useState(false);
   const [shadowVerse, setShadowVerse] = useState<BibleVerseItem | null>(null);
 
   const today = getTodayKey();
@@ -332,6 +341,9 @@ export const GameHubView: React.FC = () => {
         </button>
       </section>
 
+      {/* Daily Secret Verse Riddle */}
+      <SecretVerseRiddleCard />
+
       {/* Whole-Brain Domain Coverage + Filter Bar */}
       <section className="space-y-3">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -384,7 +396,7 @@ export const GameHubView: React.FC = () => {
                     : 'bg-[#FFFDF8] dark:bg-[#1A201D] text-[#556157] dark:text-[#A4B2A8] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
                 }`}
               >
-                {f === 'all' ? 'All 10 Games' : BRAIN_DOMAIN_META[f].label}
+                {f === 'all' ? `All ${GAMES_CATALOG.length} Games` : BRAIN_DOMAIN_META[f].label}
               </button>
             );
           })}
@@ -444,8 +456,8 @@ export const GameHubView: React.FC = () => {
         })}
       </div>
 
-      {/* Sound & Voice Labs Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+      {/* Sound, Voice & Slavonic Labs Strip */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-1">
         <button
           type="button"
           onClick={() => {
@@ -461,7 +473,7 @@ export const GameHubView: React.FC = () => {
             <div>
               <div className="font-semibold text-sm">Cyrillic Sound Lab</div>
               <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                33 interactive Russian letters + Look-Alike Pair Trainer
+                33 Russian letters + Look-Alike Pairs
               </div>
             </div>
           </div>
@@ -483,15 +495,38 @@ export const GameHubView: React.FC = () => {
             <div>
               <div className="font-semibold text-sm">Shadowing Studio</div>
               <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                Slow 0.75× phrase echo &amp; gentle pronunciation coach
+                0.75× echo &amp; voice A/B comparison
               </div>
             </div>
           </div>
           <span className="text-xs font-semibold text-[#C67B1E] dark:text-[#F2B84B] shrink-0">Practice</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            playTapSound();
+            setShowSlavonicBridge(true);
+          }}
+          className="surface-card p-4 flex items-center justify-between gap-4 text-left hover:border-[#9A5E14] transition cursor-pointer"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-[#FDF4E2] dark:bg-[#2A2213] text-[#9A5E14] dark:text-[#F2C16B] flex items-center justify-center shrink-0">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-semibold text-sm">Slavonic Bridge</div>
+              <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                SYNOD archaic words ↔ Modern NRT/BTI
+              </div>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-[#9A5E14] dark:text-[#F2C16B] shrink-0">Explore</span>
+        </button>
       </section>
 
       {showSoundLab && <CyrillicSoundLab onClose={() => setShowSoundLab(false)} />}
+      {showSlavonicBridge && <SlavonicBridgeModal onClose={() => setShowSlavonicBridge(false)} />}
       {shadowVerse && (
         <ShadowingStudioModal
           ruText={shadowVerse.ruText}

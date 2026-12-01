@@ -5,14 +5,13 @@ export interface UILanguageOption {
   flag: string;
   nativeName: string;
   englishName: string;
-  dir: 'ltr' | 'rtl';
   suggestedBible: string;
 }
 
 export const UI_LANGUAGES: UILanguageOption[] = [
-  {code: 'en', flag: '🇬🇧', nativeName: 'English', englishName: 'English', dir: 'ltr', suggestedBible: 'BSB'},
-  {code: 'ru', flag: '🇷🇺', nativeName: 'Русский', englishName: 'Russian', dir: 'ltr', suggestedBible: 'SYNOD'},
-  {code: 'zh', flag: '🇨🇳', nativeName: '中文', englishName: 'Chinese', dir: 'ltr', suggestedBible: 'CUV'},
+  {code: 'en', flag: '🇬🇧', nativeName: 'English', englishName: 'English', suggestedBible: 'BSB'},
+  {code: 'ru', flag: '🇷🇺', nativeName: 'Русский', englishName: 'Russian', suggestedBible: 'SYNOD'},
+  {code: 'zh', flag: '🇨🇳', nativeName: '中文', englishName: 'Chinese', suggestedBible: 'CUV'},
 ];
 
 export const UI_LANGUAGE_MAP = new Map<UILanguage, UILanguageOption>(
@@ -47,9 +46,6 @@ const EN_STRINGS = {
   'course.guidebook': 'Guidebook',
   'course.mistakes': 'Mistakes',
   'course.srs': 'SRS Deck',
-  'course.journeys': 'Journeys',
-  'course.placement': 'Level Check',
-  'course.allLevels': 'All',
 
   // Bible Reader & Professional Mode
   'bible.columns': 'Columns',
@@ -88,12 +84,10 @@ const EN_STRINGS = {
   'scholar.compareTitle': 'Parallel Translations',
   'scholar.chapterThemes': 'Key Words in This Chapter',
   'scholar.exportNotes': 'Export Study Notes (.md)',
-  'scholar.moreLexicon': 'Lexicon Details',
   'scholar.clickOriginalHint': 'Tap any word for Strong’s root & Bible concordance',
 
   // Offline Downloads Modal
   'offline.title': 'Offline Bibles & Languages',
-  'offline.subtitle': 'Download English, Russian, and Chinese Bible translations for fast 100% offline reading.',
   'offline.searchPlaceholder': 'Search Bible (BTI, SYNOD, NRT, BSB, 和合本, 新译本)...',
   'offline.allLanguages': 'All Languages',
   'offline.downloaded': 'Downloaded',
@@ -110,11 +104,9 @@ const EN_STRINGS = {
   'games.subtitle': 'Train memory, focus, listening & Russian logic through rich multi-round Scripture workouts.',
   'games.dailyMix': 'Daily Whole-Brain Workout',
   'games.playNow': 'Play Now',
-  'games.difficulty': 'Difficulty',
   'games.gentle': 'Gentle',
   'games.standard': 'Standard',
   'games.scholar': 'Scholar',
-  'games.allDomains': 'All Brain Areas',
   'games.playAgain': 'Play Again',
 
   // Settings
@@ -132,11 +124,8 @@ const EN_STRINGS = {
   'settings.manageOffline': 'Download Offline Bibles',
   'settings.voiceTitle': 'Google — Russian Voice & Speed',
   'settings.voiceUnlimited': 'Google — Russian (Built-in · Free)',
-  'settings.voiceGeminiOptIn': 'Google — Russian',
   'settings.testVoice': 'Test Voice',
   'settings.dailyXpGoal': 'Daily XP Goal',
-  'settings.exportBackup': 'Export Backup (.json)',
-  'settings.importBackup': 'Import Backup (.json)',
   'settings.resetProgress': 'Reset Local Progress',
 } as const;
 
@@ -168,9 +157,6 @@ const TRANSLATIONS: Record<UILanguage, PartialDict> = {
     'course.guidebook': 'Справочник',
     'course.mistakes': 'Ошибки',
     'course.srs': 'Повторение',
-    'course.journeys': 'Маршруты',
-    'course.placement': 'Тест уровня',
-    'course.allLevels': 'Все',
     'bible.columns': 'Колонки',
     'bible.stacked': 'Друг под другом',
     'bible.stress': 'Ударения',
@@ -205,10 +191,8 @@ const TRANSLATIONS: Record<UILanguage, PartialDict> = {
     'scholar.compareTitle': 'Сравнение переводов',
     'scholar.chapterThemes': 'Ключевые слова главы',
     'scholar.exportNotes': 'Экспорт конспекта (.md)',
-    'scholar.moreLexicon': 'Подробнее из словаря',
     'scholar.clickOriginalHint': 'Нажмите на слово для корня Стронга и симфонии',
     'offline.title': 'Офлайн-Библии и языки',
-    'offline.subtitle': 'Скачивайте русские, английские и китайские переводы Библии для чтения без интернета.',
     'offline.searchPlaceholder': 'Поиск перевода (BTI, SYNOD, NRT, BSB, 和合本, 新译本)...',
     'offline.allLanguages': 'Все языки',
     'offline.downloaded': 'Скачанные',
@@ -223,11 +207,9 @@ const TRANSLATIONS: Record<UILanguage, PartialDict> = {
     'games.subtitle': 'Тренируйте память, внимание, слух и логику языка через увлекательные раунды.',
     'games.dailyMix': 'Ежедневная тренировка мозга',
     'games.playNow': 'Играть',
-    'games.difficulty': 'Сложность',
     'games.gentle': 'Спокойный',
     'games.standard': 'Стандарт',
     'games.scholar': 'Мастер',
-    'games.allDomains': 'Все области мозга',
     'games.playAgain': 'Сыграть ещё',
     'settings.title': 'Настройки',
     'settings.subtitle': 'Язык интерфейса, переводы Библии, озвучка Google — Русский и тема оформления.',
@@ -243,11 +225,8 @@ const TRANSLATIONS: Record<UILanguage, PartialDict> = {
     'settings.manageOffline': 'Скачать офлайн-Библии',
     'settings.voiceTitle': 'Озвучка (Google — Русский)',
     'settings.voiceUnlimited': 'Google — Русский',
-    'settings.voiceGeminiOptIn': 'Google — Русский',
     'settings.testVoice': 'Проверить голос',
     'settings.dailyXpGoal': 'Дневная цель XP',
-    'settings.exportBackup': 'Экспорт копии (.json)',
-    'settings.importBackup': 'Импорт копии (.json)',
     'settings.resetProgress': 'Сбросить прогресс',
   },
   zh: {
@@ -273,9 +252,6 @@ const TRANSLATIONS: Record<UILanguage, PartialDict> = {
     'course.guidebook': '指南',
     'course.mistakes': '错题本',
     'course.srs': '间隔复习',
-    'course.journeys': '七日灵修',
-    'course.placement': '水平测试',
-    'course.allLevels': '全部',
     'bible.columns': '双栏',
     'bible.stacked': '上下对照',
     'bible.stress': '重音',
@@ -310,10 +286,8 @@ const TRANSLATIONS: Record<UILanguage, PartialDict> = {
     'scholar.compareTitle': '多译本对比',
     'scholar.chapterThemes': '本章高频词',
     'scholar.exportNotes': '导出研经笔记 (.md)',
-    'scholar.moreLexicon': '词典详情',
     'scholar.clickOriginalHint': '点击查看史特朗词根',
     'offline.title': '离线圣经与语言',
-    'offline.subtitle': '下载俄语、英语和中文圣经译本，随时离线阅读。',
     'offline.searchPlaceholder': '搜索译本 (BTI, SYNOD, NRT, BSB, 和合本, 新译本)...',
     'offline.allLanguages': '全部语言',
     'offline.downloaded': '已下载',
@@ -328,11 +302,9 @@ const TRANSLATIONS: Record<UILanguage, PartialDict> = {
     'games.subtitle': '通过多轮趣味经文游戏训练记忆力、专注力与俄语语感。',
     'games.dailyMix': '每日全脑训练',
     'games.playNow': '开始玩',
-    'games.difficulty': '难度',
     'games.gentle': '轻松',
     'games.standard': '标准',
     'games.scholar': '学者',
-    'games.allDomains': '全部领域',
     'games.playAgain': '再玩一次',
     'settings.title': '设置',
     'settings.subtitle': '选择界面语言、圣经译本、Google 俄语语音与主题。',
@@ -348,11 +320,8 @@ const TRANSLATIONS: Record<UILanguage, PartialDict> = {
     'settings.manageOffline': '下载离线圣经',
     'settings.voiceTitle': 'Google — 俄语语音',
     'settings.voiceUnlimited': 'Google — 俄语（内置）',
-    'settings.voiceGeminiOptIn': 'Google — 俄语',
     'settings.testVoice': '试听语音',
     'settings.dailyXpGoal': '每日 XP 目标',
-    'settings.exportBackup': '导出备份 (.json)',
-    'settings.importBackup': '导入备份 (.json)',
     'settings.resetProgress': '重置本地进度',
   },
 };
@@ -365,8 +334,4 @@ export function pickL(lang: UILanguage, en: string, ru: string, zh: string): str
   if (lang === 'ru') return ru;
   if (lang === 'zh') return zh;
   return en;
-}
-
-export function isRtlLanguage(lang: UILanguage): boolean {
-  return UI_LANGUAGE_MAP.get(lang)?.dir === 'rtl';
 }

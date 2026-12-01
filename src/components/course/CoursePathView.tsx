@@ -158,8 +158,6 @@ export const CoursePathView: React.FC = () => {
   const cheerUnitMascot = (companionId: Companion3DId) => {
     const info = COMPANIONS_3D.find((c) => c.id === companionId) ?? COMPANIONS_3D[0];
     speakRussian(info.greetingRu, {
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
     });

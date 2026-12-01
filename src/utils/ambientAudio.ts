@@ -163,7 +163,3 @@ export function startAmbientSound(mode: AmbientSoundType, volume = 0.28) {
     activeTimer = window.setInterval(pluck, 1900);
   }
 }
-
-export function getActiveAmbientMode(): AmbientSoundType {
-  return currentMode;
-}

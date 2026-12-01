@@ -99,8 +99,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     await speakRussian(currentPhrase, {
       slow: true,
       rate: 0.8,
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       voiceName: settings.ttsVoiceName,
       onEnd: () => {
         window.setTimeout(() => {
@@ -120,8 +118,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     await speakRussian(currentPhrase, {
       slow: true,
       rate: 0.75,
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       voiceName: settings.ttsVoiceName,
       onEnd: () => {
         setPhase('echo');
@@ -449,8 +445,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                     playTapSound();
                     speakRussian(w.word, {
                       slow: true,
-                      engine: settings.ttsEngine,
-                      geminiVoice: settings.geminiVoice,
                       voiceName: settings.ttsVoiceName,
                     });
                   }}

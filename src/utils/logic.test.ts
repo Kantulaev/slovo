@@ -235,7 +235,7 @@ import {
 } from './gameLogic';
 import {GAMES_CATALOG} from '../data/gamesCatalog';
 import {groupTranslationsByLanguage, getLanguageMeta} from '../data/languageCatalog';
-import {isRtlLanguage, translate, UI_LANGUAGES} from './i18n';
+import {translate, UI_LANGUAGES} from './i18n';
 import {SEED_VERSES, BIBLICAL_ROOT_FAMILIES, CORE_WORD_PAIRS} from '../data/seedVerses';
 
 test('Scholar Mode utilities: chapter vocabulary analyzer, concordance OT/NT stats, Hebrew/Greek detection, and SBLGNT morph parser', () => {
@@ -340,8 +340,6 @@ test('Bible language catalog grouping and 3-language UI i18n (en, ru, zh)', () =
   assert.equal(translate('ru', 'nav.bible'), 'Библия');
   assert.equal(translate('en', 'nav.learn'), 'Learn');
   assert.equal(translate('zh', 'nav.games'), '游戏');
-  assert.equal(isRtlLanguage('en'), false);
-  assert.equal(isRtlLanguage('ru'), false);
 
   assert.equal(getLanguageMeta('Russian').flag, '🇷🇺');
   assert.equal(getLanguageMeta('Chinese').flag, '🇨🇳');

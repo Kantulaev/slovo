@@ -22,8 +22,6 @@ export const DailyMannaCard: React.FC = () => {
   const handleListen = () => {
     setSpeaking(true);
     speakRussian(manna.ruText, {
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
       onEnd: () => setSpeaking(false),

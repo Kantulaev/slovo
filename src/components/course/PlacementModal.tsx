@@ -13,7 +13,7 @@ interface PlacementModalProps {
 }
 
 export const PlacementModal: React.FC<PlacementModalProps> = ({onClose, onJumpToLevel}) => {
-  const {settings, savePlacementLevel} = useApp();
+  const {savePlacementLevel} = useApp();
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [correctCount, setCorrectCount] = useState(0);
@@ -92,10 +92,7 @@ export const PlacementModal: React.FC<PlacementModalProps> = ({onClose, onJumpTo
                   </span>
                   <button
                     onClick={() =>
-                      speakRussian(q.promptRu!, {
-                        engine: settings.ttsEngine,
-                        geminiVoice: settings.geminiVoice,
-                      })
+                      speakRussian(q.promptRu!)
                     }
                     className="p-2 rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] text-[var(--slovo-primary)] hover:opacity-85 shrink-0"
                     aria-label="Listen to Russian prompt"

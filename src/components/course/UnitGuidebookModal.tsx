@@ -21,8 +21,6 @@ export const UnitGuidebookModal: React.FC<Props> = ({level, onClose}) => {
   const speak = (text: string, slow = false) => {
     playTapSound();
     speakRussian(text, {
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
       slow,

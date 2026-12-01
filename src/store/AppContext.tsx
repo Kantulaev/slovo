@@ -14,6 +14,7 @@ import {
   ProfileSection,
   ReadingCircle,
   SrsCard,
+  ToughWordEntry,
   UserProfile,
   VerseAnnotation,
 } from '../types';
@@ -26,7 +27,7 @@ import {
   getLevelInfo,
 } from '../data/progression';
 import {AvatarItem} from '../types';
-import {setAudioPlayedListener, setCustomEdgeTtsUrl, setDefaultEdgeVoice} from '../services/speechService';
+import {setAudioPlayedListener} from '../services/speechService';
 import {ALLOWED_BIBLE_CODES, ALLOWED_RU_CODES} from '../services/bollsApi';
 import {fireLessonConfetti} from '../utils/celebrationFx';
 import {db, loadStoredProfile, loadStoredSettings, saveStoredProfile, saveStoredSettings} from '../db/dexieDb';
@@ -60,7 +61,7 @@ import {
   setSoundEffectsEnabled,
 } from '../utils/soundEffects';
 import {setAmbientVolume, startAmbientSound, stopAmbientSound} from '../utils/ambientAudio';
-import {I18nKey, isRtlLanguage, translate, UI_LANGUAGE_MAP} from '../utils/i18n';
+import {I18nKey, translate, UI_LANGUAGE_MAP} from '../utils/i18n';
 
 export interface ToastMsg {
   id: string;
@@ -74,16 +75,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   ruTranslation: 'BTI',
   secondaryRuTranslation: '',
   parallelTranslation: 'BSB',
-  parallelDir: 'ltr',
   readerMode: 'columns',
   showStressMarks: true,
   showPhonetics: true,
   soundEffects: true,
   ambientSound: 'off',
   ambientVolume: 0.35,
-  ttsEngine: 'web-speech',
-  edgeVoice: 'ru-RU-SvetlanaNeural',
-  geminiVoice: 'Kore',
   ttsRate: 0.92,
   ttsVoiceName: '',
   dailyXpGoal: 50,
@@ -247,6 +244,16 @@ interface AppContextValue {
   friends: FriendRecord[];
   annotations: Record<string, VerseAnnotation>;
   circles: ReadingCircle[];
+  toughWords: ToughWordEntry[];
+  recordWordLookup: (params: {
+    word: string;
+    stressed: string;
+    verseRef: string;
+    hint?: string;
+    strongs?: string;
+  }) => void;
+  removeToughWord: (word: string) => void;
+  importToughWordsToSrs: () => number;
   toasts: ToastMsg[];
   levelUpEvent: LevelUpEvent | null;
   dismissLevelUpEvent: () => void;
@@ -338,6 +345,18 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [friends, setFriends] = useState<FriendRecord[]>([]);
   const [annotations, setAnnotations] = useState<Record<string, VerseAnnotation>>({});
   const [circles, setCircles] = useState<ReadingCircle[]>([]);
+  const [toughWords, setToughWords] = useState<ToughWordEntry[]>(() => {
+    try {
+      const raw = localStorage.getItem('slovo_tough_words_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // Ignore storage error
+    }
+    return [];
+  });
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [levelUpEvent, setLevelUpEvent] = useState<LevelUpEvent | null>(null);
   const [readerTarget, setReaderTarget] = useState<{bookId: number; chapter: number; verse?: number} | null>(null);
@@ -427,11 +446,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             parallelTranslation: ALLOWED_BIBLE_CODES.has(s.parallelTranslation)
               ? s.parallelTranslation
               : DEFAULT_SETTINGS.parallelTranslation,
-            ttsEngine:
-              s.ttsEngine === 'edge-tts'
-                ? 'web-speech'
-                : (s.ttsEngine ?? DEFAULT_SETTINGS.ttsEngine),
-            edgeVoice: s.edgeVoice ?? DEFAULT_SETTINGS.edgeVoice,
+            parallelFontFamily:
+              s.parallelFontFamily === 'serif' || s.parallelFontFamily === 'sans' || s.parallelFontFamily === 'cjk'
+                ? s.parallelFontFamily
+                : DEFAULT_SETTINGS.parallelFontFamily,
             uiLang: validUiLang,
             equippedArtifacts: Array.isArray(s.equippedArtifacts)
               ? s.equippedArtifacts
@@ -477,13 +495,11 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', settings.theme === 'dark');
-    root.dir = isRtlLanguage(settings.uiLang) ? 'rtl' : 'ltr';
+    root.dir = 'ltr';
     root.lang = settings.uiLang;
     root.dataset.uiScale = settings.uiScale ?? 'normal';
     setSoundEffectsEnabled(settings.soundEffects);
-    setDefaultEdgeVoice(settings.edgeVoice ?? 'ru-RU-SvetlanaNeural');
-    setCustomEdgeTtsUrl(settings.edgeTtsUrl);
-  }, [settings.theme, settings.uiLang, settings.uiScale, settings.soundEffects, settings.edgeVoice, settings.edgeTtsUrl]);
+  }, [settings.theme, settings.uiLang, settings.uiScale, settings.soundEffects]);
 
   const t = useCallback((key: I18nKey) => translate(settings.uiLang, key), [settings.uiLang]);
 
@@ -1476,6 +1492,92 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     notify('Switched to local offline mode', 'info');
   }, [flushPendingCloudSync, persistProfile, notify]);
 
+  const recordWordLookup = useCallback(
+    (params: {word: string; stressed: string; verseRef: string; hint?: string; strongs?: string}) => {
+      const norm = params.word.replace(/\u0301/g, '').trim().toLowerCase();
+      if (norm.length < 2 || !/[а-яё]/.test(norm)) return;
+      setToughWords((prev) => {
+        const existing = prev.find((w) => w.word === norm);
+        let next: ToughWordEntry[];
+        if (existing) {
+          next = prev.map((w) =>
+            w.word === norm
+              ? {
+                  ...w,
+                  stressed: params.stressed || w.stressed,
+                  count: w.count + 1,
+                  lastRef: params.verseRef || w.lastRef,
+                  hint: params.hint || w.hint,
+                  strongs: params.strongs || w.strongs,
+                  lastTappedAt: Date.now(),
+                }
+              : w
+          );
+        } else {
+          next = [
+            {
+              word: norm,
+              stressed: params.stressed || norm,
+              count: 1,
+              lastRef: params.verseRef,
+              hint: params.hint || '',
+              strongs: params.strongs,
+              lastTappedAt: Date.now(),
+            },
+            ...prev,
+          ].slice(0, 80);
+        }
+        next.sort((a, b) => b.count - a.count || b.lastTappedAt - a.lastTappedAt);
+        try {
+          localStorage.setItem('slovo_tough_words_v1', JSON.stringify(next));
+        } catch {
+          // Ignore quota error
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  const removeToughWord = useCallback((word: string) => {
+    const norm = word.toLowerCase();
+    setToughWords((prev) => {
+      const next = prev.filter((w) => w.word !== norm);
+      try {
+        localStorage.setItem('slovo_tough_words_v1', JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const importToughWordsToSrs = useCallback(() => {
+    const existingIds = new Set(srsCards.map((c) => c.id));
+    let added = 0;
+    for (const tw of toughWords.slice(0, 15)) {
+      const id = `word:${tw.word}`;
+      if (existingIds.has(id)) continue;
+      const card = createSrsCard({
+        id,
+        type: 'word',
+        frontRu: tw.stressed,
+        backTranslation: tw.hint || tw.lastRef || 'Biblical Russian word',
+        contextRef: tw.lastRef,
+        strongs: tw.strongs,
+      });
+      db.srsCards.put(card);
+      setSrsCards((prev) => [card, ...prev.filter((c) => c.id !== id)]);
+      added++;
+    }
+    if (added > 0) {
+      notify(`Added ${added} tough word(s) to your SRS Review Deck!`, 'success');
+    } else {
+      notify('All your tough words are already in your SRS Deck.', 'info');
+    }
+    return added;
+  }, [toughWords, srsCards, notify]);
+
   return (
     <AppContext.Provider
       value={{
@@ -1493,6 +1595,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         friends,
         annotations,
         circles,
+        toughWords,
+        recordWordLookup,
+        removeToughWord,
+        importToughWordsToSrs,
         toasts,
         levelUpEvent,
         dismissLevelUpEvent,

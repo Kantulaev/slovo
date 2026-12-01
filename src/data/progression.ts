@@ -2,7 +2,6 @@ import {
   AvatarConfig,
   AvatarItem,
   AvatarStyleId,
-  EdgeVoiceId,
   GameStat,
   MiniGameId,
   SrsCard,
@@ -66,42 +65,6 @@ export function getLevelInfo(xp: number) {
   }
   return {level, rank, currentThreshold, nextThreshold, progressPct, maxLevel: MAX_LEVEL};
 }
-
-export interface EdgeVoiceMeta {
-  id: EdgeVoiceId;
-  nameRu: string;
-  nameEn: string;
-  gender: 'Female' | 'Male';
-  toneRu: string;
-  toneEn: string;
-}
-
-export const EDGE_VOICES: EdgeVoiceMeta[] = [
-  {
-    id: 'ru-RU-SvetlanaNeural',
-    nameRu: 'Светлана (Neural)',
-    nameEn: 'Svetlana (Neural)',
-    gender: 'Female',
-    toneRu: 'Мягкий, кристально чёткий женский голос',
-    toneEn: 'Warm, crystal-clear Russian female voice',
-  },
-  {
-    id: 'ru-RU-DmitryNeural',
-    nameRu: 'Дмитрий (Neural)',
-    nameEn: 'Dmitry (Neural)',
-    gender: 'Male',
-    toneRu: 'Выразительный, глубокий мужской голос диктора',
-    toneEn: 'Expressive, resonant Russian male narrator',
-  },
-  {
-    id: 'ru-RU-DariyaNeural',
-    nameRu: 'Дария (Neural)',
-    nameEn: 'Dariya (Neural)',
-    gender: 'Female',
-    toneRu: 'Живой, тёплый голос для диалогов и чтения',
-    toneEn: 'Bright, natural Russian storytelling voice',
-  },
-];
 
 export interface AvatarStyleMeta {
   id: AvatarStyleId;
@@ -366,13 +329,13 @@ export const ACHIEVEMENTS_CATALOG: AchievementDef[] = [
     getProgress: ({profile}) => profile.xp,
   },
 
-  // === VOICE & EDGE TTS ===
+  // === VOICE & AUDIO ===
   {
     id: 'ach_voice_10',
     category: 'voice',
     titleRu: 'Живое слово',
     titleEn: 'Living Voice',
-    descRu: 'Прослушайте 10 стихов и фраз с Edge TTS',
+    descRu: 'Прослушайте 10 стихов и фраз с озвучкой',
     rarity: 'bronze',
     icon: 'Volume2',
     target: 10,
@@ -628,7 +591,7 @@ const QUEST_POOL: DailyQuestDef[] = [
   {
     id: 'q_daily_audio',
     titleRu: 'Живое звучание',
-    titleEn: 'Edge Voice Listener',
+    titleEn: 'Living Voice Listener',
     descRu: 'Послушайте озвучку стихов 3 раза',
     target: 3,
     xpReward: 25,

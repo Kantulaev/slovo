@@ -10,7 +10,7 @@ interface CyrillicSoundLabProps {
 }
 
 export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => {
-  const {settings, awardXp} = useApp();
+  const {awardXp} = useApp();
   const [mode, setMode] = useState<'alphabet' | 'trainer'>('alphabet');
   const [filter, setFilter] = useState<'all' | 'vowel' | 'consonant' | 'sign'>('all');
   const [selected, setSelected] = useState<CyrillicLetterItem>(CYRILLIC_ALPHABET[0]);
@@ -27,8 +27,6 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
   const handleTapLetter = (item: CyrillicLetterItem) => {
     setSelected(item);
     speakRussian(item.exampleRu, {
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       slow: true,
     });
   };
@@ -213,8 +211,6 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
               <button
                 onClick={() =>
                   speakRussian(drill.spokenWord, {
-                    engine: settings.ttsEngine,
-                    geminiVoice: settings.geminiVoice,
                     slow: true,
                   })
                 }

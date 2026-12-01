@@ -8,6 +8,11 @@ import {
   transliterateRussian,
 } from '../../utils/russianLinguistics';
 import {analyzeRussianWordForm} from '../../utils/russianGrammar';
+import {
+  analyzeRussianPhonetics,
+  findSlavonicBridge,
+  findSynonymsAntonyms,
+} from '../../utils/russianPhonetics';
 import {fetchDictionaryDefinition} from '../../services/bollsApi';
 import {fetchGeminiWordInsight, GeminiWordInsight, speakRussian} from '../../services/speechService';
 import {findCrossVerseExamples} from '../../utils/studyEnhancements';
@@ -41,6 +46,10 @@ export const WordInspectorSheet: React.FC<Props> = ({
   const translit = transliterateRussian(token.clean);
   const grammar = analyzeRussianGrammar(token.clean);
   const morph = analyzeRussianWordForm(token.clean, verseRuText);
+  const phonetics = analyzeRussianPhonetics(token.clean);
+  const slavonic = findSlavonicBridge(token.clean);
+  const lexPairs = findSynonymsAntonyms(token.clean);
+  const isRuUi = settings.uiLang === 'ru';
   const crossExamples = findCrossVerseExamples(token.clean, verseRef, 2);
 
   useEffect(() => {
@@ -145,8 +154,6 @@ export const WordInspectorSheet: React.FC<Props> = ({
             onClick={() => {
               playTapSound();
               speakRussian(token.clean, {
-                engine: settings.ttsEngine,
-                geminiVoice: settings.geminiVoice,
                 rate: settings.ttsRate,
                 voiceName: settings.ttsVoiceName,
               });
@@ -160,8 +167,6 @@ export const WordInspectorSheet: React.FC<Props> = ({
             onClick={() => {
               playTapSound();
               speakRussian(token.clean, {
-                engine: settings.ttsEngine,
-                geminiVoice: settings.geminiVoice,
                 slow: true,
                 voiceName: settings.ttsVoiceName,
               });
@@ -185,6 +190,56 @@ export const WordInspectorSheet: React.FC<Props> = ({
             </button>
           )}
         </div>
+
+        {/* Live Spoken Russian Phonetics (Vowel Reduction / Devoicing / Silent Letters) */}
+        {phonetics.spoken && (
+          <div className="p-3 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#556157] dark:text-[#A4B2A8]">
+                {isRuUi ? 'Живое звучание в речи:' : 'How it sounds in live speech:'}
+              </span>
+              <span className="font-mono font-bold text-sm text-[#2D6A4F] dark:text-[#66BA93]">
+                {phonetics.spoken}
+              </span>
+            </div>
+            {phonetics.rules.length > 0 && (
+              <div className="space-y-1 pt-0.5">
+                {phonetics.rules.map((r, i) => (
+                  <div key={i} className="text-[11px] text-[#556157] dark:text-[#A4B2A8] flex items-start gap-1.5">
+                    <span className="px-1.5 py-0.2 rounded bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F2C16B] font-semibold shrink-0">
+                      {r.tag}
+                    </span>
+                    <span>{isRuUi ? r.noteRu : r.noteEn}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Church Slavonic / Synodal Modern Equivalent Bridge */}
+        {slavonic && (
+          <div className="p-3.5 rounded-2xl bg-[#FFF8EC] dark:bg-[#261E12] border border-[#E7AD56]/60 space-y-1">
+            <div className="text-xs font-bold text-[#9A5E14] dark:text-[#F2C16B]">
+              {slavonic.isFalseFriend
+                ? isRuUi
+                  ? '⚠️ Ложный друг (Синодальный ↔ Современный)'
+                  : '⚠️ False Friend Alert (SYNOD ↔ Modern)'
+                : isRuUi
+                ? 'Церковнославянизм (SYNOD → NRT/BTI)'
+                : 'Church Slavonic / High Register'}
+            </div>
+            <div className="text-sm font-serif font-bold text-[#222B24] dark:text-[#F4EFE6]">
+              {slavonic.archaicStressed} → <span className="text-[#2D6A4F] dark:text-[#66BA93]">{slavonic.modernStressed}</span>{' '}
+              <span className="font-sans text-xs font-normal text-[#6B766C]">({slavonic.enMeaning})</span>
+            </div>
+            {(slavonic.trapNoteEn || slavonic.trapNoteRu) && (
+              <p className="text-xs text-[#6B5A3E] dark:text-[#E5D2AF]">
+                {isRuUi ? slavonic.trapNoteRu : slavonic.trapNoteEn}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Contextual Grammar, Case Ending & Mini Paradigm Table */}
         <div className="pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32] text-sm space-y-2.5">
@@ -213,8 +268,6 @@ export const WordInspectorSheet: React.FC<Props> = ({
                     onClick={() => {
                       playTapSound();
                       speakRussian(row.form.split('/')[0].trim(), {
-                        engine: settings.ttsEngine,
-                        geminiVoice: settings.geminiVoice,
                         rate: settings.ttsRate,
                         voiceName: settings.ttsVoiceName,
                       });
@@ -251,6 +304,45 @@ export const WordInspectorSheet: React.FC<Props> = ({
                 Related words: {aiInsight.relatedWords.join(' · ')}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Biblical Synonyms & Antonyms */}
+        {lexPairs && (
+          <div className="pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32] space-y-2">
+            <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+              {isRuUi ? 'Библейские пары: синонимы и антонимы' : 'Biblical Synonyms & Antonyms'}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {lexPairs.antonyms.map((ant) => (
+                <button
+                  key={ant.word}
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    speakRussian(ant.word, {rate: 0.9, voiceName: settings.ttsVoiceName});
+                  }}
+                  className="px-2.5 py-1 rounded-xl text-xs border border-[#E7AD56]/60 bg-[#FDF4E2]/70 dark:bg-[#292012] text-[#9A5E14] dark:text-[#F2C16B] inline-flex items-center gap-1 cursor-pointer hover:opacity-85"
+                >
+                  <span>↔ {ant.stressed}</span>
+                  <span className="opacity-75">({ant.en})</span>
+                </button>
+              ))}
+              {lexPairs.synonyms.map((syn) => (
+                <button
+                  key={syn.word}
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    speakRussian(syn.word, {rate: 0.9, voiceName: settings.ttsVoiceName});
+                  }}
+                  className="px-2.5 py-1 rounded-xl text-xs border border-[#C6E2D1] dark:border-[#254E3A] bg-[#E9F5EE]/70 dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] inline-flex items-center gap-1 cursor-pointer hover:opacity-85"
+                >
+                  <span>≈ {syn.stressed}</span>
+                  <span className="opacity-75">({syn.en})</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -300,8 +392,6 @@ export const WordInspectorSheet: React.FC<Props> = ({
                       onClick={() => {
                         playTapSound();
                         speakRussian(ex.ru, {
-                          engine: settings.ttsEngine,
-                          geminiVoice: settings.geminiVoice,
                           rate: settings.ttsRate,
                         });
                       }}

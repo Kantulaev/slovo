@@ -120,8 +120,6 @@ export const SrsReviewView: React.FC<Props> = ({onBack}) => {
                 type="button"
                 onClick={() =>
                   speakRussian(current.frontRu, {
-                    engine: settings.ttsEngine,
-                    geminiVoice: settings.geminiVoice,
                     rate: settings.ttsRate,
                     voiceName: settings.ttsVoiceName,
                   })
@@ -135,8 +133,6 @@ export const SrsReviewView: React.FC<Props> = ({onBack}) => {
                 type="button"
                 onClick={() =>
                   speakRussian(current.frontRu, {
-                    engine: settings.ttsEngine,
-                    geminiVoice: settings.geminiVoice,
                     rate: settings.ttsRate,
                     voiceName: settings.ttsVoiceName,
                     slow: true,

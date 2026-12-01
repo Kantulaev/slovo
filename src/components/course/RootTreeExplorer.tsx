@@ -11,7 +11,7 @@ interface RootTreeExplorerProps {
 }
 
 export const RootTreeExplorer: React.FC<RootTreeExplorerProps> = ({onClose, embedded = false}) => {
-  const {settings, srsCards, addOrUpdateSrsCard} = useApp();
+  const {srsCards, addOrUpdateSrsCard} = useApp();
   const [activeId, setActiveId] = useState(LIVING_ROOT_FAMILIES[0].id);
 
   const family = LIVING_ROOT_FAMILIES.find((f) => f.id === activeId) ?? LIVING_ROOT_FAMILIES[0];
@@ -103,8 +103,6 @@ export const RootTreeExplorer: React.FC<RootTreeExplorerProps> = ({onClose, embe
                   <button
                     onClick={() =>
                       speakRussian(w.ru, {
-                        engine: settings.ttsEngine,
-                        geminiVoice: settings.geminiVoice,
                         slow: true,
                       })
                     }

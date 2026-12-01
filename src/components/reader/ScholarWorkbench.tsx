@@ -577,8 +577,6 @@ export const ScholarWorkbench: React.FC<Props> = ({
                           type="button"
                           onClick={() =>
                             speakRussian(selectedToken?.clean || effectiveRuWord || '', {
-                              engine: settings.ttsEngine,
-                              geminiVoice: settings.geminiVoice,
                               rate: settings.ttsRate,
                               voiceName: settings.ttsVoiceName,
                             })
@@ -882,7 +880,7 @@ export const ScholarWorkbench: React.FC<Props> = ({
                           <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93]">
                             {settings.parallelTranslation}
                           </div>
-                          <p dir={targetVerse.parallelDir ?? settings.parallelDir} className="font-serif text-sm leading-relaxed">
+                          <p dir={targetVerse.parallelDir ?? 'ltr'} className="font-serif text-sm leading-relaxed">
                             {targetVerse.parallelText}
                           </p>
                         </div>

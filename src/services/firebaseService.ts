@@ -64,15 +64,10 @@ export const isFirebaseConfigured = Boolean(
     firebaseConfig.projectId !== 'remixed-project-id'
 );
 
-export const FIREBASE_HOSTING_URL = isFirebaseConfigured
-  ? `https://${firebaseConfig.projectId}.web.app`
-  : '';
-
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let firestore: Firestore | null = null;
 let analytics: Analytics | null = null;
-let perfActive = false;
 
 if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
@@ -108,23 +103,10 @@ if (isFirebaseConfigured) {
   if (typeof window !== 'undefined' && window.location.protocol === 'https:' && firebaseConfig.measurementId) {
     try {
       getPerformance(app);
-      perfActive = true;
     } catch {
-      perfActive = false;
+      // Ignore unsupported performance monitoring
     }
   }
-}
-
-export function getFirebaseCapabilities() {
-  return {
-    configured: isFirebaseConfigured,
-    projectId: firebaseConfig.projectId,
-    hostingUrl: FIREBASE_HOSTING_URL,
-    authEnabled: Boolean(auth),
-    firestoreOfflineCache: Boolean(firestore),
-    analyticsEnabled: Boolean(analytics),
-    performanceEnabled: perfActive,
-  };
 }
 
 export function trackLearningEvent(name: string, params?: Record<string, string | number>) {

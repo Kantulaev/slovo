@@ -552,7 +552,7 @@ export async function searchNativeStrongsConcordance(params: {
 
         for (let i = 0; i < coords.length; i++) {
           const coord = coords[i];
-          const [b, c, v] = unpackCoord(coord);
+          const [b] = unpackCoord(coord);
           const vIdx = displayBible.coordMap.get(coord);
           total += 1;
           if (b <= 39) otCount += 1;

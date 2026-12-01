@@ -65,8 +65,8 @@ export function computeComboBonus(streak: number, basePoints = 20): {multiplier:
 const DOMAIN_BUCKETS: Record<BrainDomain, MiniGameId[]> = {
   memory: ['memory-pairs', 'scribe-spelling', 'verse-mosaic'],
   attention: ['meaning-flash', 'word-catcher'],
-  auditory: ['audio-echo', 'stress-hunter'],
-  logic: ['scroll-cloze', 'root-tree', 'context-detective'],
+  auditory: ['audio-echo', 'stress-hunter', 'audio-cloze'],
+  logic: ['scroll-cloze', 'root-tree', 'context-detective', 'aspect-duel', 'strongs-match'],
 };
 
 /**

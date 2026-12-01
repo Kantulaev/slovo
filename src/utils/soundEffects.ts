@@ -10,10 +10,6 @@ export function setSoundEffectsEnabled(enabled: boolean) {
   soundsEnabled = enabled;
 }
 
-export function areSoundEffectsEnabled(): boolean {
-  return soundsEnabled;
-}
-
 function getCtx(): AudioContext | null {
   if (!soundsEnabled || typeof window === 'undefined') return null;
   const Ctx = window.AudioContext || (window as unknown as {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;

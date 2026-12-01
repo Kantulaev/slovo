@@ -34,8 +34,7 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
     fetchBatchVerses(
       dayObj.verses,
       settings.ruTranslation,
-      settings.parallelTranslation,
-      settings.parallelDir
+      settings.parallelTranslation
     )
       .then((res) => {
         if (!cancelled) setVerses(res);
@@ -46,7 +45,7 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
     return () => {
       cancelled = true;
     };
-  }, [activeJourney.id, selectedDay, settings.ruTranslation, settings.parallelTranslation, settings.parallelDir]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeJourney.id, selectedDay, settings.ruTranslation, settings.parallelTranslation]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -179,8 +178,6 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
                           <button
                             onClick={() =>
                               speakRussian(v.ruText, {
-                                engine: settings.ttsEngine,
-                                geminiVoice: settings.geminiVoice,
                                 rate: settings.ttsRate,
                               })
                             }

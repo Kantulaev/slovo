@@ -21,16 +21,14 @@ import {
   BibleVerseItem,
   CompanionMood,
   CourseNodeDef,
-  EdgeVoiceId,
   MiniGameId,
   ParsedWordToken,
 } from '../../types';
-import {EDGE_VOICES} from '../../data/progression';
 import {CEFR_META, getNodeRoundMiniGames, getNodeRounds, LESSON_STEPS_COUNT} from '../../data/curriculum365';
 import {getBreakthroughForNode} from '../../data/russianBreakthroughs';
 import {formatVerseRef} from '../../data/books';
 import {fetchBatchVerses} from '../../services/bollsApi';
-import {prefetchRussianAudio, speakRussian, stopSpeech} from '../../services/speechService';
+import {speakRussian, stopSpeech} from '../../services/speechService';
 import {stressSentenceTokens, stripStress, transliterateRussian} from '../../utils/russianLinguistics';
 import {splitRussianSyllables} from '../../utils/russianGrammar';
 import {playCorrectSound, playGentleWrongSound, playStepSound, playTapSound} from '../../utils/soundEffects';
@@ -65,7 +63,6 @@ const CONFETTI_SPOTS = [
   {x: 92, y: 14, color: '#2D6A4F', delay: 0.12},
 ];
 
-const GEMINI_VOICES = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr'] as const;
 const AMBIENT_MODES: Array<{id: AmbientSoundType; label: string}> = [
   {id: 'off', label: 'Quiet'},
   {id: 'harp', label: 'Harp'},
@@ -151,7 +148,7 @@ export const LessonPlayer: React.FC<Props> = ({
     setGameScores([]);
     setCompletedSaved(false);
     setActiveWordIdx(-1);
-    fetchBatchVerses(roundCoords, settings.ruTranslation, settings.parallelTranslation, settings.parallelDir)
+    fetchBatchVerses(roundCoords, settings.ruTranslation, settings.parallelTranslation)
       .then((loaded) => {
         if (!alive) return;
         setVerses(loaded);
@@ -164,36 +161,20 @@ export const LessonPlayer: React.FC<Props> = ({
       alive = false;
       stopSpeech();
     };
-  }, [roundCoords, settings.ruTranslation, settings.parallelTranslation, settings.parallelDir]);
+  }, [roundCoords, settings.ruTranslation, settings.parallelTranslation]);
 
   const isComplete = stepIdx >= totalSteps;
   const activeStep = !isComplete ? steps[stepIdx] : null;
   const progressPct = Math.min(100, Math.round((stepIdx / totalSteps) * 100));
 
-  // Proactively pre-cache current & next verse audio into IndexedDB for 0ms playback
   useEffect(() => {
-    if (verses.length === 0 || isComplete) return;
-    const upcomingSteps = [steps[stepIdx], steps[stepIdx + 1]].filter(Boolean);
-    for (const st of upcomingSteps) {
-      if (st.kind === 'verse') {
-        const v = verses[st.verseIdx];
-        if (v?.ruText) {
-          prefetchRussianAudio(v.ruText, {
-            engine: settings.ttsEngine,
-            geminiVoice: settings.geminiVoice,
-          });
-        }
-      }
-    }
     setRevealPhoneticsOverride(false);
-  }, [stepIdx, verses, steps, isComplete, settings.ttsEngine, settings.geminiVoice]);
+  }, [stepIdx]);
 
   const handleSpeak = async (text: string, slow = false, key = 'main') => {
     setSpeakingKey(key);
     setActiveWordIdx(0);
     await speakRussian(text, {
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
       slow,
@@ -614,7 +595,7 @@ export const LessonPlayer: React.FC<Props> = ({
               )}
 
               <p
-                dir={currentVerse.parallelDir ?? settings.parallelDir}
+                dir={currentVerse.parallelDir ?? 'ltr'}
                 className="text-base sm:text-lg leading-relaxed text-[#5C5449] dark:text-[#B4ACA0] pt-3 border-t border-[#EFE7D8] dark:border-[#2C3630]"
               >
                 {currentVerse.parallelText}

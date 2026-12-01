@@ -187,8 +187,6 @@ export const MistakeBankView: React.FC<Props> = ({onBack}) => {
               type="button"
               onClick={() =>
                 speakRussian(current.expectedAnswer, {
-                  engine: settings.ttsEngine,
-                  geminiVoice: settings.geminiVoice,
                   rate: settings.ttsRate,
                   voiceName: settings.ttsVoiceName,
                 })
@@ -202,8 +200,6 @@ export const MistakeBankView: React.FC<Props> = ({onBack}) => {
               type="button"
               onClick={() =>
                 speakRussian(current.expectedAnswer, {
-                  engine: settings.ttsEngine,
-                  geminiVoice: settings.geminiVoice,
                   slow: true,
                   voiceName: settings.ttsVoiceName,
                 })

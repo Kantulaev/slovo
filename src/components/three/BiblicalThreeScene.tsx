@@ -575,8 +575,6 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false, mood = 'id
     const info = COMPANIONS_3D.find((c) => c.id === id) ?? COMPANIONS_3D[0];
     setSpeaking(true);
     speakRussian(info.greetingRu, {
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
       onEnd: () => setSpeaking(false),
@@ -1059,8 +1057,6 @@ export const BiblicalThreeScene: React.FC<Props> = ({compact = false, mood = 'id
   const handleSpeakGreeting = () => {
     setSpeaking(true);
     speakRussian(activeInfo.greetingRu, {
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
       onEnd: () => setSpeaking(false),

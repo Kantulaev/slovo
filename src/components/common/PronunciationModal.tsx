@@ -57,8 +57,6 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
     playTapSound();
     setComparingAB(true);
     await speakRussian(ruText, {
-      engine: settings.ttsEngine,
-      geminiVoice: settings.geminiVoice,
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
       onEnd: () => {
@@ -275,8 +273,6 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               type="button"
               onClick={() =>
                 speakRussian(ruText, {
-                  engine: settings.ttsEngine,
-                  geminiVoice: settings.geminiVoice,
                   rate: settings.ttsRate,
                   voiceName: settings.ttsVoiceName,
                 })
@@ -289,8 +285,6 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               type="button"
               onClick={() =>
                 speakRussian(ruText, {
-                  engine: settings.ttsEngine,
-                  geminiVoice: settings.geminiVoice,
                   slow: true,
                   voiceName: settings.ttsVoiceName,
                 })
@@ -386,8 +380,6 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
                     onClick={() => {
                       playTapSound();
                       speakRussian(w.word, {
-                        engine: settings.ttsEngine,
-                        geminiVoice: settings.geminiVoice,
                         slow: true,
                         voiceName: settings.ttsVoiceName,
                       });

@@ -13,7 +13,22 @@ export type MiniGameId =
   | 'scribe-spelling'
   | 'stress-hunter'
   | 'word-catcher'
-  | 'context-detective';
+  | 'context-detective'
+  | 'aspect-duel'
+  | 'audio-cloze'
+  | 'strongs-match'
+  | 'blitz-60'
+  | 'survival-3';
+
+export interface ToughWordEntry {
+  word: string;
+  stressed: string;
+  count: number;
+  lastRef: string;
+  hint: string;
+  strongs?: string;
+  lastTappedAt: number;
+}
 
 export type Companion3DId = 'david' | 'scribe' | 'dove';
 export type CompanionMood = 'idle' | 'celebrate' | 'encourage';
@@ -199,29 +214,18 @@ export interface FriendRecord {
   updatedAt: number;
 }
 
-export type TtsEngine = 'edge-tts' | 'gemini-auto' | 'web-speech';
-export type EdgeVoiceId =
-  | 'ru-RU-SvetlanaNeural'
-  | 'ru-RU-DmitryNeural'
-  | 'ru-RU-DariyaNeural';
-
 export interface AppSettings {
   theme: 'light' | 'dark';
   uiLang: UILanguage;
   ruTranslation: string;       // Default 'BTI'
   secondaryRuTranslation: string; // Optional 2nd Russian translation ('', 'SYNOD', 'NRT')
   parallelTranslation: string; // Default 'BSB'
-  parallelDir: 'ltr' | 'rtl';
   readerMode: 'columns' | 'stacked';
   showStressMarks: boolean;
   showPhonetics: boolean;
   soundEffects: boolean;
   ambientSound: AmbientSoundType;
   ambientVolume: number;
-  ttsEngine: TtsEngine;
-  edgeVoice: EdgeVoiceId;
-  edgeTtsUrl?: string;
-  geminiVoice: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
   ttsRate: number;
   ttsVoiceName: string;
   dailyXpGoal: number;
@@ -229,7 +233,7 @@ export interface AppSettings {
   reminderTime: string; // "08:30"
   ruFontFamily: 'serif' | 'sans';
   ruFontSize: number;
-  parallelFontFamily: 'serif' | 'sans' | 'arabic' | 'hebrew' | 'cjk';
+  parallelFontFamily: 'serif' | 'sans' | 'cjk';
   parallelFontSize: number;
   uiScale: 'normal' | 'comfortable' | 'large';
   selectedCompanion3D: Companion3DId;

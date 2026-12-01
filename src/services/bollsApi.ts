@@ -4,13 +4,11 @@ import {SEED_MAP} from '../data/seedVerses';
 import {BibleVerseItem, BollsDictEntry, BollsTranslationMeta, VerseCoord} from '../types';
 import {detectTextDirection, parseBollsVerseHtml} from '../utils/htmlParser';
 import {
-  buildBibleIndexFromTuples,
   chapterKey,
   loadOfflineBible,
   NativeConcordanceStats,
   NativeSearchScope,
   packCoord,
-  registerLoadedBible,
   searchNativeBible,
   searchNativeStrongsConcordance,
 } from './offlineBibleEngine';
@@ -46,10 +44,6 @@ interface RawBollsVerse {
 export const ALLOWED_RU_CODES = new Set(['BTI', 'SYNOD', 'NRT']);
 export const ALLOWED_BIBLE_CODES = new Set(['BTI', 'SYNOD', 'NRT', 'BSB', 'CUV', 'CNV']);
 
-export function isAllowedBibleTranslation(tr: BollsTranslationMeta): boolean {
-  return ALLOWED_BIBLE_CODES.has(tr.short_name);
-}
-
 // Strictly curated Bible catalog: 3 Russian + Berean Standard Bible (EN) + 和合本 / 新译本 (ZH)
 export const FALLBACK_TRANSLATIONS: BollsTranslationMeta[] = [
   {short_name: 'BTI', full_name: 'Библия под редакцией Кулакова (БТИ)', language: 'Russian', updated: 0, dir: 'ltr'},
@@ -68,19 +62,6 @@ export async function fetchBollsTranslations(): Promise<BollsTranslationMeta[]> 
   cachedLanguages = FALLBACK_TRANSLATIONS;
   db.kv.put({key: 'bolls_languages_v3', value: FALLBACK_TRANSLATIONS}).catch(() => {});
   return FALLBACK_TRANSLATIONS;
-}
-
-/** GET /get-books/{translation}/ */
-export async function fetchTranslationBooks(
-  translation: string
-): Promise<Array<{bookid: number; name: string; chapters: number}>> {
-  try {
-    const res = await fetchWithTimeout(`${BOLLS_BASE}/get-books/${encodeURIComponent(translation)}/`, {}, 8000);
-    if (!res.ok) throw new Error('Books fetch failed');
-    return await res.json();
-  } catch {
-    return [];
-  }
 }
 
 const memoryChapterCache = new Map<string, RawBollsVerse[]>();
@@ -222,22 +203,6 @@ export async function fetchParallelChapter(
   }
 
   return result;
-}
-
-/** POST /get-parallel-verses/ for selected verse numbers inside a single chapter. */
-export async function fetchParallelSelectedVerses(
-  translations: string[],
-  book: number,
-  chapter: number,
-  verses: number[]
-): Promise<RawBollsVerse[][]> {
-  const res = await fetchWithTimeout('/api/bolls/get-parallel-verses', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({translations, verses, book, chapter}),
-  }, 9000);
-  if (!res.ok) throw new Error(`Parallel verses HTTP ${res.status}`);
-  return await res.json();
 }
 
 /**
@@ -475,15 +440,6 @@ export async function searchBollsText(
   }
 
   return searchOfflineSeedConcordance(q, limit);
-}
-
-/** High-limit Bible-wide concordance search for Scholar Mode */
-export async function searchBollsConcordance(
-  translation: string,
-  query: string,
-  limit = 100
-): Promise<BollsSearchHit[]> {
-  return searchBollsText(translation, query, limit);
 }
 
 /**

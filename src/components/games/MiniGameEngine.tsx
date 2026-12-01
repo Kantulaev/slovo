@@ -32,6 +32,14 @@ import {
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
 import {playCorrectSound, playGentleWrongSound, playTapSound} from '../../utils/soundEffects';
+import {HOMOGRAPH_CHALLENGES} from '../../data/advancedGamesData';
+import {
+  AspectDuelGame,
+  AudioClozeGame,
+  Blitz60Game,
+  StrongsMatchGame,
+  Survival3Game,
+} from './AdvancedMiniGames';
 
 export interface MiniGameOutcome {
   score: number;
@@ -1333,11 +1341,22 @@ const StressHunterGame: React.FC<InternalGameProps> = ({
       }
     }
 
-    for (const c of shuffle(STRESS_CONTEXT_CHALLENGES)) {
+    const combinedStressChallenges = shuffle([
+      ...HOMOGRAPH_CHALLENGES.map((h) => ({
+        word: h.baseWord,
+        stressed: h.targetStressed,
+        meaningEn: h.targetMeaningEn,
+        contextRu: h.sentenceRu,
+        contrastNote: `${h.targetStressed} (${h.targetMeaningEn}) ↔ ${h.contrastStressed} (${h.contrastMeaningEn})`,
+      })),
+      ...STRESS_CONTEXT_CHALLENGES,
+    ]);
+
+    for (const c of combinedStressChallenges) {
       if (out.length >= totalRounds) break;
       const sIdx = getStressedVowelIndex(c.stressed);
-      if (sIdx >= 0 && !seenWords.has(c.word.toLowerCase())) {
-        seenWords.add(c.word.toLowerCase());
+      if (sIdx >= 0 && !seenWords.has(`${c.word.toLowerCase()}-${sIdx}`)) {
+        seenWords.add(`${c.word.toLowerCase()}-${sIdx}`);
         out.push({
           word: c.word,
           stressed: c.stressed,
@@ -1846,14 +1865,11 @@ export const MiniGameEngine: React.FC<Props> = ({
   const speak = useCallback(
     (txt: string, slow = false) =>
       speakRussian(txt, {
-        engine: settings.ttsEngine,
-        edgeVoice: settings.edgeVoice,
-        geminiVoice: settings.geminiVoice,
         rate: settings.ttsRate,
         slow,
         voiceName: settings.ttsVoiceName,
       }),
-    [settings.ttsEngine, settings.edgeVoice, settings.geminiVoice, settings.ttsRate, settings.ttsVoiceName]
+    [settings.ttsRate, settings.ttsVoiceName]
   );
 
   const handleOutcome = useCallback(
@@ -1912,5 +1928,15 @@ export const MiniGameEngine: React.FC<Props> = ({
       return <WordCatcherGame {...shared} />;
     case 'context-detective':
       return <ContextDetectiveGame {...shared} />;
+    case 'aspect-duel':
+      return <AspectDuelGame {...shared} />;
+    case 'audio-cloze':
+      return <AudioClozeGame {...shared} />;
+    case 'strongs-match':
+      return <StrongsMatchGame {...shared} />;
+    case 'blitz-60':
+      return <Blitz60Game {...shared} />;
+    case 'survival-3':
+      return <Survival3Game {...shared} />;
   }
 };

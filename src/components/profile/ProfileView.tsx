@@ -1,7 +1,9 @@
 import React, {Suspense, lazy, useMemo, useState} from 'react';
 import {
   Award,
+  BarChart3,
   BookOpen,
+  BookmarkPlus,
   Check,
   Cloud,
   Coins,
@@ -10,25 +12,36 @@ import {
   LogIn,
   LogOut,
   Pencil,
+  ScrollText,
   Settings,
   Share2,
   Shield,
   Sparkles,
   User,
   Users,
+  Volume2,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {ProfileSection} from '../../types';
 import {getLeagueForXp, getLeagueName, getLevelInfo, getRankTitle, HERO_TITLES, MAX_LEVEL, RANKS} from '../../data/progression';
+import {COURSE_NODES} from '../../data/curriculum365';
 import {DEVOTIONAL_JOURNEYS} from '../../data/studyData';
+import {computeBookMastery} from '../../utils/russianPhonetics';
 import {getTodayKey} from '../../utils/srsAlgorithm';
 import {pickL} from '../../utils/i18n';
+import {speakRussian} from '../../services/speechService';
 import {BiblicalAvatar} from '../avatar/BiblicalAvatar';
 import {AvatarCustomizer} from '../avatar/AvatarCustomizer';
 import {GamificationPanel} from '../gamification/GamificationPanel';
+import {
+  MasterScroll66Modal,
+  StrongsAtlasModal,
+  summarizeWordMasteryTiers,
+  WeeklyReportModal,
+} from '../gamification/GamificationShowcaseModals';
 import {RootTreeExplorer} from '../course/RootTreeExplorer';
 import {AchievementCardModal} from './AchievementCardModal';
-import {playTapSound} from '../../utils/soundEffects';
+import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 
 const FriendsView = lazy(() =>
   import('../friends/FriendsView').then((m) => ({default: m.FriendsView}))
@@ -60,6 +73,10 @@ export const ProfileView: React.FC = () => {
     profile,
     settings,
     friends,
+    srsCards,
+    toughWords,
+    importToughWordsToSrs,
+    jumpToBibleChapter,
     profileSection,
     setProfileSection,
     updateDisplayName,
@@ -73,9 +90,25 @@ export const ProfileView: React.FC = () => {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(profile.displayName);
   const [showShareCard, setShowShareCard] = useState(false);
+  const [showMasterScroll, setShowMasterScroll] = useState(false);
+  const [showStrongsAtlas, setShowStrongsAtlas] = useState(false);
+  const [showWeeklyReport, setShowWeeklyReport] = useState(false);
 
   const lang = settings.uiLang;
+  const isRu = lang === 'ru';
   const L = (en: string, ru: string, zh: string) => pickL(lang, en, ru, zh);
+
+  const bookMastery = useMemo(
+    () =>
+      computeBookMastery({
+        courseNodes: COURSE_NODES,
+        completedRounds: profile.completedRounds,
+        srsCards,
+        xp: profile.xp,
+      }),
+    [profile.completedRounds, srsCards, profile.xp]
+  );
+  const wordTiers = useMemo(() => summarizeWordMasteryTiers(srsCards), [srsCards]);
 
   const levelInfo = getLevelInfo(profile.xp);
   const last28 = useMemo(() => getLast28Days(), []);
@@ -294,6 +327,75 @@ export const ProfileView: React.FC = () => {
           </section>
 
           {showShareCard && <AchievementCardModal onClose={() => setShowShareCard(false)} />}
+          {showMasterScroll && <MasterScroll66Modal onClose={() => setShowMasterScroll(false)} />}
+          {showStrongsAtlas && <StrongsAtlasModal onClose={() => setShowStrongsAtlas(false)} />}
+          {showWeeklyReport && <WeeklyReportModal onClose={() => setShowWeeklyReport(false)} />}
+
+          {/* Creative Collections & Digest Strip: 66-Book Master Scroll · Strong's Atlas · Weekly Report */}
+          <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowMasterScroll(true);
+              }}
+              className="surface-card p-4 text-left hover:border-[#D98A2B] transition cursor-pointer flex items-center gap-3.5"
+            >
+              <div className="w-11 h-11 rounded-2xl bg-[#FDF4E2] dark:bg-[#2A2213] text-[#C7791C] dark:text-[#F2C16B] flex items-center justify-center shrink-0">
+                <ScrollText className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-serif font-bold text-sm truncate">
+                  {L('Master’s Scroll (66)', 'Свиток Мастера (66)', '66卷书印章')}
+                </div>
+                <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] truncate">
+                  {L('Collect seals for every book', 'Печати всех книг Библии', '收集每卷圣经印章')}
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowStrongsAtlas(true);
+              }}
+              className="surface-card p-4 text-left hover:border-[#2D6A4F] transition cursor-pointer flex items-center gap-3.5"
+            >
+              <div className="w-11 h-11 rounded-2xl bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] flex items-center justify-center shrink-0">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-serif font-bold text-sm truncate">
+                  {L('Strong’s Root Atlas', 'Карта корней Strong’s', '希伯来/希腊词根图谱')}
+                </div>
+                <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] truncate">
+                  {L('Glowing Hebrew & Greek roots', 'Иврит и греческий на карте', '点亮圣经原文词根')}
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowWeeklyReport(true);
+              }}
+              className="surface-card p-4 text-left hover:border-[#3B82A6] transition cursor-pointer flex items-center gap-3.5"
+            >
+              <div className="w-11 h-11 rounded-2xl bg-[#EDF5FA] dark:bg-[#15232E] text-[#256787] dark:text-[#7CC4E8] flex items-center justify-center shrink-0">
+                <BarChart3 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-serif font-bold text-sm truncate">
+                  {L('Weekly Digest', 'Отчёт недели', '每周学习报告')}
+                </div>
+                <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] truncate">
+                  {L('Tiers, top book & share card', 'Уровни слов, книга недели', '掌握等级与分享卡片')}
+                </div>
+              </div>
+            </button>
+          </section>
 
           {/* Key Metrics + XP Progress Bar */}
           <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -386,6 +488,133 @@ export const ProfileView: React.FC = () => {
               onChange={updateAvatar}
             />
           </section>
+
+          {/* Biblical Russian Mastery by Book + SRS Word Mastery Tiers */}
+          <section className="surface-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-lg font-bold">
+                  {L('Biblical Russian Mastery by Book', 'Владение библейским русским по книгам', '圣经俄语分卷掌握度')}
+                </h2>
+                <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                  {L(
+                    'Share of key vocabulary mastered across landmark Scripture books.',
+                    'Какой процент ключевой лексики главных книг Библии вы уже освоили.',
+                    '核心圣经俄语词汇在经典书卷中的掌握比例。'
+                  )}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 text-[11px] font-semibold">
+                <span className="px-2 py-0.5 rounded-lg bg-[#FDF4E2] dark:bg-[#2B2111] text-[#B07046]">
+                  🥉 {wordTiers.bronze}
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-[#EDF2F5] dark:bg-[#1E262B] text-[#687780]">
+                  🥈 {wordTiers.silver}
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-[#FDF4E2] dark:bg-[#2B2111] text-[#C7791C]">
+                  🥇 {wordTiers.gold}
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93]">
+                  👑 {wordTiers.master}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {bookMastery.map((b) => (
+                <div
+                  key={b.bookId}
+                  className="p-3.5 rounded-2xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-serif font-bold text-sm truncate">
+                        {isRu ? b.nameRu : b.nameEn}
+                      </div>
+                      <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] truncate">
+                        {isRu ? b.subtitleRu : b.subtitleEn}
+                      </div>
+                    </div>
+                    <span className="text-sm font-bold tabular-nums" style={{color: b.accent}}>
+                      {b.masteryPct}%
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{width: `${b.masteryPct}%`, backgroundColor: b.accent}}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-[#6B766C] dark:text-[#98A69C]">
+                    <span className="tabular-nums">
+                      ~{b.knownVocabCount} / {b.totalKeyVocab} {isRu ? 'слов' : 'words'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        jumpToBibleChapter(b.bookId, b.suggestedChapter, 1);
+                      }}
+                      className="font-semibold hover:underline cursor-pointer"
+                      style={{color: b.accent}}
+                    >
+                      {isRu ? 'Читать →' : 'Read →'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Auto-Tracked "My Tough Words" Dictionary */}
+          {toughWords.length > 0 && (
+            <section className="surface-card p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-serif text-lg font-bold">
+                    {L('My Tough Words', 'Мои трудные слова', '我的难点词汇')} ({toughWords.length})
+                  </h2>
+                  <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                    {L(
+                      'Words you tapped most frequently in the Bible reader — ready for SRS review.',
+                      'Слова, на которые вы чаще всего нажимали в читалке — готовы к повторению в SRS.',
+                      '你在阅读圣经时最常点击查阅的俄语单词。'
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playCorrectSound();
+                    importToughWordsToSrs();
+                  }}
+                  className="btn-primary text-xs py-2 px-3.5"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5" />
+                  <span>{L('Send All to SRS', 'Добавить все в SRS', '全部加入复习')}</span>
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {toughWords.slice(0, 16).map((tw) => (
+                  <button
+                    key={tw.word}
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      speakRussian(tw.word, {rate: 0.88, voiceName: settings.ttsVoiceName});
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#2D6A4F] transition cursor-pointer inline-flex items-center gap-2 text-xs"
+                  >
+                    <Volume2 className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
+                    <span className="font-serif font-bold text-sm">{tw.stressed}</span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F2C16B] font-mono text-[10px] font-bold">
+                      {tw.count}×
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Gamification Hub: Leagues, 30 Levels, Daily Quests & 24 Achievements */}
           <GamificationPanel />
