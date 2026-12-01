@@ -7,3 +7,8 @@ coverage/
 .env*
 !.env.example
 scripts/.cache/
+scripts/__pycache__/
+.aistudio/
+.firebase/
+README.md
+package-lock.json
