@@ -443,6 +443,23 @@ test('Offline compressed Bibles (BTI/SYNOD/NRT), neural contextual stress across
   assert.ok(cnvTuples.length > 31000);
   assert.match(cuvTuples.find(([b, c, v]) => b === 43 && c === 1 && v === 1)?.[3] ?? '', /太初有道，道与神同在/);
   assert.match(cnvTuples.find(([b, c, v]) => b === 43 && c === 1 && v === 14)?.[3] ?? '', /住在我们中间，满有恩典和真理/);
+
+  // Verify Divine Name replacement across ALL Chinese (雅伟) and Russian (Яхве) Bibles
+  assert.equal(cuvTuples.some(([, , , t]) => /耶和华|耶和華/.test(t)), false);
+  assert.equal(cnvTuples.some(([, , , t]) => /耶和华|耶和華/.test(t)), false);
+  assert.ok(cuvTuples.some(([, , , t]) => t.includes('雅伟')));
+  assert.ok(cnvTuples.some(([, , , t]) => t.includes('雅伟')));
+  for (const [label, tuples] of [['BTI', btiTuples], ['SYNOD', synodTuples], ['NRT', nrtTuples]] as const) {
+    assert.equal(tuples.some(([, , , t]) => /Иего́?в/i.test(t)), false, `${label} should replace Иегова`);
+    assert.equal(tuples.some(([, , , t]) => t.replace(/\u0301/g, '').includes('Яхве Яхве')), false, `${label} must not double Яхве`);
+    const ps109 = tuples.find(([b, c, v]) => b === 19 && c === 109 && v === 1)?.[3].replace(/\u0301/g, '') ?? '';
+    assert.match(ps109, /Яхве/, `${label} Ps 109:1 YHWH`);
+    assert.match(ps109, /Господу моему/, `${label} Ps 109:1 keeps Господу моему (H113)`);
+    const isa61 = tuples.find(([b, c, v]) => b === 23 && c === 6 && v === 1)?.[3].replace(/\u0301/g, '') ?? '';
+    assert.ok(!isa61.includes('Яхве'), `${label} Isa 6:1 Adonai must not become Яхве`);
+    const rev1916 = tuples.find(([b, c, v]) => b === 66 && c === 19 && v === 16)?.[3] ?? '';
+    assert.ok(!rev1916.replace(/\u0301/g, '').includes('Яхве'), `${label} NT Rev 19:16 must stay Господь`);
+  }
   assert.ok(Object.keys(strongsIdx).length > 13000);
   assert.ok((strongsIdx.H776?.length ?? 0) > 2000, 'Expected H776 across entire OT');
   assert.ok((strongsIdx.G3056?.length ?? 0) > 250, 'Expected G3056 across entire NT');

@@ -1794,4 +1794,5 @@ export const VERIFIED_RUSSIAN_STRESS: Record<string, string> = {
   готов: 'гото́в',
   достоин: 'досто́ин',
   достойны: 'досто́йны',
+  яхве: 'я́хве',
 };

@@ -858,6 +858,10 @@ def main():
     strongs_index = build_strongs_index(raw_by_tr["WLCa"], raw_by_tr["SBLGNT"])
     print(f"Built Strong's index with {len(strongs_index)} distinct H/G codes.")
     write_gz_json(OUT_STRONGS_PATH, strongs_index)
+
+    # Apply consistent Divine Name localization across Chinese (雅伟) and Russian (Яхве) Bibles
+    import apply_yhwh_names
+    apply_yhwh_names.main()
     print(f"All Bible assets generated cleanly in {time.time() - t_start:.1f}s!")
 
 
