@@ -837,9 +837,23 @@ def main():
         compact = accent_russian_verses(raw_by_tr[tr], acc, base_dict, oov_cache)
         write_gz_json(OUT_BIBLES_DIR / f"{tr}.json.gz", compact)
 
-    for tr in ["BSB", "CUV", "WLCa", "SBLGNT"]:
+    for tr in ["BSB", "WLCa", "SBLGNT"]:
         compact = [[int(v.get("book", 1)), int(v.get("chapter", 1)), int(v.get("verse", 1)), v.get("text", "") or ""] for v in raw_by_tr[tr]]
         write_gz_json(OUT_BIBLES_DIR / f"{tr}.json.gz", compact)
+
+    cunps = fetch_or_cache_json("https://bolls.life/static/translations/CUNPS.json", "CUNPS.json")
+    cuv_compact = [[int(v.get("book", 1)), int(v.get("chapter", 1)), int(v.get("verse", 1)), (v.get("text") or "").strip()] for v in cunps]
+    write_gz_json(OUT_BIBLES_DIR / "CUV.json.gz", cuv_compact)
+
+    cns = fetch_or_cache_json("https://api.getbible.net/v2/cns.json", "cns.json")
+    cnv_compact = []
+    for b in cns.get("books", []):
+        b_nr = int(b["nr"])
+        for c in b.get("chapters", []):
+            c_nr = int(c["chapter"])
+            for v in c.get("verses", []):
+                cnv_compact.append([b_nr, c_nr, int(v["verse"]), re.sub(r"\u3000+", "", str(v.get("text", ""))).strip()])
+    write_gz_json(OUT_BIBLES_DIR / "CNV.json.gz", cnv_compact)
 
     strongs_index = build_strongs_index(raw_by_tr["WLCa"], raw_by_tr["SBLGNT"])
     print(f"Built Strong's index with {len(strongs_index)} distinct H/G codes.")

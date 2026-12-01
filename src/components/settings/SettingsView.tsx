@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {AmbientSoundType, BollsTranslationMeta} from '../../types';
-import {FALLBACK_TRANSLATIONS, fetchBollsTranslations} from '../../services/bollsApi';
+import {ALLOWED_BIBLE_CODES, ALLOWED_RU_CODES, FALLBACK_TRANSLATIONS, fetchBollsTranslations} from '../../services/bollsApi';
 import {getRussianVoices, speakRussian} from '../../services/speechService';
 import {resetLocalUserProgress} from '../../db/dexieDb';
 import {usePWAInstall} from '../../hooks/usePWAInstall';
@@ -53,9 +53,8 @@ export const SettingsView: React.FC = () => {
     }
   }, []);
 
-  const ruList = translations.filter(
-    (tr) => /rus|рус/i.test(tr.language) || ['BTI', 'SYNOD', 'NRT'].includes(tr.short_name)
-  );
+  const allowedTranslations = translations.filter((tr) => ALLOWED_BIBLE_CODES.has(tr.short_name));
+  const ruList = allowedTranslations.filter((tr) => ALLOWED_RU_CODES.has(tr.short_name));
 
   const handleTestVoice = async () => {
     playTapSound();
@@ -318,9 +317,9 @@ export const SettingsView: React.FC = () => {
               }}
               className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-sm"
             >
-              {translations.map((tr) => (
+              {allowedTranslations.map((tr) => (
                 <option key={tr.short_name} value={tr.short_name}>
-                  {tr.short_name} · {tr.language} ({tr.full_name.slice(0, 30)})
+                  {tr.short_name} · {tr.full_name}
                 </option>
               ))}
             </select>

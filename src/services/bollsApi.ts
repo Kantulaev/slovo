@@ -43,71 +43,30 @@ interface RawBollsVerse {
   text: string;
 }
 
-const ALLOWED_BIBLE_LANG_RE = /russian|русск|english|chinese|中文|mandarin|cantonese/i;
-const ALLOWED_BIBLE_CODES = new Set(['BTI', 'SYNOD', 'NRT', 'BSB', 'ESV', 'KJV', 'CUV']);
+export const ALLOWED_RU_CODES = new Set(['BTI', 'SYNOD', 'NRT']);
+export const ALLOWED_BIBLE_CODES = new Set(['BTI', 'SYNOD', 'NRT', 'BSB', 'CUV', 'CNV']);
 
 export function isAllowedBibleTranslation(tr: BollsTranslationMeta): boolean {
-  return ALLOWED_BIBLE_LANG_RE.test(tr.language || '') || ALLOWED_BIBLE_CODES.has(tr.short_name);
+  return ALLOWED_BIBLE_CODES.has(tr.short_name);
 }
 
-// Only English, Russian, and Chinese translations
+// Strictly curated Bible catalog: 3 Russian + Berean Standard Bible (EN) + 和合本 / 新译本 (ZH)
 export const FALLBACK_TRANSLATIONS: BollsTranslationMeta[] = [
   {short_name: 'BTI', full_name: 'Библия под редакцией Кулакова (БТИ)', language: 'Russian', updated: 0, dir: 'ltr'},
-  {short_name: 'SYNOD', full_name: 'Синодальный перевод (Русский)', language: 'Russian', updated: 0, dir: 'ltr'},
-  {short_name: 'NRT', full_name: 'Новый Русский Перевод (НРП)', language: 'Russian', updated: 0, dir: 'ltr'},
-  {short_name: 'BSB', full_name: 'Berean Standard Bible (BSB)', language: 'English', updated: 0, dir: 'ltr'},
-  {short_name: 'ESV', full_name: 'English Standard Version', language: 'English', updated: 0, dir: 'ltr'},
-  {short_name: 'KJV', full_name: 'King James Version', language: 'English', updated: 0, dir: 'ltr'},
-  {short_name: 'CUV', full_name: 'Chinese Union Version (中文)', language: 'Chinese', updated: 0, dir: 'ltr'},
+  {short_name: 'SYNOD', full_name: 'Синодальный перевод', language: 'Russian', updated: 0, dir: 'ltr'},
+  {short_name: 'NRT', full_name: 'Новый русский перевод (НРП)', language: 'Russian', updated: 0, dir: 'ltr'},
+  {short_name: 'BSB', full_name: 'The Holy Bible, Berean Standard Bible', language: 'English', updated: 0, dir: 'ltr'},
+  {short_name: 'CUV', full_name: '和合本', language: 'Chinese', updated: 0, dir: 'ltr'},
+  {short_name: 'CNV', full_name: '新译本', language: 'Chinese', updated: 0, dir: 'ltr'},
 ];
 
 let cachedLanguages: BollsTranslationMeta[] | null = null;
 
-/** GET /static/bolls/app/views/languages.json (filtered strictly to English, Russian, Chinese) */
+/** Returns strictly the curated 6 Bible translations (BTI, SYNOD, NRT, BSB, CUV 和合本, CNV 新译本) */
 export async function fetchBollsTranslations(): Promise<BollsTranslationMeta[]> {
   if (cachedLanguages) return cachedLanguages;
-  try {
-    const res = await fetchWithTimeout(`${BOLLS_BASE}/static/bolls/app/views/languages.json`, {}, 8000);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const list: BollsTranslationMeta[] = [];
-
-    if (Array.isArray(data)) {
-      for (const group of data) {
-        if (Array.isArray(group.translations)) {
-          for (const tr of group.translations) {
-            const item: BollsTranslationMeta = {
-              short_name: tr.short_name,
-              full_name: tr.full_name || tr.short_name,
-              language: group.language || 'Other',
-              updated: tr.updated || 0,
-              dir: tr.dir === 'rtl' ? 'rtl' : 'ltr',
-            };
-            if (isAllowedBibleTranslation(item)) list.push(item);
-          }
-        } else if (group.short_name) {
-          const item: BollsTranslationMeta = {
-            short_name: group.short_name,
-            full_name: group.full_name || group.short_name,
-            language: group.language || 'Other',
-            updated: group.updated || 0,
-            dir: group.dir === 'rtl' ? 'rtl' : 'ltr',
-          };
-          if (isAllowedBibleTranslation(item)) list.push(item);
-        }
-      }
-    }
-    if (list.length > 0) {
-      cachedLanguages = list;
-      await db.kv.put({key: 'bolls_languages_v2', value: list});
-      return list;
-    }
-  } catch {
-    const local = await db.kv.get('bolls_languages_v2');
-    if (Array.isArray(local?.value)) {
-      return (local.value as BollsTranslationMeta[]).filter(isAllowedBibleTranslation);
-    }
-  }
+  cachedLanguages = FALLBACK_TRANSLATIONS;
+  db.kv.put({key: 'bolls_languages_v3', value: FALLBACK_TRANSLATIONS}).catch(() => {});
   return FALLBACK_TRANSLATIONS;
 }
 
@@ -709,27 +668,37 @@ export async function downloadTranslationOffline(
 
   let jsonText = '';
   let sizeBytes = 0;
+  let verses: RawBollsVerse[] = [];
 
   try {
-    const zipRes = await fetch(`${BOLLS_BASE}/static/translations/${encodeURIComponent(shortName)}.zip`);
-    if (!zipRes.ok) throw new Error('ZIP unavailable');
-    const buf = new Uint8Array(await zipRes.arrayBuffer());
-    sizeBytes = buf.byteLength;
-    onProgress?.(35, 'Unpacking ZIP archive...');
-    const files = unzipSync(buf);
-    const jsonKey = Object.keys(files).find((k) => k.endsWith('.json')) ?? Object.keys(files)[0];
-    if (!jsonKey) throw new Error('Empty ZIP');
-    jsonText = strFromU8(files[jsonKey]);
+    const localBundled = await loadOfflineBible(shortName);
+    if (localBundled && localBundled.verses.length > 0) {
+      verses = localBundled.verses.map((v) => ({book: v.b, chapter: v.c, verse: v.v, text: v.text}));
+      sizeBytes = verses.length * 140;
+      onProgress?.(45, `Loaded bundled ${shortName}...`);
+    } else {
+      throw new Error('Not bundled');
+    }
   } catch {
-    onProgress?.(20, `Downloading ${shortName} JSON...`);
-    const jsonRes = await fetch(`${BOLLS_BASE}/static/translations/${encodeURIComponent(shortName)}.json`);
-    if (!jsonRes.ok) throw new Error(`Could not download ${shortName}`);
-    jsonText = await jsonRes.text();
-    sizeBytes = new Blob([jsonText]).size;
+    try {
+      const zipRes = await fetch(`${BOLLS_BASE}/static/translations/${encodeURIComponent(shortName)}.zip`);
+      if (!zipRes.ok) throw new Error('ZIP unavailable');
+      const buf = new Uint8Array(await zipRes.arrayBuffer());
+      sizeBytes = buf.byteLength;
+      onProgress?.(35, 'Unpacking ZIP archive...');
+      const files = unzipSync(buf);
+      const jsonKey = Object.keys(files).find((k) => k.endsWith('.json')) ?? Object.keys(files)[0];
+      if (!jsonKey) throw new Error('Empty ZIP');
+      jsonText = strFromU8(files[jsonKey]);
+    } catch {
+      onProgress?.(20, `Downloading ${shortName} JSON...`);
+      const jsonRes = await fetch(`${BOLLS_BASE}/static/translations/${encodeURIComponent(shortName)}.json`);
+      if (!jsonRes.ok) throw new Error(`Could not download ${shortName}`);
+      jsonText = await jsonRes.text();
+      sizeBytes = new Blob([jsonText]).size;
+    }
+    verses = JSON.parse(jsonText);
   }
-
-  onProgress?.(55, 'Preparing verses...');
-  const verses: RawBollsVerse[] = JSON.parse(jsonText);
   if (!Array.isArray(verses) || verses.length === 0) {
     throw new Error('Translation archive was empty');
   }

@@ -37,6 +37,8 @@ import {
 } from 'lucide-react';
 import {BIBLE_BOOKS, BOOK_MAP, formatVerseRef} from '../../data/books';
 import {
+  ALLOWED_BIBLE_CODES,
+  ALLOWED_RU_CODES,
   FALLBACK_TRANSLATIONS,
   fetchBatchVerses,
   fetchBollsTranslations,
@@ -410,12 +412,15 @@ export const ParallelBibleView: React.FC = () => {
     });
   }, [scholarMode, verses, bookId, chapter]);
 
-  const ruTranslations = useMemo(() => {
-    const list = translations.filter(
-      (tr) => /rus|рус/i.test(tr.language) || ['BTI', 'SYNOD', 'NRT'].includes(tr.short_name)
-    );
-    return list.length > 0 ? list : FALLBACK_TRANSLATIONS.filter((tr) => tr.language === 'Russian');
+  const allowedTranslations = useMemo(() => {
+    const list = translations.filter((tr) => ALLOWED_BIBLE_CODES.has(tr.short_name));
+    return list.length > 0 ? list : FALLBACK_TRANSLATIONS;
   }, [translations]);
+
+  const ruTranslations = useMemo(() => {
+    const list = allowedTranslations.filter((tr) => ALLOWED_RU_CODES.has(tr.short_name));
+    return list.length > 0 ? list : FALLBACK_TRANSLATIONS.filter((tr) => ALLOWED_RU_CODES.has(tr.short_name));
+  }, [allowedTranslations]);
 
   const handleBookChange = (nextBookId: number) => {
     playTapSound();
@@ -728,7 +733,7 @@ export const ParallelBibleView: React.FC = () => {
             >
               {ruTranslations.map((tr) => (
                 <option key={tr.short_name} value={tr.short_name}>
-                  {tr.short_name} · {tr.full_name.slice(0, 24)}
+                  {tr.short_name} · {tr.full_name}
                 </option>
               ))}
             </select>
@@ -753,11 +758,11 @@ export const ParallelBibleView: React.FC = () => {
               aria-label="Parallel translation"
               value={settings.parallelTranslation}
               onChange={(e) => handleParallelTrChange(e.target.value)}
-              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F] max-w-[190px]"
+              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F] max-w-[260px]"
             >
-              {translations.map((tr) => (
+              {allowedTranslations.map((tr) => (
                 <option key={tr.short_name} value={tr.short_name}>
-                  {tr.short_name} · {tr.language}
+                  {tr.short_name} · {tr.full_name}
                 </option>
               ))}
             </select>

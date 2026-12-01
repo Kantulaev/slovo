@@ -3,7 +3,7 @@ import {BOOK_MAP} from '../data/books';
 import {SEED_MAP} from '../data/seedVerses';
 import {parseBollsVerseHtml} from '../utils/htmlParser';
 
-export const BUNDLED_BIBLE_CODES = new Set(['BTI', 'SYNOD', 'NRT', 'BSB', 'CUV', 'WLCa', 'SBLGNT']);
+export const BUNDLED_BIBLE_CODES = new Set(['BTI', 'SYNOD', 'NRT', 'BSB', 'CUV', 'CNV', 'WLCa', 'SBLGNT']);
 
 export interface CompactVerseRow {
   book: number;

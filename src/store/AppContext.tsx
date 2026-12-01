@@ -27,6 +27,7 @@ import {
 } from '../data/progression';
 import {AvatarItem} from '../types';
 import {setAudioPlayedListener, setCustomEdgeTtsUrl, setDefaultEdgeVoice} from '../services/speechService';
+import {ALLOWED_BIBLE_CODES, ALLOWED_RU_CODES} from '../services/bollsApi';
 import {fireLessonConfetti} from '../utils/celebrationFx';
 import {db, loadStoredProfile, loadStoredSettings, saveStoredProfile, saveStoredSettings} from '../db/dexieDb';
 import {
@@ -418,6 +419,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         ? {
             ...DEFAULT_SETTINGS,
             ...s,
+            ruTranslation: ALLOWED_RU_CODES.has(s.ruTranslation) ? s.ruTranslation : DEFAULT_SETTINGS.ruTranslation,
+            secondaryRuTranslation:
+              s.secondaryRuTranslation && ALLOWED_RU_CODES.has(s.secondaryRuTranslation)
+                ? s.secondaryRuTranslation
+                : '',
+            parallelTranslation: ALLOWED_BIBLE_CODES.has(s.parallelTranslation)
+              ? s.parallelTranslation
+              : DEFAULT_SETTINGS.parallelTranslation,
             ttsEngine:
               s.ttsEngine === 'edge-tts'
                 ? 'web-speech'

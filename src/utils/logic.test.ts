@@ -413,21 +413,36 @@ import {
   buildStressInsensitiveHighlightRegex,
   searchLoadedBibleSync,
 } from '../services/offlineBibleEngine';
+import {ALLOWED_BIBLE_CODES, ALLOWED_RU_CODES, FALLBACK_TRANSLATIONS} from '../services/bollsApi';
 
 test('Offline compressed Bibles (BTI/SYNOD/NRT), neural contextual stress across 66 books, Strongs index & <10ms search', () => {
+  assert.deepEqual(Array.from(ALLOWED_RU_CODES), ['BTI', 'SYNOD', 'NRT']);
+  assert.deepEqual(Array.from(ALLOWED_BIBLE_CODES), ['BTI', 'SYNOD', 'NRT', 'BSB', 'CUV', 'CNV']);
+  assert.equal(FALLBACK_TRANSLATIONS.find((x) => x.short_name === 'BSB')?.full_name, 'The Holy Bible, Berean Standard Bible');
+  assert.equal(FALLBACK_TRANSLATIONS.find((x) => x.short_name === 'CUV')?.full_name, '和合本');
+  assert.equal(FALLBACK_TRANSLATIONS.find((x) => x.short_name === 'CNV')?.full_name, '新译本');
+
   const btiRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/BTI.json.gz'));
   const synodRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/SYNOD.json.gz'));
   const nrtRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/NRT.json.gz'));
+  const cuvRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/CUV.json.gz'));
+  const cnvRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/CNV.json.gz'));
   const strongsRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/strongs-index.json.gz'));
 
   const btiTuples = JSON.parse(zlib.gunzipSync(btiRaw).toString('utf8')) as Array<[number, number, number, string]>;
   const synodTuples = JSON.parse(zlib.gunzipSync(synodRaw).toString('utf8')) as Array<[number, number, number, string]>;
   const nrtTuples = JSON.parse(zlib.gunzipSync(nrtRaw).toString('utf8')) as Array<[number, number, number, string]>;
+  const cuvTuples = JSON.parse(zlib.gunzipSync(cuvRaw).toString('utf8')) as Array<[number, number, number, string]>;
+  const cnvTuples = JSON.parse(zlib.gunzipSync(cnvRaw).toString('utf8')) as Array<[number, number, number, string]>;
   const strongsIdx = JSON.parse(zlib.gunzipSync(strongsRaw).toString('utf8')) as Record<string, number[]>;
 
   assert.ok(btiTuples.length > 31000);
   assert.ok(synodTuples.length > 37000);
   assert.ok(nrtTuples.length > 31000);
+  assert.ok(cuvTuples.length > 31000);
+  assert.ok(cnvTuples.length > 31000);
+  assert.match(cuvTuples.find(([b, c, v]) => b === 43 && c === 1 && v === 1)?.[3] ?? '', /太初有道，道与神同在/);
+  assert.match(cnvTuples.find(([b, c, v]) => b === 43 && c === 1 && v === 14)?.[3] ?? '', /住在我们中间，满有恩典和真理/);
   assert.ok(Object.keys(strongsIdx).length > 13000);
   assert.ok((strongsIdx.H776?.length ?? 0) > 2000, 'Expected H776 across entire OT');
   assert.ok((strongsIdx.G3056?.length ?? 0) > 250, 'Expected G3056 across entire NT');

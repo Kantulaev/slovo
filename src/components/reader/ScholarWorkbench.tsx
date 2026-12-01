@@ -313,10 +313,13 @@ export const ScholarWorkbench: React.FC<Props> = ({
     setSynopsisLoading(true);
     const codes = [
       settings.ruTranslation,
+      'BTI',
       'SYNOD',
       'NRT',
       settings.parallelTranslation,
-      settings.parallelTranslation === 'KJV' ? 'BSB' : 'KJV',
+      'BSB',
+      'CUV',
+      'CNV',
       originalCodeUsed,
     ];
     fetchVerseMultiTranslation(targetVerse.book, targetVerse.chapter, targetVerse.verse, codes)
@@ -890,7 +893,7 @@ export const ScholarWorkbench: React.FC<Props> = ({
                   {synopsisRows
                     .filter((r) => r.code !== originalCodeUsed)
                     .map((row) => {
-                      const isRussian = ['BTI', 'SYNOD', 'NRT', 'RSP', 'CARS'].includes(row.code);
+                      const isRussian = ['BTI', 'SYNOD', 'NRT'].includes(row.code);
                       const showDiff = isRussian && row.code !== settings.ruTranslation;
                       return (
                         <div
