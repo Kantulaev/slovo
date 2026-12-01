@@ -80,7 +80,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   soundEffects: true,
   ambientSound: 'off',
   ambientVolume: 0.35,
-  ttsEngine: 'edge-tts',
+  ttsEngine: 'web-speech',
   edgeVoice: 'ru-RU-SvetlanaNeural',
   geminiVoice: 'Kore',
   ttsRate: 0.92,
@@ -418,10 +418,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         ? {
             ...DEFAULT_SETTINGS,
             ...s,
-            // Upgrade legacy default 'web-speech' users seamlessly to crisp Edge TTS
             ttsEngine:
-              !s.edgeVoice && s.ttsEngine === 'web-speech'
-                ? 'edge-tts'
+              s.ttsEngine === 'edge-tts'
+                ? 'web-speech'
                 : (s.ttsEngine ?? DEFAULT_SETTINGS.ttsEngine),
             edgeVoice: s.edgeVoice ?? DEFAULT_SETTINGS.edgeVoice,
             uiLang: validUiLang,
