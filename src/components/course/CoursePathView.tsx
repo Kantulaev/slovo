@@ -475,9 +475,6 @@ export const CoursePathView: React.FC = () => {
         )}
       </section>
 
-      {/* Daily Quests, League & Talents Summary */}
-      <GamificationPanel compact />
-
       {/* Duolingo-Style Winding Top-to-Bottom Stepping-Stone Trail — Immediately Visible! */}
       <div className="space-y-10 pb-8">
         {groupedUnits.map(({level, meta, nodes}) => {

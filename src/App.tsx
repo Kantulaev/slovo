@@ -6,7 +6,6 @@ import {AppShell} from './components/layout/AppShell';
 import {ErrorBoundary} from './components/common/ErrorBoundary';
 import {CoursePathView} from './components/course/CoursePathView';
 import {ParallelBibleView} from './components/reader/ParallelBibleView';
-import {UpdatesChronicleView} from './components/updates/UpdatesChronicleView';
 import {AppTab} from './types';
 
 // Secondary views with resilient lazy loading
@@ -128,11 +127,6 @@ export default function App() {
               <ParallelBibleView />
             </ErrorBoundary>
           )}
-          {activeTab === 'updates' && (
-            <ErrorBoundary name="Updates Chronicle">
-              <UpdatesChronicleView />
-            </ErrorBoundary>
-          )}
           <Suspense fallback={<TabFallback />}>
             {activeTab === 'map' && (
               <ErrorBoundary name="Bible Map">
@@ -144,7 +138,7 @@ export default function App() {
                 <GameHubView />
               </ErrorBoundary>
             )}
-            {(activeTab === 'profile' || activeTab === 'friends' || activeTab === 'settings') && (
+            {(activeTab === 'profile' || activeTab === 'friends' || activeTab === 'updates' || activeTab === 'settings') && (
               <ErrorBoundary name="Profile">
                 <ProfileView />
               </ErrorBoundary>

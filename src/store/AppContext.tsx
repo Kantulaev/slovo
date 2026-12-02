@@ -316,6 +316,11 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       setActiveTabRaw('profile');
       return;
     }
+    if (tab === 'updates') {
+      setProfileSection('updates');
+      setActiveTabRaw('profile');
+      return;
+    }
     if (tab === 'settings') {
       setProfileSection('settings');
       setActiveTabRaw('profile');

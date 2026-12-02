@@ -49,6 +49,9 @@ const FriendsView = lazy(() =>
 const SettingsView = lazy(() =>
   import('../settings/SettingsView').then((m) => ({default: m.SettingsView}))
 );
+const UpdatesChronicleView = lazy(() =>
+  import('../updates/UpdatesChronicleView').then((m) => ({default: m.UpdatesChronicleView}))
+);
 
 function getLast28Days(): string[] {
   const days: string[] = [];
@@ -135,6 +138,7 @@ export const ProfileView: React.FC = () => {
   }> = [
     {id: 'overview', label: t('profile.overview'), icon: User},
     {id: 'fellowship', label: t('profile.fellowship'), icon: Users, badge: incomingFriendsCount},
+    {id: 'updates', label: t('nav.updates'), icon: Sparkles},
     {id: 'settings', label: t('profile.settings'), icon: Settings},
   ];
 
@@ -184,6 +188,13 @@ export const ProfileView: React.FC = () => {
       {profileSection === 'fellowship' && (
         <Suspense fallback={<SubViewFallback />}>
           <FriendsView />
+        </Suspense>
+      )}
+
+      {/* Updates Sub-View */}
+      {profileSection === 'updates' && (
+        <Suspense fallback={<SubViewFallback />}>
+          <UpdatesChronicleView />
         </Suspense>
       )}
 
