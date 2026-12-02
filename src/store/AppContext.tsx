@@ -43,14 +43,18 @@ import {
   acceptCloudFriendRequest,
   deleteCloudFriendRequest,
   findCloudUserByFriendCode,
+  formatLastReadRef,
   isFirebaseConfigured,
   loadStateFromFirestore,
+  parseLastReadRef,
+  pickNewerLastReadRef,
   resetFirebaseSyncCache,
   sendCloudFriendRequest,
   signInWithGoogleCloud,
   signOutCloud,
   subscribeAuthChanges,
   subscribeIncomingFriendRequests,
+  subscribeUserLastReadRef,
   syncStateToFirestore,
   testFirestoreConnection,
   trackLearningEvent,
@@ -211,6 +215,8 @@ function createFreshProfile(): UserProfile {
     dailyMannaCompletedDate: null,
     placementLevel: null,
     journeyProgress: {},
+    lastReadRef:
+      typeof localStorage !== 'undefined' ? localStorage.getItem('slovo_last_read_ref') : null,
     updatedAt: Date.now(),
   };
 }
@@ -310,6 +316,7 @@ interface AppContextValue {
   readerTarget: {bookId: number; chapter: number; verse?: number} | null;
   jumpToBibleChapter: (bookId: number, chapter: number, verse?: number) => void;
   clearReaderTarget: () => void;
+  updateLastReadPosition: (bookId: number, chapter: number, verse: number) => void;
   handleGoogleSignIn: () => Promise<void>;
   handleSignOut: () => Promise<void>;
   isCloudEnabled: boolean;
@@ -536,6 +543,18 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
       try {
         const cloud = await loadStateFromFirestore(fbUser.uid);
+        const bestReadRef = pickNewerLastReadRef(
+          profile.lastReadRef ??
+            (typeof localStorage !== 'undefined' ? localStorage.getItem('slovo_last_read_ref') : null),
+          cloud?.profile?.lastReadRef
+        );
+        if (bestReadRef && typeof localStorage !== 'undefined') {
+          try {
+            localStorage.setItem('slovo_last_read_ref', bestReadRef);
+          } catch {
+            // Ignore
+          }
+        }
         if (cloud?.profile && (cloud.profile.xp ?? 0) >= profile.xp) {
           const merged: UserProfile = {
             ...profile,
@@ -549,6 +568,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             dailyMannaCompletedDate: profile.dailyMannaCompletedDate ?? null,
             placementLevel: profile.placementLevel ?? null,
             journeyProgress: profile.journeyProgress ?? {},
+            lastReadRef: bestReadRef,
             updatedAt: Date.now(),
           };
           setProfile(merged);
@@ -570,6 +590,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
               isGuest: false,
               email: fbUser.email ?? undefined,
               displayName: fbUser.displayName || prev.displayName,
+              lastReadRef: pickNewerLastReadRef(prev.lastReadRef, bestReadRef),
             };
             saveStoredProfile(upgraded);
             syncStateToFirestore({
@@ -642,6 +663,47 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       detach();
     };
   }, [activeTab, profileSection, profile.isGuest, profile.uid]);
+
+  // Live multi-device Bible reading bookmark sync (phone <-> PC) when signed in & tab visible
+  useEffect(() => {
+    if (!isFirebaseConfigured || profile.isGuest || !profile.uid) return;
+    let unsub: (() => void) | null = null;
+    const attach = () => {
+      if (document.visibilityState !== 'visible' || unsub) return;
+      unsub = subscribeUserLastReadRef(profile.uid, (remoteRaw) => {
+        const parsedRemote = parseLastReadRef(remoteRaw);
+        if (!parsedRemote) return;
+        setProfile((prev) => {
+          const parsedLocal = parseLastReadRef(prev.lastReadRef);
+          if (parsedLocal && parsedLocal.updatedAt >= parsedRemote.updatedAt) {
+            return prev;
+          }
+          try {
+            localStorage.setItem('slovo_last_read_ref', remoteRaw);
+          } catch {
+            // Ignore
+          }
+          const updated: UserProfile = {...prev, lastReadRef: remoteRaw, updatedAt: Date.now()};
+          saveStoredProfile(updated);
+          return updated;
+        });
+      });
+    };
+    const detach = () => {
+      unsub?.();
+      unsub = null;
+    };
+    attach();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') attach();
+      else detach();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      detach();
+    };
+  }, [profile.isGuest, profile.uid]);
 
   const flushPendingCloudSync = useCallback(() => {
     const pending = pendingSyncProfileRef.current;
@@ -1357,6 +1419,37 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     setReaderTarget(null);
   }, []);
 
+  const updateLastReadPosition = useCallback(
+    (bookId: number, chapter: number, verse: number) => {
+      const nextRef = formatLastReadRef(bookId, chapter, verse, Date.now());
+      try {
+        localStorage.setItem('slovo_last_read_ref', nextRef);
+      } catch {
+        // Ignore storage error
+      }
+      setProfile((prev) => {
+        const prevParsed = parseLastReadRef(prev.lastReadRef);
+        if (
+          prevParsed &&
+          prevParsed.bookId === bookId &&
+          prevParsed.chapter === chapter &&
+          prevParsed.verse === verse
+        ) {
+          return prev;
+        }
+        const next: UserProfile = {
+          ...prev,
+          lastReadRef: nextRef,
+          updatedAt: Date.now(),
+        };
+        saveStoredProfile(next);
+        scheduleCloudSync(next);
+        return next;
+      });
+    },
+    [scheduleCloudSync]
+  );
+
   const sendCircleEncouragement = useCallback(
     (circleId: string, memberUid: string, type: EncouragementType) => {
       setCircles((prev) =>
@@ -1689,6 +1782,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
               readerTarget,
               jumpToBibleChapter,
               clearReaderTarget,
+              updateLastReadPosition,
               handleGoogleSignIn,
               handleSignOut,
               isCloudEnabled: isFirebaseConfigured,

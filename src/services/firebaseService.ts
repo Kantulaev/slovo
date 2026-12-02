@@ -273,6 +273,9 @@ export async function syncStateToFirestore(params: {
   if (profile.email) {
     privatePayload.email = profile.email.slice(0, 160);
   }
+  if (typeof profile.lastReadRef === 'string' && LAST_READ_REF_RE.test(profile.lastReadRef)) {
+    privatePayload.lastReadRef = profile.lastReadRef;
+  }
 
   const publicPayload = {
     uid,
@@ -342,6 +345,7 @@ export async function loadStateFromFirestore(uid: string): Promise<{
         activeDates: d.activeDates ?? [],
         shieldedDates: d.shieldedDates ?? [],
         dailyMixCompletedDate: d.dailyMixCompletedDate ?? null,
+        lastReadRef: typeof d.lastReadRef === 'string' ? d.lastReadRef : null,
       },
       gameStats: Array.isArray(d.gameStats) ? (d.gameStats as GameStat[]) : undefined,
       mistakes: Array.isArray(d.mistakes) ? (d.mistakes as MistakeItem[]) : undefined,
@@ -350,6 +354,58 @@ export async function loadStateFromFirestore(uid: string): Promise<{
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, `users/${uid}`);
   }
+}
+
+export interface ParsedLastReadPos {
+  bookId: number;
+  chapter: number;
+  verse: number;
+  updatedAt: number;
+}
+
+const LAST_READ_REF_RE = /^(\d{1,2}):(\d{1,3}):(\d{1,3}):(\d{10,16})$/;
+
+export function parseLastReadRef(raw?: string | null): ParsedLastReadPos | null {
+  if (!raw) return null;
+  const m = LAST_READ_REF_RE.exec(raw.trim());
+  if (!m) return null;
+  const bookId = Number(m[1]);
+  const chapter = Number(m[2]);
+  const verse = Number(m[3]);
+  const updatedAt = Number(m[4]);
+  if (bookId < 1 || bookId > 66 || chapter < 1 || verse < 1) return null;
+  return {bookId, chapter, verse, updatedAt};
+}
+
+export function formatLastReadRef(bookId: number, chapter: number, verse: number, updatedAt = Date.now()): string {
+  return `${Math.max(1, Math.min(66, Math.floor(bookId)))}:${Math.max(1, Math.floor(chapter))}:${Math.max(1, Math.floor(verse))}:${Math.floor(updatedAt)}`;
+}
+
+export function pickNewerLastReadRef(a?: string | null, b?: string | null): string | null {
+  const pa = parseLastReadRef(a);
+  const pb = parseLastReadRef(b);
+  if (pa && pb) return pb.updatedAt > pa.updatedAt ? (b ?? null) : (a ?? null);
+  return pb ? (b ?? null) : pa ? (a ?? null) : null;
+}
+
+export function subscribeUserLastReadRef(
+  uid: string,
+  onRemoteRef: (lastReadRef: string) => void
+): () => void {
+  if (!firestore) return () => {};
+  return onSnapshot(
+    doc(firestore, FIRESTORE_COLLECTIONS.USERS, uid),
+    (snap) => {
+      if (!snap.exists()) return;
+      const raw = snap.data()?.lastReadRef;
+      if (typeof raw === 'string' && LAST_READ_REF_RE.test(raw)) {
+        onRemoteRef(raw);
+      }
+    },
+    () => {
+      // Offline / rule grace
+    }
+  );
 }
 
 export async function findCloudUserByFriendCode(code: string): Promise<FriendRecord | null> {

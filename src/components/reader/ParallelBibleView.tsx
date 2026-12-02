@@ -59,6 +59,7 @@ import {
   warmupOfflineBibleEngine,
 } from '../../services/offlineBibleEngine';
 import {ChapterHeader} from '../../features/bible-reader/ChapterHeader';
+import {parseLastReadRef} from '../../services/firebaseService';
 import {speakRussian, stopSpeech} from '../../services/speechService';
 import {
   applyStressToSentence,
@@ -172,12 +173,21 @@ export const ParallelBibleView: React.FC = () => {
     importToughWordsToSrs,
     readerTarget,
     clearReaderTarget,
+    updateLastReadPosition,
     t,
   } = useApp();
   const isRuUi = settings.uiLang === 'ru';
-  const [bookId, setBookId] = useState(43); // Gospel of John
-  const [chapter, setChapter] = useState(1);
-  const [pendingScrollVerse, setPendingScrollVerse] = useState<number | null>(null);
+  const initialLastRead = parseLastReadRef(
+    profile.lastReadRef ??
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('slovo_last_read_ref') : null)
+  );
+  const [bookId, setBookId] = useState(initialLastRead?.bookId ?? 43);
+  const [chapter, setChapter] = useState(initialLastRead?.chapter ?? 1);
+  const [pendingScrollVerse, setPendingScrollVerse] = useState<number | null>(
+    initialLastRead?.verse ?? null
+  );
+  const localBookmarkTimerRef = useRef<number | null>(null);
+  const lastAppliedCloudRef = useRef<string | null>(profile.lastReadRef ?? null);
   const [verses, setVerses] = useState<BibleVerseItem[]>([]);
   const [secondaryRuMap, setSecondaryRuMap] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
@@ -350,11 +360,35 @@ export const ParallelBibleView: React.FC = () => {
     stopChapterPlayback(false);
     setBookId(readerTarget.bookId);
     setChapter(readerTarget.chapter);
+    const v = readerTarget.verse ?? 1;
     if (readerTarget.verse) setPendingScrollVerse(readerTarget.verse);
+    updateLastReadPosition(readerTarget.bookId, readerTarget.chapter, v);
     clearReaderTarget();
-  }, [readerTarget, clearReaderTarget, stopChapterPlayback]);
+  }, [readerTarget, clearReaderTarget, stopChapterPlayback, updateLastReadPosition]);
 
-  // Smooth scroll to jumped verse once loaded
+  // Apply newer reading bookmark arriving from another device (phone <-> PC) in real time
+  useEffect(() => {
+    if (!profile.lastReadRef || profile.lastReadRef === lastAppliedCloudRef.current) return;
+    const remote = parseLastReadRef(profile.lastReadRef);
+    const currentLocal = lastAppliedCloudRef.current ? parseLastReadRef(lastAppliedCloudRef.current) : null;
+    if (!remote) return;
+    // Ignore updates triggered by this tab itself when position matches
+    if (
+      remote.bookId === bookId &&
+      remote.chapter === chapter &&
+      currentLocal &&
+      currentLocal.updatedAt >= remote.updatedAt - 1500
+    ) {
+      lastAppliedCloudRef.current = profile.lastReadRef;
+      return;
+    }
+    lastAppliedCloudRef.current = profile.lastReadRef;
+    setBookId(remote.bookId);
+    setChapter(remote.chapter);
+    setPendingScrollVerse(remote.verse);
+  }, [profile.lastReadRef, bookId, chapter]);
+
+  // Smooth scroll to jumped or synced verse once chapter loads
   useEffect(() => {
     if (!loading && pendingScrollVerse) {
       const el = document.getElementById(`bible-verse-${pendingScrollVerse}`);
@@ -365,9 +399,21 @@ export const ParallelBibleView: React.FC = () => {
     }
   }, [loading, pendingScrollVerse]);
 
-  // Subtle chapter scroll reading progress
+  // Persist current book/chapter immediately whenever user navigates chapters manually
+  useEffect(() => {
+    if (localBookmarkTimerRef.current) window.clearTimeout(localBookmarkTimerRef.current);
+    localBookmarkTimerRef.current = window.setTimeout(() => {
+      updateLastReadPosition(bookId, chapter, 1);
+    }, 600);
+    return () => {
+      if (localBookmarkTimerRef.current) window.clearTimeout(localBookmarkTimerRef.current);
+    };
+  }, [bookId, chapter, updateLastReadPosition]);
+
+  // Subtle chapter scroll reading progress + track last visible verse across devices
   useEffect(() => {
     let rafId = 0;
+    let saveVerseTimer: number | null = null;
     const onScroll = () => {
       if (rafId) return;
       rafId = requestAnimationFrame(() => {
@@ -376,14 +422,33 @@ export const ParallelBibleView: React.FC = () => {
         const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
         const pct = Math.min(100, Math.max(0, Math.round((window.scrollY / maxScroll) * 100)));
         setScrollProgress(pct);
+
+        if (saveVerseTimer) window.clearTimeout(saveVerseTimer);
+        saveVerseTimer = window.setTimeout(() => {
+          const verseEls = document.querySelectorAll<HTMLElement>('[id^="bible-verse-"]');
+          let topVisibleVerse = 1;
+          for (const el of verseEls) {
+            const rect = el.getBoundingClientRect();
+            if (rect.bottom >= 90) {
+              const num = Number(el.id.replace('bible-verse-', ''));
+              if (num > 0) {
+                topVisibleVerse = num;
+                break;
+              }
+            }
+          }
+          lastAppliedCloudRef.current = `${bookId}:${chapter}:${topVisibleVerse}:${Date.now()}`;
+          updateLastReadPosition(bookId, chapter, topVisibleVerse);
+        }, 900);
       });
     };
     window.addEventListener('scroll', onScroll, {passive: true});
     return () => {
       window.removeEventListener('scroll', onScroll);
       if (rafId) cancelAnimationFrame(rafId);
+      if (saveVerseTimer) window.clearTimeout(saveVerseTimer);
     };
-  }, []);
+  }, [bookId, chapter, updateLastReadPosition]);
 
   useEffect(() => {
     fetchBollsTranslations().then((list) => {

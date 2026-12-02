@@ -277,5 +277,6 @@ export interface UserProfile {
   dailyMannaCompletedDate: string | null;
   placementLevel: CEFRLevel | null;
   journeyProgress: Record<string, number[]>; // journeyId -> completed day numbers (1..7)
+  lastReadRef?: string | null; // "book:chapter:verse:updatedAt" synced across devices
   updatedAt: number;
 }

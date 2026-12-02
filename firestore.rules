@@ -43,7 +43,7 @@ service cloud.firestore {
 
     function isValidUserPrivate(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'graceShields', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'dailyMixCompletedDate', 'gameStats', 'mistakes', 'srsCards', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'dailyMixCompletedDate', 'gameStats', 'mistakes', 'srsCards', 'lastReadRef', 'updatedAt'])
         && data.uid is string && data.uid == userId && data.uid == request.auth.uid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
@@ -69,6 +69,7 @@ service cloud.firestore {
         && (!('gameStats' in data) || (data.gameStats is list && data.gameStats.size() <= 20))
         && (!('mistakes' in data) || (data.mistakes is list && data.mistakes.size() <= 120))
         && (!('srsCards' in data) || (data.srsCards is list && data.srsCards.size() <= 300))
+        && (!('lastReadRef' in data) || data.lastReadRef == null || (data.lastReadRef is string && data.lastReadRef.size() <= 48 && data.lastReadRef.matches('^[0-9]{1,2}:[0-9]{1,3}:[0-9]{1,3}:[0-9]{10,16}$')))
         && data.updatedAt == request.time;
     }
 
@@ -115,7 +116,7 @@ service cloud.firestore {
           'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'avatar',
           'unlockedAvatarItems', 'completedRounds', 'claimedChests',
           'activeDates', 'shieldedDates', 'dailyMixCompletedDate',
-          'gameStats', 'mistakes', 'srsCards', 'updatedAt'
+          'gameStats', 'mistakes', 'srsCards', 'lastReadRef', 'updatedAt'
         ]);
       allow delete: if false;
     }

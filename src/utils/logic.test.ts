@@ -25,6 +25,11 @@ import {
   findCrossVerseExamples,
   splitVerseIntoPhrases,
 } from './studyEnhancements';
+import {
+  formatLastReadRef,
+  parseLastReadRef,
+  pickNewerLastReadRef,
+} from '../services/firebaseService';
 import type {UserProfile} from '../types';
 
 test('Bolls HTML parser extracts Strong numbers and detects RTL scripts', () => {
@@ -166,6 +171,12 @@ test('Study enhancements: Daily Manna, placement, refresh check, karaoke sync, c
 
   const dashEnds = computeKaraokeWordEndFractions(['Я', '—', 'хлеб', 'жизни.']);
   assert.ok(dashEnds[1] - dashEnds[0] < 0.08, 'Standalone em-dash should not steal karaoke time');
+
+  const refA = formatLastReadRef(43, 3, 16, 1733100000000);
+  const refB = formatLastReadRef(19, 23, 4, 1733200000000);
+  assert.equal(parseLastReadRef(refA)?.bookId, 43);
+  assert.equal(parseLastReadRef(refB)?.verse, 4);
+  assert.equal(pickNewerLastReadRef(refA, refB), refB);
 
   const cross = findCrossVerseExamples('любовь', '1 John 4:8', 2);
   assert.ok(cross.length >= 1);
