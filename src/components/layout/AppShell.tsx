@@ -22,6 +22,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {AppTab, CEFRLevel} from '../../types';
@@ -46,6 +47,7 @@ const NAV_ITEMS: Array<{
   {id: 'reader', labelKey: 'nav.bible', icon: BookOpen},
   {id: 'map', labelKey: 'nav.map', icon: MapPin},
   {id: 'games', labelKey: 'nav.games', icon: Gamepad2},
+  {id: 'updates', labelKey: 'nav.updates', icon: Sparkles},
   {id: 'profile', labelKey: 'nav.profile', icon: User},
 ];
 

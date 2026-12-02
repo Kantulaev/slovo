@@ -1,4 +1,4 @@
-import {CORE_ALLOWED_CODES, CORE_RU_CODES} from '../config/translations';
+import {CORE_ALLOWED_CODES} from '../config/translations';
 import {AppSettings} from '../types';
 import {UI_LANGUAGE_MAP} from './i18n';
 

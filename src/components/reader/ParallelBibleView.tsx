@@ -23,7 +23,6 @@ import {
   Maximize2,
   Minimize2,
   NotebookPen,
-  Palette,
   Pause,
   Play,
   Repeat,
@@ -631,11 +630,6 @@ export const ParallelBibleView: React.FC = () => {
     const list = translations.filter((tr) => ALLOWED_BIBLE_CODES.has(tr.short_name));
     return list.length > 0 ? list : FALLBACK_TRANSLATIONS;
   }, [translations]);
-
-  const ruTranslations = useMemo(() => {
-    const list = allowedTranslations.filter((tr) => ALLOWED_RU_CODES.has(tr.short_name));
-    return list.length > 0 ? list : FALLBACK_TRANSLATIONS.filter((tr) => ALLOWED_RU_CODES.has(tr.short_name));
-  }, [allowedTranslations]);
 
   const handleBookChange = (nextBookId: number) => {
     playTapSound();

@@ -5,12 +5,11 @@ import {useApp} from './store/AppContext';
 import {AppShell} from './components/layout/AppShell';
 import {ErrorBoundary} from './components/common/ErrorBoundary';
 import {CoursePathView} from './components/course/CoursePathView';
+import {ParallelBibleView} from './components/reader/ParallelBibleView';
+import {UpdatesChronicleView} from './components/updates/UpdatesChronicleView';
 import {AppTab} from './types';
 
-// Code-split secondary views so First Contentful Paint on the Learn path is instantaneous
-const ParallelBibleView = lazy(() =>
-  import('./components/reader/ParallelBibleView').then((m) => ({default: m.ParallelBibleView}))
-);
+// Secondary views with resilient lazy loading
 const BibleMapView = lazy(() =>
   import('./components/map/BibleMapView').then((m) => ({default: m.BibleMapView}))
 );
@@ -38,7 +37,7 @@ export default function App() {
   const prevTabRef = useRef<AppTab>(activeTab);
   const suppressNextScrollTopRef = useRef(false);
 
-  // Optional ?tab=course|reader|games|friends|profile|settings, ?book=&chapter=&verse=, and ?circle=CODE deep-link support
+  // Optional ?tab=course|reader|map|games|updates|friends|profile|settings, ?book=&chapter=&verse=, and ?circle=CODE deep-link support
   useEffect(() => {
     if (!ready) return;
     const params = new URLSearchParams(window.location.search);
@@ -66,7 +65,12 @@ export default function App() {
       params.delete('verse');
       const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
       window.history.replaceState({}, '', nextUrl);
-    } else if (tabParam && ['course', 'reader', 'map', 'games', 'friends', 'profile', 'settings'].includes(tabParam)) {
+    } else if (
+      tabParam &&
+      ['course', 'reader', 'map', 'games', 'updates', 'friends', 'profile', 'settings'].includes(
+        tabParam
+      )
+    ) {
       setActiveTab(tabParam);
     }
     const circleCode = params.get('circle');
@@ -119,12 +123,17 @@ export default function App() {
               <CoursePathView />
             </ErrorBoundary>
           )}
+          {activeTab === 'reader' && (
+            <ErrorBoundary name="Bible Reader">
+              <ParallelBibleView />
+            </ErrorBoundary>
+          )}
+          {activeTab === 'updates' && (
+            <ErrorBoundary name="Updates Chronicle">
+              <UpdatesChronicleView />
+            </ErrorBoundary>
+          )}
           <Suspense fallback={<TabFallback />}>
-            {activeTab === 'reader' && (
-              <ErrorBoundary name="Bible Reader">
-                <ParallelBibleView />
-              </ErrorBoundary>
-            )}
             {activeTab === 'map' && (
               <ErrorBoundary name="Bible Map">
                 <BibleMapView />
