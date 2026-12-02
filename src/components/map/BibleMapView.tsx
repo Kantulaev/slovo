@@ -1,0 +1,780 @@
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import {
+  BookOpen,
+  CheckCircle2,
+  Compass,
+  ExternalLink,
+  HelpCircle,
+  Layers,
+  Loader2,
+  MapPin,
+  RotateCcw,
+  Route,
+  Search,
+  Sparkles,
+  Volume2,
+  X,
+} from 'lucide-react';
+import {BOOK_MAP} from '../../data/books';
+import {useApp} from '../../store/AppContext';
+import {
+  BibleMapJourney,
+  BibleMapPayload,
+  BibleMapPlace,
+  preloadBibleMapData,
+} from '../../services/bibleMapEngine';
+import {getLoadedVerseByCoord, loadOfflineBible, packCoord} from '../../services/offlineBibleEngine';
+import {speakRussian} from '../../services/speechService';
+import {pickL} from '../../utils/i18n';
+import {playCorrectSound, playGentleWrongSound, playTapSound} from '../../utils/soundEffects';
+import {fireLessonConfetti} from '../../utils/celebrationFx';
+
+type EraFilter = 'all' | 'ot' | 'patriarchs' | 'exodus' | 'jesus' | 'paul';
+type MapStyle = 'terrain' | 'clean';
+
+export const BibleMapView: React.FC = () => {
+  const {settings, awardXp, jumpToBibleChapter, notify} = useApp();
+  const lang = settings.uiLang;
+
+  const [data, setData] = useState<BibleMapPayload | null>(null);
+  const [biblesReadyTick, setBiblesReadyTick] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [era, setEra] = useState<EraFilter>('all');
+  const [showJourneys, setShowJourneys] = useState(true);
+  const [activeJourneyId, setActiveJourneyId] = useState<string | null>(null);
+  const [mapStyle, setMapStyle] = useState<MapStyle>('terrain');
+  const [selectedPlace, setSelectedPlace] = useState<BibleMapPlace | null>(null);
+  const [verseScope, setVerseScope] = useState<'all' | 'ot' | 'nt'>('all');
+
+  // Interactive 2D Map Quiz state
+  const [quizActive, setQuizActive] = useState(false);
+  const [quizTarget, setQuizTarget] = useState<BibleMapPlace | null>(null);
+  const [quizStatus, setQuizStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
+  const [quizLastWrong, setQuizLastWrong] = useState<string | null>(null);
+
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const routesLayerRef = useRef<L.LayerGroup | null>(null);
+
+  // Preload scanned geography index & active Bibles for instant verse hydration
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const [mapRes] = await Promise.all([
+        preloadBibleMapData(settings.ruTranslation, settings.parallelTranslation),
+        loadOfflineBible(settings.ruTranslation),
+        loadOfflineBible(settings.parallelTranslation),
+      ]);
+      if (!active) return;
+      if (mapRes) {
+        setData(mapRes);
+        setSelectedPlace((prev) => prev ?? mapRes.places[0] ?? null);
+      }
+      setBiblesReadyTick((n) => n + 1);
+      setLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [settings.ruTranslation, settings.parallelTranslation]);
+
+  const placeById = useMemo(() => {
+    const map = new Map<string, BibleMapPlace>();
+    for (const p of data?.places ?? []) map.set(p.id, p);
+    return map;
+  }, [data]);
+
+  const filteredPlaces = useMemo(() => {
+    if (!data) return [];
+    const q = query.trim().toLowerCase();
+    return data.places.filter((p) => {
+      if (era !== 'all' && !p.eras.includes(era)) return false;
+      if (!q) return true;
+      return (
+        p.en.toLowerCase().includes(q) ||
+        p.ru.toLowerCase().includes(q) ||
+        p.zh.includes(q) ||
+        p.region.toLowerCase().includes(q)
+      );
+    });
+  }, [data, era, query]);
+
+  const activeJourneys = useMemo(() => {
+    if (!data || !showJourneys) return [];
+    if (activeJourneyId) return data.journeys.filter((j) => j.id === activeJourneyId);
+    if (era === 'patriarchs') return data.journeys.filter((j) => j.id === 'abraham');
+    if (era === 'exodus') return data.journeys.filter((j) => j.id === 'exodus');
+    if (era === 'jesus') return data.journeys.filter((j) => j.id === 'jesus');
+    if (era === 'paul') return data.journeys.filter((j) => j.id === 'paul');
+    return data.journeys;
+  }, [data, showJourneys, activeJourneyId, era]);
+
+  // Initialize Leaflet 2D Map once
+  useEffect(() => {
+    if (!mapContainerRef.current || mapRef.current) return;
+    const map = L.map(mapContainerRef.current, {
+      center: [32.8, 35.2],
+      zoom: 6,
+      minZoom: 4,
+      maxZoom: 12,
+      zoomControl: false,
+      attributionControl: false,
+    });
+    L.control.zoom({position: 'bottomright'}).addTo(map);
+    const routesGroup = L.layerGroup().addTo(map);
+    const markersGroup = L.layerGroup().addTo(map);
+
+    mapRef.current = map;
+    routesLayerRef.current = routesGroup;
+    markersLayerRef.current = markersGroup;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      tileLayerRef.current = null;
+      markersLayerRef.current = null;
+      routesLayerRef.current = null;
+    };
+  }, [loading]);
+
+  // Update Tile Layer (Terrain vs Clean Light/Dark Sanctuary)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
+    }
+    const url =
+      mapStyle === 'terrain'
+        ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+        : settings.theme === 'dark'
+        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+
+    const layer = L.tileLayer(url, {
+      subdomains: 'abcd',
+      maxZoom: 18,
+    }).addTo(map);
+    tileLayerRef.current = layer;
+  }, [mapStyle, settings.theme, loading]);
+
+  // Render Animated Journeys & Frequency-Scaled Interactive Markers
+  useEffect(() => {
+    const map = mapRef.current;
+    const markersLayer = markersLayerRef.current;
+    const routesLayer = routesLayerRef.current;
+    if (!map || !markersLayer || !routesLayer) return;
+
+    markersLayer.clearLayers();
+    routesLayer.clearLayers();
+
+    // Draw Journey Polylines
+    for (const j of activeJourneys) {
+      const latlngs: L.LatLngExpression[] = [];
+      for (const stopId of j.stops) {
+        const stop = placeById.get(stopId);
+        if (stop) latlngs.push([stop.lat, stop.lng]);
+      }
+      if (latlngs.length >= 2) {
+        L.polyline(latlngs, {
+          color: j.color,
+          weight: activeJourneyId === j.id ? 3.5 : 2.2,
+          opacity: activeJourneyId === j.id ? 0.9 : 0.55,
+          dashArray: '6 6',
+        }).addTo(routesLayer);
+      }
+    }
+
+    // Draw Proportional Place Markers
+    for (const p of filteredPlaces) {
+      const isSelected = selectedPlace?.id === p.id && !quizActive;
+      const radius = Math.min(18, Math.max(6, 4.5 + Math.sqrt(p.total) * 0.42));
+      const fillColor =
+        p.nt > p.ot
+          ? '#7C3AED'
+          : p.eras.includes('jesus')
+          ? '#2563EB'
+          : '#2D6A4F';
+
+      const marker = L.circleMarker([p.lat, p.lng], {
+        radius: isSelected ? radius + 3 : radius,
+        color: isSelected ? '#F59E0B' : '#FFFFFF',
+        weight: isSelected ? 3 : 1.8,
+        fillColor,
+        fillOpacity: isSelected ? 0.96 : 0.84,
+      });
+
+      const title = lang === 'ru' ? p.ruStressed : lang === 'zh' ? p.zh : p.en;
+      if (!quizActive) {
+        marker.bindTooltip(
+          `<div style="font-family:system-ui;font-size:12px;line-height:1.2"><strong>${title}</strong><br/><span style="opacity:.75">${p.total}×</span></div>`,
+          {direction: 'top', offset: [0, -6]}
+        );
+      }
+
+      marker.on('click', () => {
+        playTapSound();
+        if (quizActive && quizTarget) {
+          if (p.id === quizTarget.id) {
+            playCorrectSound();
+            fireLessonConfetti();
+            setQuizStatus('correct');
+            setSelectedPlace(p);
+            awardXp(15, pickL(lang, 'Map Quiz', 'Квиз по карте', '地图问答'));
+            notify('+15 XP');
+          } else {
+            playGentleWrongSound();
+            setQuizStatus('wrong');
+            setQuizLastWrong(title);
+          }
+          return;
+        }
+        setSelectedPlace(p);
+        setVerseScope('all');
+        map.panTo([p.lat, p.lng], {animate: true, duration: 0.45});
+      });
+
+      marker.addTo(markersLayer);
+    }
+  }, [
+    filteredPlaces,
+    activeJourneys,
+    activeJourneyId,
+    placeById,
+    selectedPlace,
+    lang,
+    quizActive,
+    quizTarget,
+    awardXp,
+    notify,
+  ]);
+
+  const flyToJourney = (j: BibleMapJourney) => {
+    playTapSound();
+    const map = mapRef.current;
+    if (!map) return;
+    if (activeJourneyId === j.id) {
+      setActiveJourneyId(null);
+      return;
+    }
+    setActiveJourneyId(j.id);
+    setShowJourneys(true);
+    const coords = j.stops
+      .map((id) => placeById.get(id))
+      .filter((x): x is BibleMapPlace => Boolean(x))
+      .map((x) => [x.lat, x.lng] as [number, number]);
+    if (coords.length >= 2) {
+      map.fitBounds(L.latLngBounds(coords), {padding: [42, 42], maxZoom: 7});
+    }
+  };
+
+  const resetMapView = () => {
+    playTapSound();
+    setActiveJourneyId(null);
+    setEra('all');
+    setQuery('');
+    mapRef.current?.setView([32.8, 35.2], 6, {animate: true});
+  };
+
+  const startQuizQuestion = () => {
+    if (!data) return;
+    const pool = data.places.filter((p) => p.quiz !== null);
+    if (pool.length === 0) return;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    playTapSound();
+    setQuizActive(true);
+    setQuizTarget(pick);
+    setQuizStatus('idle');
+    setQuizLastWrong(null);
+    mapRef.current?.setView([33.2, 34.5], 5, {animate: true});
+  };
+
+  const hydratedSamples = useMemo(() => {
+    if (!selectedPlace) return [];
+    const list: Array<{
+      book: number;
+      chapter: number;
+      verse: number;
+      refLabel: string;
+      ru: string;
+      en: string;
+    }> = [];
+    for (const [b, c, v] of selectedPlace.samples) {
+      if (verseScope === 'ot' && b > 39) continue;
+      if (verseScope === 'nt' && b <= 39) continue;
+      const loaded = getLoadedVerseByCoord(
+        packCoord(b, c, v),
+        settings.ruTranslation,
+        settings.parallelTranslation
+      );
+      if (loaded) {
+        const bookMeta = BOOK_MAP.get(b);
+        const refLabel =
+          lang === 'ru' && bookMeta ? `${bookMeta.nameRu} ${c}:${v}` : loaded.refEn;
+        list.push({book: b, chapter: c, verse: v, refLabel, ru: loaded.ru, en: loaded.en});
+      }
+    }
+    return list;
+  }, [
+    selectedPlace,
+    verseScope,
+    settings.ruTranslation,
+    settings.parallelTranslation,
+    lang,
+    biblesReadyTick,
+  ]);
+
+  if (loading || !data) {
+    return (
+      <div className="surface-card p-10 flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-7 h-7 animate-spin text-[#2D6A4F] dark:text-[#66BA93]" />
+        <p className="text-sm text-[#6B766C] dark:text-[#98A69C]">
+          {pickL(lang, 'Loading Biblical Geography Atlas...', 'Загрузка карты Библии...', '正在加载圣经地图...')}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Header & Interactive Controls */}
+      <div className="surface-card p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-[#2D6A4F] text-white flex items-center justify-center shadow-sm">
+              <Compass className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="font-serif text-lg sm:text-xl font-bold leading-tight">
+                {pickL(lang, 'Interactive Bible Atlas', 'Интерактивная карта Библии', '互动圣经地图')}
+              </h1>
+              <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                {pickL(
+                  lang,
+                  `${data.places.length} Biblical sites auto-scanned across all 66 books`,
+                  `${data.places.length} библейских мест · авто-сканирование всех 66 книг`,
+                  `自动扫描全本66卷圣经 · 共 ${data.places.length} 个圣经地点`
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setMapStyle((s) => (s === 'terrain' ? 'clean' : 'terrain'));
+              }}
+              className="btn-secondary text-xs py-1.5 px-3"
+              title={pickL(lang, 'Switch map style', 'Сменить стиль карты', '切换地图样式')}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>
+                {mapStyle === 'terrain'
+                  ? pickL(lang, 'Terrain', 'Рельеф', '地形图')
+                  : pickL(lang, 'Parchment', 'Чистая', '简约图')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowJourneys((v) => !v);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
+                showJourneys
+                  ? 'bg-[#2D6A4F] text-white border-transparent'
+                  : 'border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17]'
+              }`}
+            >
+              <Route className="w-3.5 h-3.5" />
+              <span>{pickL(lang, 'Routes', 'Маршруты', '路线')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={quizActive ? () => setQuizActive(false) : startQuizQuestion}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer ${
+                quizActive
+                  ? 'bg-[#D97706] text-white shadow-sm'
+                  : 'bg-[#FDF4E2] dark:bg-[#2A2111] text-[#9A5E14] dark:text-[#F2C16B] border border-[#E7AD56]/60'
+              }`}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>
+                {quizActive
+                  ? pickL(lang, 'Exit Quiz', 'Выйти из квиза', '退出问答')
+                  : pickL(lang, 'Map Quiz', 'Квиз на карте', '地图问答')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={resetMapView}
+              aria-label="Reset map"
+              className="p-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Search & Era Filter Pills */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#7A857C]" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={pickL(
+                lang,
+                'Find Jerusalem, Galilee, Rome, Babylon...',
+                'Найти город или область (Иерусалим, Галилея, Рим...)',
+                '搜索地点 (耶路撒冷、加利利、罗马...)'
+              )}
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-xs"
+            />
+          </div>
+
+          {(
+            [
+              {id: 'all', en: 'All', ru: 'Все', zh: '全部'},
+              {id: 'ot', en: 'Old Testament', ru: 'Ветхий Завет', zh: '旧约'},
+              {id: 'patriarchs', en: 'Patriarchs', ru: 'Патриархи', zh: '列祖'},
+              {id: 'exodus', en: 'Exodus', ru: 'Исход', zh: '出埃及'},
+              {id: 'jesus', en: 'Jesus', ru: 'Иисус', zh: '耶稣'},
+              {id: 'paul', en: "Paul's Missions", ru: 'Миссия Павла', zh: '保罗宣教'},
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setEra(tab.id);
+                setActiveJourneyId(null);
+              }}
+              className={`px-2.5 py-1 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                era === tab.id
+                  ? 'bg-[#2D6A4F] text-white'
+                  : 'bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] text-[#556157] dark:text-[#A4B2A8]'
+              }`}
+            >
+              {pickL(lang, tab.en, tab.ru, tab.zh)}
+            </button>
+          ))}
+        </div>
+
+        {/* Clickable Journey Fly-To Chips */}
+        {showJourneys && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            {data.journeys.map((j) => {
+              const active = activeJourneyId === j.id;
+              return (
+                <button
+                  key={j.id}
+                  type="button"
+                  onClick={() => flyToJourney(j)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
+                    active
+                      ? 'text-white border-transparent shadow-sm'
+                      : 'bg-[#FFFDF8] dark:bg-[#19221D] border-[#E7DEC9] dark:border-[#2C3A32]'
+                  }`}
+                  style={active ? {backgroundColor: j.color} : undefined}
+                >
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{backgroundColor: active ? '#FFFFFF' : j.color}}
+                  />
+                  <span>{pickL(lang, j.titleEn, j.titleRu, j.titleZh)}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Interactive Quiz Banner when active */}
+      {quizActive && quizTarget?.quiz && (
+        <div className="surface-card p-4 bg-[#FDF4E2]/80 dark:bg-[#292012] border-[#E7AD56]/70 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#9A5E14] dark:text-[#F2C16B]">
+              <Sparkles className="w-4 h-4" />
+              <span>
+                {pickL(
+                  lang,
+                  `Tap the right location on the 2D map! (${quizTarget.quiz.ref})`,
+                  `Нажмите правильную точку на 2D-карте! (${quizTarget.quiz.ref})`,
+                  `请在地图上点击经文提到的地点！（${quizTarget.quiz.ref}）`
+                )}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                speakRussian(quizTarget.quiz!.ruMasked.replace('____', quizTarget.ru), {
+                  rate: settings.ttsRate,
+                  voiceName: settings.ttsVoiceName,
+                });
+              }}
+              className="btn-secondary text-xs py-1 px-2.5"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>{pickL(lang, 'Listen', 'Слушать', '朗读')}</span>
+            </button>
+          </div>
+          <p className="font-serif text-base font-medium text-[#222B24] dark:text-[#F4EFE6]">
+            «{quizTarget.quiz.ruMasked}»
+          </p>
+          <p className="text-xs italic text-[#6B766C] dark:text-[#98A69C]">{quizTarget.quiz.en}</p>
+
+          {quizStatus === 'correct' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+                <CheckCircle2 className="w-4 h-4" />
+                {quizTarget.ruStressed} ({quizTarget.en}) · +15 XP!
+              </span>
+              <button type="button" onClick={startQuizQuestion} className="btn-primary text-xs py-1.5 px-3">
+                {pickL(lang, 'Next Place', 'Следующее место', '下一题')}
+              </button>
+            </div>
+          )}
+          {quizStatus === 'wrong' && quizLastWrong && (
+            <p className="text-xs font-semibold text-[#B45309] dark:text-[#F59E0B]">
+              {pickL(
+                lang,
+                `Not ${quizLastWrong} — try another pin on the map!`,
+                `Это не ${quizLastWrong} — попробуйте другую точку на карте!`,
+                `不是 ${quizLastWrong} — 再试试看别的地点！`
+              )}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Split Layout: 2D Interactive Leaflet Canvas + Place Dossier Panel */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-7 relative rounded-3xl overflow-hidden border border-[#E7DEC9] dark:border-[#2C3A32] shadow-md min-h-[380px] sm:min-h-[480px] lg:min-h-[560px]">
+          <div ref={mapContainerRef} className="w-full h-full min-h-[380px] sm:min-h-[480px] lg:min-h-[560px] z-0" />
+          <div className="absolute bottom-3 left-3 z-[400] px-2.5 py-1 rounded-lg bg-[#FFFDF8]/90 dark:bg-[#19221D]/90 border border-[#E7DEC9] dark:border-[#2C3A32] text-[11px] flex items-center gap-2.5 shadow-sm">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#2D6A4F]" /> OT
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" /> Gospels
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#7C3AED]" /> NT
+            </span>
+          </div>
+        </div>
+
+        {/* Selected Place Dossier */}
+        <div className="lg:col-span-5 surface-card p-5 flex flex-col max-h-[560px]">
+          {selectedPlace ? (
+            <div className="flex flex-col h-full min-h-0 space-y-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56]">
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>{selectedPlace.region}</span>
+                  </div>
+                  <h2 className="font-serif text-2xl font-bold text-[#2D6A4F] dark:text-[#66BA93] mt-0.5">
+                    {selectedPlace.ruStressed}
+                  </h2>
+                  <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                    {selectedPlace.en} · {selectedPlace.zh}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      speakRussian(selectedPlace.ru, {
+                        rate: settings.ttsRate,
+                        voiceName: settings.ttsVoiceName,
+                      });
+                    }}
+                    aria-label="Speak place name"
+                    className="p-2 rounded-xl bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] hover:opacity-85 cursor-pointer"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlace(null)}
+                    aria-label="Close panel"
+                    className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] lg:hidden cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-xs sm:text-sm text-[#3F4A41] dark:text-[#D1DACF] leading-relaxed">
+                {pickL(lang, selectedPlace.descEn, selectedPlace.descRu, selectedPlace.descZh)}
+              </p>
+
+              {/* Auto-Scanned Corpus Mentions Bar */}
+              <div className="p-3 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-2">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span>
+                    {pickL(lang, 'Bible Mentions', 'Упоминания в Библии', '圣经提及次数')}
+                  </span>
+                  <span className="font-mono text-[#2D6A4F] dark:text-[#66BA93]">
+                    {selectedPlace.total}×
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-[#EAE1CE] dark:bg-[#25302A] overflow-hidden flex">
+                  <div
+                    className="bg-[#2D6A4F]"
+                    style={{
+                      width: `${Math.round((selectedPlace.ot / Math.max(1, selectedPlace.total)) * 100)}%`,
+                    }}
+                  />
+                  <div
+                    className="bg-[#7C3AED]"
+                    style={{
+                      width: `${Math.round((selectedPlace.nt / Math.max(1, selectedPlace.total)) * 100)}%`,
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-[#6B766C] dark:text-[#98A69C]">
+                  <span>
+                    {pickL(lang, 'OT', 'ВЗ', '旧约')}: {selectedPlace.ot}
+                  </span>
+                  <span>
+                    {pickL(lang, 'NT', 'НЗ', '新约')}: {selectedPlace.nt}
+                  </span>
+                </div>
+              </div>
+
+              {/* Top Mentioned Books */}
+              {selectedPlace.topBooks.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedPlace.topBooks.map((tb) => {
+                    const bm = BOOK_MAP.get(tb.b);
+                    return (
+                      <button
+                        key={tb.b}
+                        type="button"
+                        onClick={() => {
+                          playTapSound();
+                          jumpToBibleChapter(tb.b, 1, 1);
+                        }}
+                        className="px-2 py-1 rounded-lg text-[11px] font-medium bg-[#F3ECD9]/75 dark:bg-[#202B25] hover:border-[#2D6A4F] border border-transparent cursor-pointer"
+                      >
+                        {(lang === 'ru' ? bm?.nameRu : bm?.nameEn) ?? `Book ${tb.b}`} ·{' '}
+                        <strong>{tb.cnt}</strong>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Verse Samples List */}
+              <div className="flex items-center justify-between pt-1 border-t border-[#E7DEC9] dark:border-[#2C3A32]">
+                <span className="text-xs font-semibold flex items-center gap-1.5 text-[#2D6A4F] dark:text-[#66BA93]">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  {pickL(lang, 'Key Verses', 'Стихи Писания', '精选经文')}
+                </span>
+                <div className="flex items-center gap-1">
+                  {(['all', 'ot', 'nt'] as const).map((sc) => (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => setVerseScope(sc)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase cursor-pointer ${
+                        verseScope === sc
+                          ? 'bg-[#2D6A4F] text-white'
+                          : 'text-[#6B766C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
+                      }`}
+                    >
+                      {sc === 'all'
+                        ? pickL(lang, 'All', 'Все', '全部')
+                        : sc === 'ot'
+                        ? pickL(lang, 'OT', 'ВЗ', '旧约')
+                        : pickL(lang, 'NT', 'НЗ', '新约')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
+                {hydratedSamples.map((vs) => (
+                  <div
+                    key={`${vs.book}-${vs.chapter}-${vs.verse}`}
+                    className="p-3 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono font-bold text-[#C7791C] dark:text-[#E7AD56]">
+                        {vs.refLabel}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playTapSound();
+                            speakRussian(vs.ru, {
+                              rate: settings.ttsRate,
+                              voiceName: settings.ttsVoiceName,
+                            });
+                          }}
+                          aria-label="Speak verse"
+                          className="p-1 rounded-lg hover:bg-[#EAE1CE] dark:hover:bg-[#222C26] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playTapSound();
+                            jumpToBibleChapter(vs.book, vs.chapter, vs.verse);
+                          }}
+                          aria-label="Open in Bible Reader"
+                          className="p-1 rounded-lg hover:bg-[#EAE1CE] dark:hover:bg-[#222C26] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="font-serif text-sm text-[#222B24] dark:text-[#F4EFE6] leading-snug">
+                      «{vs.ru}»
+                    </p>
+                    {vs.en && (
+                      <p className="text-[11px] italic text-[#6B766C] dark:text-[#98A69C]">{vs.en}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="h-full flex flex-col items-center justify-center text-center gap-2 text-[#6B766C]">
+              <MapPin className="w-7 h-7 opacity-60" />
+              <p className="text-sm">
+                {pickL(
+                  lang,
+                  'Select any site on the 2D map to inspect Bible mentions & verses.',
+                  'Выберите любую точку на 2D-карте, чтобы увидеть статистику и стихи.',
+                  '点击地图上的任意地点，查看圣经经文与统计。'
+                )}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

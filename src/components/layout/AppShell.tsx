@@ -4,6 +4,7 @@ import {
   Compass,
   BookOpen,
   Gamepad2,
+  MapPin,
   User,
   Settings,
   Flame,
@@ -43,6 +44,7 @@ const NAV_ITEMS: Array<{
 }> = [
   {id: 'course', labelKey: 'nav.learn', icon: Compass},
   {id: 'reader', labelKey: 'nav.bible', icon: BookOpen},
+  {id: 'map', labelKey: 'nav.map', icon: MapPin},
   {id: 'games', labelKey: 'nav.games', icon: Gamepad2},
   {id: 'profile', labelKey: 'nav.profile', icon: User},
 ];

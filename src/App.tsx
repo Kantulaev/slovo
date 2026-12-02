@@ -11,6 +11,9 @@ import {AppTab} from './types';
 const ParallelBibleView = lazy(() =>
   import('./components/reader/ParallelBibleView').then((m) => ({default: m.ParallelBibleView}))
 );
+const BibleMapView = lazy(() =>
+  import('./components/map/BibleMapView').then((m) => ({default: m.BibleMapView}))
+);
 const GameHubView = lazy(() =>
   import('./components/games/GameHubView').then((m) => ({default: m.GameHubView}))
 );
@@ -37,7 +40,7 @@ export default function App() {
     if (!ready) return;
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab') as AppTab | null;
-    if (tabParam && ['course', 'reader', 'games', 'friends', 'profile', 'settings'].includes(tabParam)) {
+    if (tabParam && ['course', 'reader', 'map', 'games', 'friends', 'profile', 'settings'].includes(tabParam)) {
       setActiveTab(tabParam);
     }
     const circleCode = params.get('circle');
@@ -87,6 +90,11 @@ export default function App() {
             {activeTab === 'reader' && (
               <ErrorBoundary name="Bible Reader">
                 <ParallelBibleView />
+              </ErrorBoundary>
+            )}
+            {activeTab === 'map' && (
+              <ErrorBoundary name="Bible Map">
+                <BibleMapView />
               </ErrorBoundary>
             )}
             {activeTab === 'games' && (

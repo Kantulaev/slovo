@@ -21,6 +21,7 @@ import {analyzeRussianWordForm} from '../utils/russianGrammar';
 import {getExpandedSlavonicEntries, findSynonymsAntonyms} from '../utils/russianPhonetics';
 import {resolveStrongsRootForWord} from '../utils/scholarUtils';
 import {getExpandedHomographChallenges} from '../data/advancedGamesData';
+import {BibleMapPayload, setBibleMapData} from './bibleMapEngine';
 
 test('Russian NLP corpus index: pymorphy3 morph, SVD synonyms, Slavonic bridge, Strongs IBM1 alignment, CEFR', () => {
   const nlpGzPath = path.resolve(process.cwd(), 'public/data/ru-nlp-index.json.gz');
@@ -85,4 +86,18 @@ test('Russian NLP corpus index: pymorphy3 morph, SVD synonyms, Slavonic bridge, 
   assert.equal(Object.keys(coursePayload.nodes).length, 28);
   assert.ok((getAdaptiveNodeVerses('a0-0')?.length ?? 0) >= 15);
   assert.ok((getAdaptiveNodeVerses('c1-3')?.length ?? 0) >= 20);
+
+  // 7. Auto-scanned 66-book Bible Geography Map Index
+  const mapGzPath = path.resolve(process.cwd(), 'public/data/bible-map-index.json.gz');
+  assert.ok(fs.existsSync(mapGzPath));
+  const mapPayload = JSON.parse(zlib.gunzipSync(fs.readFileSync(mapGzPath)).toString('utf8')) as BibleMapPayload;
+  setBibleMapData(mapPayload);
+  assert.ok(mapPayload.places.length >= 45);
+  assert.equal(mapPayload.journeys.length, 4);
+  const jer = mapPayload.places.find((p) => p.id === 'jerusalem');
+  const egy = mapPayload.places.find((p) => p.id === 'egypt');
+  const eph = mapPayload.places.find((p) => p.id === 'ephesus');
+  assert.ok(jer && jer.total > 500 && jer.samples.length >= 10);
+  assert.ok(egy && egy.total > 400);
+  assert.ok(eph && eph.nt > 10 && eph.quiz !== null);
 });

@@ -866,6 +866,8 @@ def main():
     build_nlp_assets.main()
     import build_study_pack
     build_study_pack.main()
+    import build_bible_map
+    build_bible_map.main()
     import validate_and_manifest
     validate_and_manifest.main()
     print(f"All Bible assets generated cleanly in {time.time() - t_start:.1f}s!")
