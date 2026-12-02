@@ -32,7 +32,7 @@ import {playCorrectSound, playGentleWrongSound, playTapSound} from '../../utils/
 import {fireLessonConfetti} from '../../utils/celebrationFx';
 
 type EraFilter = 'all' | 'ot' | 'patriarchs' | 'exodus' | 'jesus' | 'paul';
-type MapStyle = 'terrain' | 'clean';
+type MapStyle = 'topo' | 'voyager' | 'minimal';
 
 export const BibleMapView: React.FC = () => {
   const {settings, awardXp, jumpToBibleChapter, notify} = useApp();
@@ -45,7 +45,7 @@ export const BibleMapView: React.FC = () => {
   const [era, setEra] = useState<EraFilter>('all');
   const [showJourneys, setShowJourneys] = useState(true);
   const [activeJourneyId, setActiveJourneyId] = useState<string | null>(null);
-  const [mapStyle, setMapStyle] = useState<MapStyle>('terrain');
+  const [mapStyle, setMapStyle] = useState<MapStyle>('topo');
   const [selectedPlace, setSelectedPlace] = useState<BibleMapPlace | null>(null);
   const [verseScope, setVerseScope] = useState<'all' | 'ot' | 'nt'>('all');
 
@@ -151,16 +151,20 @@ export const BibleMapView: React.FC = () => {
       tileLayerRef.current = null;
     }
     const url =
-      mapStyle === 'terrain'
+      mapStyle === 'topo'
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'
+        : mapStyle === 'voyager'
         ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
         : settings.theme === 'dark'
         ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
         : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
 
-    const layer = L.tileLayer(url, {
-      subdomains: 'abcd',
-      maxZoom: 18,
-    }).addTo(map);
+    const layer = L.tileLayer(
+      url,
+      mapStyle === 'topo'
+        ? {maxZoom: 18}
+        : {subdomains: 'abcd', maxZoom: 18}
+    ).addTo(map);
     tileLayerRef.current = layer;
   }, [mapStyle, settings.theme, loading]);
 
@@ -370,15 +374,17 @@ export const BibleMapView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                setMapStyle((s) => (s === 'terrain' ? 'clean' : 'terrain'));
+                setMapStyle((s) => (s === 'topo' ? 'voyager' : s === 'voyager' ? 'minimal' : 'topo'));
               }}
               className="btn-secondary text-xs py-1.5 px-3"
               title={pickL(lang, 'Switch map style', 'Сменить стиль карты', '切换地图样式')}
             >
               <Layers className="w-3.5 h-3.5" />
               <span>
-                {mapStyle === 'terrain'
-                  ? pickL(lang, 'Terrain', 'Рельеф', '地形图')
+                {mapStyle === 'topo'
+                  ? pickL(lang, 'Esri Topo', 'Рельеф', '地形图')
+                  : mapStyle === 'voyager'
+                  ? pickL(lang, 'Classic', 'Классика', '经典图')
                   : pickL(lang, 'Parchment', 'Чистая', '简约图')}
               </span>
             </button>

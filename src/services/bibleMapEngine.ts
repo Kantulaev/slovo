@@ -1,5 +1,5 @@
 import {gunzipSync, strFromU8} from 'fflate';
-import {loadOfflineBible, syncDataManifestVersion} from './offlineBibleEngine';
+import {getManifestFileHash, loadOfflineBible, syncDataManifestVersion} from './offlineBibleEngine';
 
 export interface BibleMapPlace {
   id: string;
@@ -65,7 +65,11 @@ export async function preloadBibleMapData(
     if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
     try {
       await syncDataManifestVersion();
-      const res = await fetch('/data/bible-map-index.json.gz');
+      const mapHash = getManifestFileHash('/data/bible-map-index.json.gz');
+      const reqUrl = mapHash
+        ? `/data/bible-map-index.json.gz?v=${encodeURIComponent(mapHash)}`
+        : '/data/bible-map-index.json.gz';
+      const res = await fetch(reqUrl);
       if (!res.ok) return null;
       const buf = new Uint8Array(await res.arrayBuffer());
       let jsonText: string;

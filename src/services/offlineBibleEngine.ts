@@ -92,6 +92,10 @@ let inflightStrongsLoad: Promise<Map<string, number[]> | null> | null = null;
 let manifestHashes: Record<string, string> | null = null;
 let inflightManifestSync: Promise<void> | null = null;
 
+export function getManifestFileHash(urlPath: string): string | undefined {
+  return manifestHashes?.[urlPath];
+}
+
 /** Checks `/data/manifest.json` (`no-store`) and appends `?v=<hash>` to prevent stale SW/HTTP Bible cache */
 export function syncDataManifestVersion(): Promise<void> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return Promise.resolve();
