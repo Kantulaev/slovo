@@ -33,14 +33,37 @@ const TabFallback: React.FC = () => (
 );
 
 export default function App() {
-  const {ready, activeTab, setActiveTab, joinReadingCircle} = useApp();
+  const {ready, activeTab, setActiveTab, joinReadingCircle, jumpToBibleChapter, readerTarget} =
+    useApp();
 
-  // Optional ?tab=course|reader|games|friends|profile|settings and ?circle=CODE deep-link support
+  // Optional ?tab=course|reader|games|friends|profile|settings, ?book=&chapter=&verse=, and ?circle=CODE deep-link support
   useEffect(() => {
     if (!ready) return;
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab') as AppTab | null;
-    if (tabParam && ['course', 'reader', 'map', 'games', 'friends', 'profile', 'settings'].includes(tabParam)) {
+    const bookParam = Number(params.get('book'));
+    const chapterParam = Number(params.get('chapter'));
+    const verseParam = Number(params.get('verse'));
+
+    if (
+      Number.isInteger(bookParam) &&
+      bookParam >= 1 &&
+      bookParam <= 66 &&
+      Number.isInteger(chapterParam) &&
+      chapterParam >= 1
+    ) {
+      jumpToBibleChapter(
+        bookParam,
+        chapterParam,
+        Number.isInteger(verseParam) && verseParam >= 1 ? verseParam : 1
+      );
+      params.delete('tab');
+      params.delete('book');
+      params.delete('chapter');
+      params.delete('verse');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', nextUrl);
+    } else if (tabParam && ['course', 'reader', 'map', 'games', 'friends', 'profile', 'settings'].includes(tabParam)) {
       setActiveTab(tabParam);
     }
     const circleCode = params.get('circle');
@@ -51,14 +74,14 @@ export default function App() {
       const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
       window.history.replaceState({}, '', nextUrl);
     }
-  }, [ready, setActiveTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, setActiveTab, jumpToBibleChapter]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Gently reset scroll position when switching top-level views
+  // Gently reset scroll position when switching top-level views (unless jumping to a deep-linked verse)
   useEffect(() => {
-    if (ready) {
+    if (ready && !readerTarget) {
       window.scrollTo({top: 0, behavior: 'smooth'});
     }
-  }, [activeTab, ready]);
+  }, [activeTab, ready, readerTarget]);
 
   if (!ready) {
     return (

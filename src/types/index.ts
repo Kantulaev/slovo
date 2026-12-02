@@ -220,6 +220,7 @@ export interface AppSettings {
   ruTranslation: string;       // Default 'BTI'
   secondaryRuTranslation: string; // Optional 2nd Russian translation ('', 'SYNOD', 'NRT')
   parallelTranslation: string; // Default 'BSB'
+  thirdTranslation: string;    // Optional 3rd parallel language ('', 'CUV', 'CNV', 'BSB', ...)
   readerMode: 'columns' | 'stacked';
   showStressMarks: boolean;
   showPhonetics: boolean;

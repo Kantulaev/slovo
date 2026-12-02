@@ -4,14 +4,15 @@ import {
   BookmarkPlus,
   BookMarked,
   BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
   Columns2,
   Columns3,
+  Copy,
   Eye,
   EyeOff,
   Feather,
-  Gauge,
   GraduationCap,
   HardDrive,
   Heart,
@@ -20,7 +21,6 @@ import {
   Layers,
   Loader2,
   Maximize2,
-  Mic,
   Minimize2,
   NotebookPen,
   Palette,
@@ -56,6 +56,8 @@ import {
 } from '../../services/bollsApi';
 import {
   buildStressInsensitiveHighlightRegex,
+  getLoadedVerseByCoord,
+  packCoord,
   warmupOfflineBibleEngine,
 } from '../../services/offlineBibleEngine';
 import {ChapterHeader} from '../../features/bible-reader/ChapterHeader';
@@ -72,7 +74,8 @@ import {
   isWordKnownByLearner,
   splitSyllablesWithStress,
 } from '../../utils/russianPhonetics';
-import {parseBollsVerseHtml} from '../../utils/htmlParser';
+import {detectTextDirection, parseBollsVerseHtml} from '../../utils/htmlParser';
+import {formatMultiLangVerseCopy, resolveTrilingualCopyCodes} from '../../utils/verseCopy';
 import {BibleVerseItem, BollsTranslationMeta, HighlightColor, ParsedWordToken} from '../../types';
 import {useApp} from '../../store/AppContext';
 import {WordInspectorSheet} from '../common/WordInspectorSheet';
@@ -174,6 +177,7 @@ export const ParallelBibleView: React.FC = () => {
     readerTarget,
     clearReaderTarget,
     updateLastReadPosition,
+    notify,
     t,
   } = useApp();
   const isRuUi = settings.uiLang === 'ru';
@@ -181,17 +185,20 @@ export const ParallelBibleView: React.FC = () => {
     profile.lastReadRef ??
       (typeof localStorage !== 'undefined' ? localStorage.getItem('slovo_last_read_ref') : null)
   );
-  const [bookId, setBookId] = useState(initialLastRead?.bookId ?? 43);
-  const [chapter, setChapter] = useState(initialLastRead?.chapter ?? 1);
+  const [bookId, setBookId] = useState(readerTarget?.bookId ?? initialLastRead?.bookId ?? 43);
+  const [chapter, setChapter] = useState(readerTarget?.chapter ?? initialLastRead?.chapter ?? 1);
   const [pendingScrollVerse, setPendingScrollVerse] = useState<number | null>(
-    initialLastRead?.verse ?? null
+    readerTarget?.verse ?? initialLastRead?.verse ?? null
   );
   const localBookmarkTimerRef = useRef<number | null>(null);
   const lastAppliedCloudRef = useRef<string | null>(profile.lastReadRef ?? null);
   const [verses, setVerses] = useState<BibleVerseItem[]>([]);
   const [secondaryRuMap, setSecondaryRuMap] = useState<Record<number, string>>({});
+  const [thirdMap, setThirdMap] = useState<Record<number, {text: string; dir: 'ltr' | 'rtl'}>>({});
   const [loading, setLoading] = useState(true);
   const [translations, setTranslations] = useState<BollsTranslationMeta[]>(FALLBACK_TRANSLATIONS);
+  const [copiedVerseNum, setCopiedVerseNum] = useState<number | null>(null);
+  const [highlightedJumpVerse, setHighlightedJumpVerse] = useState<number | null>(null);
 
   const [showTypography, setShowTypography] = useState(false);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
@@ -303,7 +310,9 @@ export const ParallelBibleView: React.FC = () => {
   };
 
   const [speakingVerseNum, setSpeakingVerseNum] = useState<number | null>(null);
+  const [speakingSlow, setSpeakingSlow] = useState(false);
   const [activeWordIdx, setActiveWordIdx] = useState<number>(-1);
+  const slowNextByVerseRef = useRef<Record<number, boolean>>({});
 
   // Continuous Chapter Audio Player state
   const [chapterPlayerOpen, setChapterPlayerOpen] = useState(false);
@@ -380,14 +389,25 @@ export const ParallelBibleView: React.FC = () => {
     setPendingScrollVerse(remote.verse);
   }, [profile.lastReadRef, bookId, chapter]);
 
-  // Smooth scroll to jumped or synced verse once chapter loads
+  // Smooth scroll & spotlight jumped or synced verse once chapter loads
   useEffect(() => {
     if (!loading && pendingScrollVerse) {
-      const el = document.getElementById(`bible-verse-${pendingScrollVerse}`);
-      if (el) {
-        el.scrollIntoView({behavior: 'smooth', block: 'center'});
-      }
+      const targetV = pendingScrollVerse;
       setPendingScrollVerse(null);
+      setHighlightedJumpVerse(targetV);
+      const raf = requestAnimationFrame(() => {
+        const el = document.getElementById(`bible-verse-${targetV}`);
+        if (el) {
+          el.scrollIntoView({behavior: 'smooth', block: 'center'});
+        }
+      });
+      const timer = window.setTimeout(() => {
+        setHighlightedJumpVerse((cur) => (cur === targetV ? null : cur));
+      }, 2800);
+      return () => {
+        cancelAnimationFrame(raf);
+        window.clearTimeout(timer);
+      };
     }
   }, [loading, pendingScrollVerse]);
 
@@ -395,12 +415,12 @@ export const ParallelBibleView: React.FC = () => {
   useEffect(() => {
     if (localBookmarkTimerRef.current) window.clearTimeout(localBookmarkTimerRef.current);
     localBookmarkTimerRef.current = window.setTimeout(() => {
-      updateLastReadPosition(bookId, chapter, 1);
+      updateLastReadPosition(bookId, chapter, pendingScrollVerse ?? 1);
     }, 600);
     return () => {
       if (localBookmarkTimerRef.current) window.clearTimeout(localBookmarkTimerRef.current);
     };
-  }, [bookId, chapter, updateLastReadPosition]);
+  }, [bookId, chapter, pendingScrollVerse, updateLastReadPosition]);
 
   // Subtle chapter scroll reading progress + track last visible verse across devices
   useEffect(() => {
@@ -455,8 +475,11 @@ export const ParallelBibleView: React.FC = () => {
   useEffect(() => {
     let alive = true;
     stopChapterPlayback(false);
+    slowNextByVerseRef.current = {};
+    setSpeakingSlow(false);
     setLoading(true);
     setSecondaryRuMap({});
+    setThirdMap({});
 
     const secondaryPromise = settings.secondaryRuTranslation
       ? fetchChapterRaw(settings.secondaryRuTranslation, bookId, chapter)
@@ -470,6 +493,19 @@ export const ParallelBibleView: React.FC = () => {
           .catch(() => ({} as Record<number, string>))
       : Promise.resolve({} as Record<number, string>);
 
+    const thirdPromise = settings.thirdTranslation
+      ? fetchChapterRaw(settings.thirdTranslation, bookId, chapter)
+          .then((raw) => {
+            const map: Record<number, {text: string; dir: 'ltr' | 'rtl'}> = {};
+            for (const row of raw) {
+              const plain = parseBollsVerseHtml(row.text).plainText;
+              map[row.verse] = {text: plain, dir: detectTextDirection(plain)};
+            }
+            return map;
+          })
+          .catch(() => ({} as Record<number, {text: string; dir: 'ltr' | 'rtl'}>))
+      : Promise.resolve({} as Record<number, {text: string; dir: 'ltr' | 'rtl'}>);
+
     Promise.all([
       fetchParallelChapter(
         settings.ruTranslation,
@@ -478,11 +514,13 @@ export const ParallelBibleView: React.FC = () => {
         chapter
       ),
       secondaryPromise,
+      thirdPromise,
     ])
-      .then(([rows, secMap]) => {
+      .then(([rows, secMap, trdMap]) => {
         if (!alive) return;
         setVerses(rows);
         setSecondaryRuMap(secMap);
+        setThirdMap(trdMap);
         setLoading(false);
       })
       .catch(() => {
@@ -498,6 +536,7 @@ export const ParallelBibleView: React.FC = () => {
     settings.ruTranslation,
     settings.secondaryRuTranslation,
     settings.parallelTranslation,
+    settings.thirdTranslation,
   ]);
 
   // Scholar Mode: automatically fetch Original Biblical Hebrew (OT) or Koine Greek (NT) chapter
@@ -695,21 +734,122 @@ export const ParallelBibleView: React.FC = () => {
     }
   };
 
-  const handleSpeakVerse = async (v: BibleVerseItem, slow = false) => {
+  const handleSpeakVerse = async (v: BibleVerseItem) => {
     playTapSound();
     stopChapterPlayback(false);
+    const useSlow = Boolean(slowNextByVerseRef.current[v.verse]);
+    slowNextByVerseRef.current[v.verse] = !useSlow;
     setSpeakingVerseNum(v.verse);
+    setSpeakingSlow(useSlow);
     setActiveWordIdx(0);
     await speakRussian(v.ruText, {
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
-      slow,
+      slow: useSlow,
       onWordIndex: (idx) => setActiveWordIdx(idx),
       onEnd: () => {
         setSpeakingVerseNum(null);
+        setSpeakingSlow(false);
         setActiveWordIdx(-1);
       },
     });
+  };
+
+  const handleCopyTrilingualVerse = async (v: BibleVerseItem) => {
+    playTapSound();
+    const targetCodes = resolveTrilingualCopyCodes(
+      settings.ruTranslation,
+      settings.parallelTranslation,
+      settings.thirdTranslation
+    );
+
+    const resolveKnownText = (code: string): string | null => {
+      if (code === settings.ruTranslation) {
+        return settings.showStressMarks ? applyStressToSentence(v.ruText) : stripStress(v.ruText);
+      }
+      if (code === settings.secondaryRuTranslation && secondaryRuMap[v.verse]) {
+        return settings.showStressMarks
+          ? applyStressToSentence(secondaryRuMap[v.verse])
+          : stripStress(secondaryRuMap[v.verse]);
+      }
+      if (code === settings.parallelTranslation && v.parallelText) {
+        return ALLOWED_RU_CODES.has(code)
+          ? settings.showStressMarks
+            ? applyStressToSentence(v.parallelText)
+            : stripStress(v.parallelText)
+          : v.parallelText;
+      }
+      if (code === settings.thirdTranslation && thirdMap[v.verse]?.text) {
+        const rawThird = thirdMap[v.verse].text;
+        return ALLOWED_RU_CODES.has(code)
+          ? settings.showStressMarks
+            ? applyStressToSentence(rawThird)
+            : stripStress(rawThird)
+          : rawThird;
+      }
+      const preloaded = getLoadedVerseByCoord(packCoord(v.book, v.chapter, v.verse), code, '');
+      if (preloaded?.ru) {
+        return ALLOWED_RU_CODES.has(code)
+          ? settings.showStressMarks
+            ? applyStressToSentence(preloaded.ru)
+            : stripStress(preloaded.ru)
+          : preloaded.ru;
+      }
+      return null;
+    };
+
+    const resolvedMap = new Map<string, string>();
+    const missingCodes: string[] = [];
+    for (const code of targetCodes) {
+      const hit = resolveKnownText(code);
+      if (hit) resolvedMap.set(code, hit);
+      else missingCodes.push(code);
+    }
+
+    if (missingCodes.length > 0) {
+      const fetched = await fetchVerseMultiTranslation(v.book, v.chapter, v.verse, missingCodes);
+      for (const row of fetched) {
+        resolvedMap.set(
+          row.code,
+          ALLOWED_RU_CODES.has(row.code)
+            ? settings.showStressMarks
+              ? applyStressToSentence(row.text)
+              : stripStress(row.text)
+            : row.text
+        );
+      }
+    }
+
+    const entries = targetCodes
+      .map((code) => ({code, text: resolvedMap.get(code) ?? ''}))
+      .filter((item) => item.text.trim().length > 0);
+
+    const payload = formatMultiLangVerseCopy({
+      book: v.book,
+      chapter: v.chapter,
+      verse: v.verse,
+      entries,
+    });
+
+    if (!payload) return;
+    try {
+      await navigator.clipboard.writeText(payload);
+      setCopiedVerseNum(v.verse);
+      notify(
+        pickL(
+          settings.uiLang,
+          'Copied verse in 3 languages',
+          'Стих скопирован на 3 языках',
+          '已复制三语经文'
+        ),
+        'success'
+      );
+      window.setTimeout(() => {
+        setCopiedVerseNum((cur) => (cur === v.verse ? null : cur));
+      }, 2000);
+    } catch {
+      notify('Could not copy automatically', 'info');
+    }
   };
 
   const handleParallelTrChange = (shortName: string) => {
@@ -766,6 +906,16 @@ export const ParallelBibleView: React.FC = () => {
   }, [verses, onlyAnnotated, annotations]);
 
   const hasSecondRussian = Boolean(settings.secondaryRuTranslation);
+  const hasThirdTranslation = Boolean(settings.thirdTranslation);
+  const activeColsCount = 2 + (hasSecondRussian ? 1 : 0) + (hasThirdTranslation ? 1 : 0);
+  const verseColumnsClass =
+    settings.readerMode !== 'columns'
+      ? 'space-y-2.5'
+      : activeColsCount >= 4
+        ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4'
+        : activeColsCount === 3
+          ? 'grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5'
+          : 'grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6';
 
   return (
     <div className={`space-y-5 ${focusMode ? 'max-w-4xl mx-auto' : ''}`}>
@@ -898,6 +1048,22 @@ export const ParallelBibleView: React.FC = () => {
               {allowedTranslations.map((tr) => (
                 <option key={tr.short_name} value={tr.short_name}>
                   {tr.short_name} · {tr.full_name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Third reading language"
+              value={settings.thirdTranslation}
+              onChange={(e) => updateSettings({thirdTranslation: e.target.value})}
+              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F] max-w-[230px]"
+            >
+              <option value="">
+                {pickL(settings.uiLang, '+ 3rd Language: Off', '+ 3-й язык: Выкл', '+ 第三语言：关闭')}
+              </option>
+              {allowedTranslations.map((tr) => (
+                <option key={tr.short_name} value={tr.short_name}>
+                  +3 {tr.short_name} · {tr.full_name}
                 </option>
               ))}
             </select>
@@ -1699,10 +1865,12 @@ export const ParallelBibleView: React.FC = () => {
                 const saved = srsIds.has(srsId);
                 const isSpeaking = speakingVerseNum === v.verse;
                 const secondRuText = secondaryRuMap[v.verse];
+                const thirdData = thirdMap[v.verse];
                 const originalText = originalMap[v.verse];
                 const highlightStyle = ann?.highlight ? HIGHLIGHT_STYLES[ann.highlight] : null;
                 const isEditingNote = editingNoteKey === coordKey;
                 const isScholarSelected = scholarMode && scholarVerse?.verse === v.verse;
+                const isJumpHighlighted = highlightedJumpVerse === v.verse;
                 const showOrigInCard = scholarMode && showOriginalColumn && Boolean(originalText);
 
                 return (
@@ -1710,7 +1878,9 @@ export const ParallelBibleView: React.FC = () => {
                     id={`bible-verse-${v.verse}`}
                     key={v.verse}
                     className={`rounded-2xl border p-4 sm:p-5 space-y-3 transition ${
-                      isSpeaking
+                      isJumpHighlighted
+                        ? 'border-[#D98A2B] ring-2 ring-[#D98A2B]/45 bg-[#FEF7E2]/70 dark:bg-[#2B2414]/70'
+                        : isSpeaking
                         ? 'border-[#2D6A4F] dark:border-[#66BA93] ring-1 ring-[#2D6A4F]/30 bg-[#F4FAF6] dark:bg-[#15241D]'
                         : isScholarSelected
                         ? 'border-[#2D6A4F]/70 dark:border-[#66BA93]/70 bg-[#FFFDF8] dark:bg-[#18211C] shadow-xs'
@@ -1719,15 +1889,7 @@ export const ParallelBibleView: React.FC = () => {
                         : 'surface-card hover:border-[#D5C9B0] dark:hover:border-[#36473D]'
                     }`}
                   >
-                    <div
-                      className={
-                        settings.readerMode === 'columns'
-                          ? hasSecondRussian
-                            ? 'grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5'
-                            : 'grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6'
-                          : 'space-y-2.5'
-                      }
-                    >
+                    <div className={verseColumnsClass}>
                   {/* Primary Russian Column with Karaoke Highlighting & Optional Phonetics */}
                   <div className="flex items-start gap-2.5">
                     <span className="text-xs font-mono font-bold text-[#2D6A4F] dark:text-[#66BA93] pt-1.5 tabular-nums w-6 shrink-0">
@@ -1874,15 +2036,59 @@ export const ParallelBibleView: React.FC = () => {
                     dir={v.parallelDir ?? 'ltr'}
                     className={`text-[#4F5B52] dark:text-[#B1BDB4] ${
                       settings.readerMode === 'columns'
-                        ? hasSecondRussian
+                        ? activeColsCount >= 3
                           ? 'lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
                           : 'md:border-l md:border-[#EFE7D4] dark:md:border-[#25312A] md:pl-5'
                         : 'pl-8'
-                    } ${PARALLEL_FONT_CLASSES[settings.parallelFontFamily] ?? 'font-serif'}`}
+                    } ${
+                      (settings.parallelTranslation === 'CUV' || settings.parallelTranslation === 'CNV') &&
+                      settings.parallelFontFamily !== 'sans'
+                        ? 'font-[var(--font-cjk)] tracking-wide'
+                        : PARALLEL_FONT_CLASSES[settings.parallelFontFamily] ?? 'font-serif'
+                    }`}
                     style={{fontSize: `${settings.parallelFontSize}px`, lineHeight: 1.65}}
                   >
+                    {hasThirdTranslation && (
+                      <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#8A7D65] dark:text-[#8E9B92] mb-0.5">
+                        {settings.parallelTranslation}
+                      </div>
+                    )}
                     {v.parallelText || '—'}
                   </div>
+
+                  {/* Optional 3rd Language Parallel Column */}
+                  {hasThirdTranslation && (
+                    <div
+                      dir={thirdData?.dir ?? 'ltr'}
+                      className={`text-[#4F5B52] dark:text-[#B1BDB4] ${
+                        settings.readerMode === 'columns'
+                          ? 'lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
+                          : 'pl-8'
+                      } ${
+                        settings.thirdTranslation === 'CUV' || settings.thirdTranslation === 'CNV'
+                          ? settings.parallelFontFamily === 'sans'
+                            ? 'font-sans'
+                            : 'font-[var(--font-cjk)] tracking-wide'
+                          : ALLOWED_RU_CODES.has(settings.thirdTranslation)
+                            ? settings.ruFontFamily === 'serif'
+                              ? 'font-serif'
+                              : 'font-sans'
+                            : PARALLEL_FONT_CLASSES[settings.parallelFontFamily] ?? 'font-serif'
+                      }`}
+                      style={{fontSize: `${settings.parallelFontSize}px`, lineHeight: 1.65}}
+                    >
+                      <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93] mb-0.5">
+                        {settings.thirdTranslation}
+                      </div>
+                      {thirdData?.text
+                        ? ALLOWED_RU_CODES.has(settings.thirdTranslation)
+                          ? settings.showStressMarks
+                            ? applyStressToSentence(thirdData.text)
+                            : stripStress(thirdData.text)
+                          : thirdData.text
+                        : '—'}
+                    </div>
+                  )}
                 </div>
 
                 {/* Original Hebrew (OT) / Koine Greek (NT) Strip when Pro Study Mode is ON */}
@@ -2006,37 +2212,49 @@ export const ParallelBibleView: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => handleSpeakVerse(v, false)}
-                      title={t('bible.listen')}
+                      onClick={() => handleSpeakVerse(v)}
+                      title={pickL(
+                        settings.uiLang,
+                        'Tap: normal · 2nd tap: slow (alternates)',
+                        '1-е нажатие: обычно · 2-е: медленно 0.7×',
+                        '第一次：常速 · 第二次：慢速 0.7×（交替）'
+                      )}
                       aria-label={t('bible.listen')}
-                      className={`p-1.5 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer ${
-                        isSpeaking ? 'text-[#C7791C]' : 'text-[#6B766C] dark:text-[#98A69C]'
+                      className={`p-1.5 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer inline-flex items-center gap-1 ${
+                        isSpeaking
+                          ? speakingSlow
+                            ? 'text-[#C7791C] bg-[#FDF2DF] dark:bg-[#2E2414]'
+                            : 'text-[#2D6A4F] dark:text-[#66BA93] bg-[#E9F5EE] dark:bg-[#142A20]'
+                          : 'text-[#6B766C] dark:text-[#98A69C]'
                       }`}
                     >
                       <Volume2 className="w-4 h-4" />
+                      {isSpeaking && speakingSlow && (
+                        <span className="text-[10px] font-mono font-bold">0.7×</span>
+                      )}
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => handleSpeakVerse(v, true)}
-                      title={t('bible.slow')}
-                      aria-label={t('bible.slow')}
-                      className="p-1.5 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+                      onClick={() => handleCopyTrilingualVerse(v)}
+                      title={pickL(
+                        settings.uiLang,
+                        'Copy verse in 3 languages',
+                        'Копировать стих на 3 языках',
+                        '复制三语经文'
+                      )}
+                      aria-label="Copy verse in 3 languages"
+                      className={`p-1.5 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer ${
+                        copiedVerseNum === v.verse
+                          ? 'text-[#2D6A4F] dark:text-[#66BA93] bg-[#E9F5EE] dark:bg-[#142A20]'
+                          : 'text-[#6B766C] dark:text-[#98A69C]'
+                      }`}
                     >
-                      <Gauge className="w-4 h-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playTapSound();
-                        setShadowVerse(v);
-                      }}
-                      title={t('bible.shadow')}
-                      aria-label={t('bible.shadow')}
-                      className="p-1.5 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
-                    >
-                      <Mic className="w-4 h-4" />
+                      {copiedVerseNum === v.verse ? (
+                        <Check className="w-4 h-4" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
                     </button>
 
                     <button
@@ -2508,6 +2726,7 @@ export const ParallelBibleView: React.FC = () => {
           ruText={cardVerse.ruText}
           enText={cardVerse.parallelText}
           refLabel={formatVerseRef(cardVerse.book, cardVerse.chapter, cardVerse.verse, 'en')}
+          verseCoord={{book: cardVerse.book, chapter: cardVerse.chapter, verse: cardVerse.verse}}
           onClose={() => setCardVerse(null)}
         />
       )}

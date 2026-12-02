@@ -1,6 +1,7 @@
-import React, {useEffect, useRef, useState} from 'react';
-import {Check, Copy, Download, Maximize2, Sparkles, X} from 'lucide-react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {Check, Download, Link2, Maximize2, Sparkles, X} from 'lucide-react';
 import {applyStressToSentence, stripStress} from '../../utils/russianLinguistics';
+import {buildVerseDeepLink, parseVerseRefToCoord} from '../../data/books';
 import {
   CARD_CJK_FONT,
   CARD_SANS_FONT,
@@ -71,6 +72,7 @@ interface VerseCardModalProps {
   ruText: string;
   enText: string;
   refLabel: string;
+  verseCoord?: {book: number; chapter: number; verse: number};
   onClose: () => void;
 }
 
@@ -78,6 +80,7 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
   ruText,
   enText,
   refLabel,
+  verseCoord,
   onClose,
 }) => {
   const {settings, notify} = useApp();
@@ -111,8 +114,8 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
           stressTitle: 'Ударения в русском тексте',
           stressSub: 'Чёткие типографские ударения для чтения вслух',
           download: 'Скачать PNG',
-          copy: 'Копировать текст стиха',
-          copied: 'Скопировано',
+          copyLink: 'Скопировать ссылку на стих',
+          copiedLink: 'Ссылка скопирована',
         }
       : uiLang === 'zh'
         ? {
@@ -127,8 +130,8 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
             stressTitle: '显示俄语重音符号',
             stressSub: '清晰重音标注，方便大声朗读',
             download: '下载高清 PNG',
-            copy: '复制双语经文',
-            copied: '已复制经文',
+            copyLink: '复制经文精准链接',
+            copiedLink: '已复制经文链接',
           }
         : {
             title: 'Verse Card Studio',
@@ -142,9 +145,17 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
             stressTitle: 'Include Russian Stress Marks',
             stressSub: 'Crisp typographic accents for reading aloud',
             download: 'Download High-Res PNG',
-            copy: 'Copy Bilingual Verse',
-            copied: 'Copied Verse Text',
+            copyLink: 'Copy Link to Verse',
+            copiedLink: 'Verse Link Copied',
           };
+
+  const shareLink = useMemo(() => {
+    const resolved = verseCoord ?? parseVerseRefToCoord(refLabel);
+    if (resolved) {
+      return buildVerseDeepLink(resolved.book, resolved.chapter, resolved.verse);
+    }
+    return typeof window !== 'undefined' ? window.location.href : 'https://thewordslovo.web.app';
+  }, [verseCoord, refLabel]);
 
   useEffect(() => {
     let active = true;
@@ -293,12 +304,11 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
     notify(uiLang === 'ru' ? 'Открытка сохранена в PNG' : 'Verse card saved as PNG', 'success');
   };
 
-  const handleCopy = async () => {
-    const payload = `${displayRu}\n${enText}\n— ${refLabel}`;
+  const handleCopyLink = async () => {
     try {
-      await navigator.clipboard.writeText(payload);
+      await navigator.clipboard.writeText(shareLink);
       setCopied(true);
-      notify(uiLang === 'ru' ? 'Стих скопирован' : 'Verse copied to clipboard', 'success');
+      notify(labels.copiedLink, 'success');
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       notify('Could not copy automatically', 'info');
@@ -438,11 +448,11 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handleCopy}
+                onClick={handleCopyLink}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-surface)] text-[var(--slovo-ink)] font-medium hover:border-[var(--slovo-primary)] transition cursor-pointer"
               >
-                {copied ? <Check className="w-4 h-4 text-[var(--slovo-primary)]" /> : <Copy className="w-4 h-4" />}
-                {copied ? labels.copied : labels.copy}
+                {copied ? <Check className="w-4 h-4 text-[var(--slovo-primary)]" /> : <Link2 className="w-4 h-4" />}
+                {copied ? labels.copiedLink : labels.copyLink}
               </button>
             </div>
           </div>

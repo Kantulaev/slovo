@@ -593,7 +593,52 @@ test('Settings persistence sanitizes Bible & Map languages, fonts, and feature t
   const picked = pickNewerSettings(older, newer);
   assert.equal(picked.ruFontSize, 24);
   assert.equal(picked.mapFontSize, 18);
+
+  // Third reading language persists cleanly
+  const withThird = sanitizeAppSettings({thirdTranslation: 'CUV'});
+  assert.equal(withThird.thirdTranslation, 'CUV');
 });
+
+import {
+  BIBLE_BOOKS,
+  buildVerseDeepLink,
+  formatVerseRef as formatBookVerseRef,
+  parseVerseRefToCoord,
+} from '../data/books';
+import {formatMultiLangVerseCopy, resolveTrilingualCopyCodes} from './verseCopy';
+
+test('Trilingual verse copy prefixes localized book names and deep links resolve all 66 books', () => {
+  assert.equal(BIBLE_BOOKS.length, 66);
+  assert.ok(BIBLE_BOOKS.every((b) => b.nameZh.length > 0 && b.nameRu.length > 0 && b.nameEn.length > 0));
+
+  assert.equal(formatBookVerseRef(43, 3, 16, 'zh'), '约翰福音 3:16');
+  assert.equal(formatBookVerseRef(43, 3, 16, 'ruFull'), 'От Иоанна 3:16');
+  assert.equal(formatBookVerseRef(43, 3, 16, 'en'), 'John 3:16');
+
+  assert.deepEqual(resolveTrilingualCopyCodes('BTI', 'BSB', ''), ['BTI', 'BSB', 'CUV']);
+  assert.deepEqual(resolveTrilingualCopyCodes('SYNOD', 'CUV', 'BSB'), ['SYNOD', 'CUV', 'BSB']);
+  assert.deepEqual(resolveTrilingualCopyCodes('NRT', 'BSB', 'CNV'), ['NRT', 'BSB', 'CNV']);
+
+  const formatted = formatMultiLangVerseCopy({
+    book: 43,
+    chapter: 3,
+    verse: 16,
+    entries: [
+      {code: 'BTI', text: 'Ибо так возлюбил Бог мир...'},
+      {code: 'BSB', text: 'For God so loved the world...'},
+      {code: 'CUV', text: '神爱世人...'},
+    ],
+  });
+  assert.match(formatted, /От Иоанна 3:16 — Ибо так возлюбил Бог мир\.\.\./);
+  assert.match(formatted, /John 3:16 — For God so loved the world\.\.\./);
+  assert.match(formatted, /约翰福音 3:16 — 神爱世人\.\.\./);
+
+  const url = buildVerseDeepLink(43, 3, 16, 'https://thewordslovo.web.app');
+  assert.equal(url, 'https://thewordslovo.web.app/?tab=reader&book=43&chapter=3&verse=16');
+  assert.deepEqual(parseVerseRefToCoord('Psalm 23:1'), {book: 19, chapter: 23, verse: 1});
+  assert.deepEqual(parseVerseRefToCoord('约翰福音 3:16'), {book: 43, chapter: 3, verse: 16});
+});
+
 
 
 

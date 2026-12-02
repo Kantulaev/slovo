@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ruTranslation: 'BTI',
   secondaryRuTranslation: '',
   parallelTranslation: 'BSB',
+  thirdTranslation: '',
   readerMode: 'columns',
   showStressMarks: true,
   showPhonetics: true,
@@ -125,6 +126,11 @@ export function sanitizeAppSettings(
       ? raw.parallelTranslation
       : DEFAULT_SETTINGS.parallelTranslation;
 
+  const thirdTr =
+    typeof raw.thirdTranslation === 'string' && CORE_ALLOWED_CODES.has(raw.thirdTranslation)
+      ? raw.thirdTranslation
+      : '';
+
   const ruFontFamily: AppSettings['ruFontFamily'] =
     raw.ruFontFamily === 'sans' || raw.ruFontFamily === 'serif'
       ? raw.ruFontFamily
@@ -174,6 +180,7 @@ export function sanitizeAppSettings(
     ruTranslation: ruTr,
     secondaryRuTranslation: secondaryRuTr,
     parallelTranslation: parallelTr,
+    thirdTranslation: thirdTr,
     readerMode: raw.readerMode === 'stacked' ? 'stacked' : 'columns',
     showStressMarks,
     showPhonetics:

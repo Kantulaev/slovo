@@ -863,6 +863,7 @@ export const LessonPlayer: React.FC<Props> = ({
           ruText={cardVerse.ruText}
           enText={cardVerse.parallelText}
           refLabel={formatVerseRef(cardVerse.book, cardVerse.chapter, cardVerse.verse, 'en')}
+          verseCoord={{book: cardVerse.book, chapter: cardVerse.chapter, verse: cardVerse.verse}}
           onClose={() => setCardVerse(null)}
         />
       )}

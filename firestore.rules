@@ -92,6 +92,7 @@ service cloud.firestore {
       return isOptStr(s.get('ruTranslation', ''), 12)
         && isOptStr(s.get('secondaryRuTranslation', ''), 12)
         && isOptStr(s.get('parallelTranslation', ''), 12)
+        && isOptStr(s.get('thirdTranslation', ''), 12)
         && isOptStr(s.get('mapPrimaryTr', ''), 12)
         && isOptStr(s.get('mapSecondaryTr', ''), 12)
         && isOptStr(s.get('ambientSound', ''), 32)
@@ -120,7 +121,7 @@ service cloud.firestore {
         && s.keys().size() <= 48
         && s.keys().hasOnly([
           'theme', 'uiLang', 'ruTranslation', 'secondaryRuTranslation',
-          'parallelTranslation', 'readerMode', 'showStressMarks', 'showPhonetics',
+          'parallelTranslation', 'thirdTranslation', 'readerMode', 'showStressMarks', 'showPhonetics',
           'soundEffects', 'ambientSound', 'ambientVolume', 'ttsRate',
           'ttsVoiceName', 'dailyXpGoal', 'reminderEnabled', 'reminderTime',
           'ruFontFamily', 'ruFontSize', 'parallelFontFamily', 'parallelFontSize',
