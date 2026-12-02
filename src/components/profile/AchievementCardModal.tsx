@@ -4,6 +4,12 @@ import {useApp} from '../../store/AppContext';
 import {getLevelInfo} from '../../data/progression';
 import {COURSE_NODES} from '../../data/curriculum365';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
+import {
+  CARD_SANS_FONT,
+  CARD_SERIF_FONT,
+  drawStressedTextLine,
+  ensureCardFontsLoaded,
+} from '../../utils/canvasStressText';
 
 interface Props {
   onClose: () => void;
@@ -13,10 +19,21 @@ export const AchievementCardModal: React.FC<Props> = ({onClose}) => {
   const {profile, srsCards, notify} = useApp();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [copied, setCopied] = useState(false);
+  const [fontsEpoch, setFontsEpoch] = useState(0);
 
   const levelInfo = getLevelInfo(profile.xp);
   const completedLessons = Object.values(profile.completedRounds).reduce((s, a) => s + a.length, 0);
   const totalLessons = COURSE_NODES.reduce((s, n) => s + n.lessonsCount, 0);
+
+  useEffect(() => {
+    let active = true;
+    void ensureCardFontsLoaded().then(() => {
+      if (active) setFontsEpoch((n) => n + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -46,21 +63,21 @@ export const AchievementCardModal: React.FC<Props> = ({onClose}) => {
 
     // Brand header
     ctx.fillStyle = '#2D6A4F';
-    ctx.font = 'bold 42px Georgia, serif';
+    ctx.font = `700 42px ${CARD_SERIF_FONT}`;
     ctx.textAlign = 'center';
     ctx.fillText('SLOVO · Russian via Living Scripture', w / 2, 155);
 
     ctx.fillStyle = '#8A6F4E';
-    ctx.font = '600 26px system-ui, -apple-system, sans-serif';
+    ctx.font = `600 26px ${CARD_SANS_FONT}`;
     ctx.fillText('MILESTONE CERTIFICATE', w / 2, 206);
 
     // Learner display name & Rank
     ctx.fillStyle = '#1E2721';
-    ctx.font = 'bold 68px Georgia, serif';
+    ctx.font = `700 68px ${CARD_SERIF_FONT}`;
     ctx.fillText(profile.displayName.slice(0, 26), w / 2, 330);
 
     ctx.fillStyle = '#2D6A4F';
-    ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
+    ctx.font = `700 34px ${CARD_SANS_FONT}`;
     ctx.fillText(`Level ${levelInfo.level} · ${levelInfo.rank.titleEn}`, w / 2, 392);
 
     // 4 Stat Cards
@@ -89,29 +106,32 @@ export const AchievementCardModal: React.FC<Props> = ({onClose}) => {
       ctx.stroke();
 
       ctx.fillStyle = '#6B766C';
-      ctx.font = 'bold 22px system-ui, -apple-system, sans-serif';
+      ctx.font = `700 22px ${CARD_SANS_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillText(st.label, x + cardW / 2, y + 54);
 
       ctx.fillStyle = col === 1 && row === 0 ? '#C7791C' : '#2D6A4F';
-      ctx.font = 'bold 52px Georgia, serif';
+      ctx.font = `700 52px ${CARD_SERIF_FONT}`;
       ctx.fillText(st.value, x + cardW / 2, y + 118);
     });
 
     // Scripture Motto
     ctx.fillStyle = '#2D6A4F';
-    ctx.font = 'italic 34px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('«В нача́ле всего́ бы́ло Сло́во»', w / 2, 888);
+    ctx.font = `italic 34px ${CARD_SERIF_FONT}`;
+    drawStressedTextLine(ctx, '«В нача́ле всего́ бы́ло Сло́во»', w / 2, 888, 34, {
+      align: 'center',
+      italic: true,
+    });
 
     ctx.fillStyle = '#6B766C';
-    ctx.font = '26px system-ui, -apple-system, sans-serif';
+    ctx.font = `26px ${CARD_SANS_FONT}`;
+    ctx.textAlign = 'center';
     ctx.fillText('“In the beginning was the Word” · John 1:1', w / 2, 938);
 
     ctx.fillStyle = '#9A8F7D';
     ctx.font = '600 22px monospace';
     ctx.fillText(`Friend Code: ${profile.friendCode}`, w / 2, 996);
-  }, [profile, levelInfo, completedLessons, totalLessons, srsCards.length]);
+  }, [profile, levelInfo, completedLessons, totalLessons, srsCards.length, fontsEpoch]);
 
   const handleDownload = () => {
     playCorrectSound();

@@ -433,6 +433,96 @@ test('LexiconEntryCard parses nested Hebrew BDB HTML (<ol><li> without </li>) cl
   assert.ok(parsedYhwh.senseNodes[0]?.text.includes('Yahweh'));
 });
 
+import {
+  extractStressAnchors,
+  splitAccentClusters,
+  wrapCanvasTextClean,
+  resolveVerseCardLayout,
+  type TextMeasureContext,
+} from './canvasStressText';
+
+test('Canvas stress extractor & adaptive verse card layout avoid glyph gaps and eliminate dead whitespace', () => {
+  const sample = '«И согласи́лись с э́тим сыны́ Га́да, Я́хве»';
+  const {clean, anchors} = extractStressAnchors(sample);
+  assert.equal(clean, '«И согласились с этим сыны Гада, Яхве»');
+  assert.ok(!clean.includes('\u0301'));
+  assert.deepEqual(
+    anchors.map((a) => clean.slice(a.start, a.end)),
+    ['и', 'э', 'ы', 'а', 'Я']
+  );
+
+  // Cluster splitting keeps combining acute attached to base vowel
+  const clusters = splitAccentClusters('Сло́во');
+  assert.equal(clusters.length, 5);
+  assert.equal(clusters[2], 'о\u0301');
+
+  // Fake monospaced canvas measure context parsing px font size from ctx.font
+  const fakeCtx: TextMeasureContext = {
+    font: '600 48px Literata',
+    measureText(text: string) {
+      const m = /(\d+)px/.exec(this.font);
+      const px = m ? Number(m[1]) : 30;
+      // Deliberately penalize unstripped \u0301 if any leaked in, to prove clean wrapping strips it
+      const extra = /\u0301/.test(text) ? 9999 : 0;
+      return {width: text.length * px * 0.52 + extra};
+    },
+  };
+
+  const wrapped = wrapCanvasTextClean(
+    fakeCtx,
+    '«И согласи́лись с э́тим сыны́ Га́да и Руви́ма: «Сде́лаем всё так, как повеле́л нам, раба́м твои́м, Я́хве:»',
+    884
+  );
+  assert.ok(wrapped.length >= 2 && wrapped.length <= 4);
+  assert.ok(wrapped.every((l) => l.includes('\u0301')));
+
+  // Short / medium verse (Numbers 32:31) picks compact landscape proportions instead of padded 1080x1080
+  const mediumAuto = resolveVerseCardLayout(fakeCtx, {
+    ruText:
+      '«И согласи́лись с э́тим сыны́ Га́да и Руви́ма: «Сде́лаем всё так, как повеле́л нам, раба́м твои́м, Я́хве:»',
+    enText:
+      'The Gadites and Reubenites replied, “As Yahweh has spoken to your servants, so we will do.',
+    format: 'auto',
+  });
+  assert.equal(mediumAuto.width, 1080);
+  assert.ok(mediumAuto.height >= 600 && mediumAuto.height <= 860);
+  assert.equal(mediumAuto.formatLabel, 'Wide');
+  assert.ok(mediumAuto.ru0Baseline - mediumAuto.ruTopOverhang >= mediumAuto.headerBottom + 36);
+
+  // Long verse grows cleanly and never overlaps footer even in forced 1:1 square
+  const longTextRu = 'Госпо́дь повеле́л наро́ду Своему́ помни́ть за́поведи, соблюда́ть зако́н, твори́ть правду и ми́лость на вся́ком ме́сте во все дни жи́зни и́х, что́бы благослове́ние покои́лось на до́ме и насле́дии и́х наве́ки, а́минь. '.repeat(3);
+  const longTextEn = 'Yahweh commanded His people to remember the statutes, keep the law, and practice righteousness and mercy everywhere all their days. '.repeat(3);
+
+  const longAuto = resolveVerseCardLayout(fakeCtx, {
+    ruText: longTextRu,
+    enText: longTextEn,
+    format: 'auto',
+  });
+  assert.ok(longAuto.height > 1000 && longAuto.height <= 1560);
+  const lastEnBase =
+    longAuto.ru0Baseline +
+    (longAuto.ruLines.length - 1) * longAuto.ruLineHeight +
+    longAuto.gapAboveDivider +
+    longAuto.gapBelowDivider +
+    (longAuto.enLines.length - 1) * longAuto.enLineHeight;
+  assert.ok(lastEnBase < longAuto.footerTop);
+
+  const longSquare = resolveVerseCardLayout(fakeCtx, {
+    ruText: longTextRu,
+    enText: longTextEn,
+    format: 'square',
+  });
+  assert.equal(longSquare.height, 1080);
+  const lastEnBaseSq =
+    longSquare.ru0Baseline +
+    (longSquare.ruLines.length - 1) * longSquare.ruLineHeight +
+    longSquare.gapAboveDivider +
+    longSquare.gapBelowDivider +
+    (longSquare.enLines.length - 1) * longSquare.enLineHeight;
+  assert.ok(lastEnBaseSq < longSquare.footerTop);
+});
+
+
 
 
 
