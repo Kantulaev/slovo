@@ -4,6 +4,7 @@ import {db} from '../db/dexieDb';
 import {SEED_MAP} from '../data/seedVerses';
 import {BibleVerseItem, BollsDictEntry, BollsTranslationMeta, VerseCoord} from '../types';
 import {detectTextDirection, parseBollsVerseHtml} from '../utils/htmlParser';
+import {normalizeLexiconDivineNames} from '../components/reader/LexiconEntryCard';
 import {
   chapterKey,
   loadOfflineBible,
@@ -565,6 +566,16 @@ export async function fetchRandomVerse(
 }
 
 /** GET /dictionary-definition/{dict}/{query}/ (checks offline IndexedDB first, preserves BDBT HTML structure) */
+function cleanDictEntry(entry: BollsDictEntry): BollsDictEntry {
+  return {
+    ...entry,
+    definition: normalizeLexiconDivineNames(entry.definition),
+    transliteration: normalizeLexiconDivineNames(entry.transliteration),
+    pronunciation: normalizeLexiconDivineNames(entry.pronunciation),
+    short_definition: normalizeLexiconDivineNames(entry.short_definition),
+  };
+}
+
 export async function fetchDictionaryDefinition(
   dict: 'BDBT' | string,
   query: string
@@ -574,7 +585,7 @@ export async function fetchDictionaryDefinition(
 
   const v2Key = `${dict}:v2:${cleanQ.toLowerCase()}`;
   const localExact = await db.offlineDictEntries.get(v2Key);
-  if (localExact) return [localExact.entry];
+  if (localExact) return [cleanDictEntry(localExact.entry)];
 
   try {
     const res = await fetchWithTimeout(
@@ -585,14 +596,16 @@ export async function fetchDictionaryDefinition(
     if (!res.ok) return [];
     const data = await res.json();
     if (!Array.isArray(data)) return [];
-    const entries: BollsDictEntry[] = data.slice(0, 6).map((item: Record<string, string>) => ({
-      topic: item.topic || cleanQ,
-      definition: (item.definition || '').trim(),
-      lexeme: item.lexeme,
-      transliteration: item.transliteration,
-      pronunciation: item.pronunciation,
-      short_definition: item.short_definition,
-    }));
+    const entries: BollsDictEntry[] = data.slice(0, 6).map((item: Record<string, string>) =>
+      cleanDictEntry({
+        topic: item.topic || cleanQ,
+        definition: (item.definition || '').trim(),
+        lexeme: item.lexeme,
+        transliteration: item.transliteration,
+        pronunciation: item.pronunciation,
+        short_definition: item.short_definition,
+      })
+    );
     if (entries.length > 0) {
       db.offlineDictEntries
         .bulkPut(
@@ -608,7 +621,7 @@ export async function fetchDictionaryDefinition(
     return entries;
   } catch {
     const legacy = await db.offlineDictEntries.get(`${dict}:${cleanQ.toLowerCase()}`);
-    return legacy ? [legacy.entry] : [];
+    return legacy ? [cleanDictEntry(legacy.entry)] : [];
   }
 }
 

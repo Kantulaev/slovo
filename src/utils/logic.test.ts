@@ -415,6 +415,22 @@ test('LexiconEntryCard parses nested Hebrew BDB HTML (<ol><li> without </li>) cl
   assert.equal(parsedGr.senseNodes[0].text, 'of speech');
   assert.equal(parsedGr.senseNodes[0].children[0].label, 'a.');
   assert.ok(!parsedGr.fields.some((f) => /TDNT/i.test(f.label)));
+
+  const parsedYhwh = parseLexiconEntry(
+    {
+      topic: 'H3068',
+      lexeme: 'יְהוָה',
+      transliteration: 'Yᵉhôvâh',
+      pronunciation: 'yeh-ho-vaw',
+      short_definition: 'Jehovah',
+      definition: '<b>Phonetic:</b> yeh-ho-vaw <b>Definition:</b> <ol><li>Jehovah = "the existing One"</li><li>the proper name of the one true God</li></ol>',
+    },
+    {phonetic: 'Phonetic', pos: 'Part of Speech', origin: 'Root'}
+  );
+  assert.equal(parsedYhwh.translit, 'Yahweh');
+  assert.equal(parsedYhwh.shortMeaning, 'Yahweh');
+  assert.ok(parsedYhwh.fields.some((f) => f.value.includes('yah-weh')));
+  assert.ok(parsedYhwh.senseNodes[0]?.text.includes('Yahweh'));
 });
 
 

@@ -165,13 +165,25 @@ function addConciseField(
   }
 }
 
+export function normalizeLexiconDivineNames(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/Yᵉhôvâh|Yᵉhovâh|Yᵉhovih|Yehovah|Yehovih/gi, 'Yahweh')
+    .replace(/yeh-ho-vaw|yeh-ho-vee/gi, 'yah-weh')
+    .replace(/\bJehovah-([a-z]+)/gi, 'Yahweh-$1')
+    .replace(/\bJehov(?:ah|ih)\b/gi, 'Yahweh')
+    .replace(/\bthe LORD\b/g, 'Yahweh')
+    .replace(/\bLORD\b/g, 'Yahweh');
+}
+
 export function parseLexiconEntry(
   entry: BollsDictEntry,
   labels: Record<'phonetic' | 'pos' | 'origin', string>
 ): ParsedLexiconEntry {
   const headword = (entry.lexeme || entry.topic || '').trim();
-  const translit = (entry.transliteration || entry.pronunciation || '').trim();
-  const rawDef = entry.definition || '';
+  const translit = normalizeLexiconDivineNames(entry.transliteration || entry.pronunciation || '').trim();
+  const rawDef = normalizeLexiconDivineNames(entry.definition || '');
+  const cleanShortDef = normalizeLexiconDivineNames(entry.short_definition || '');
   const hasHtml = /<[a-z!/]/i.test(rawDef);
 
   const fields: ParsedLexiconField[] = [];
@@ -328,7 +340,7 @@ export function parseLexiconEntry(
   }
 
   // Pick a genuinely meaningful primary meaning (filter Bolls KJV artifacts like "[idiom] common")
-  const rawShort = decodeEntities(entry.short_definition || '').replace(/\s+/g, ' ').trim();
+  const rawShort = decodeEntities(cleanShortDef).replace(/\s+/g, ' ').trim();
   const isNoisyShort = !rawShort || /^\[/.test(rawShort) || /^[+X]\s/.test(rawShort);
   const firstSenseText = senseNodes[0]?.text || '';
   const firstChildSummary = senseNodes[0]?.children
