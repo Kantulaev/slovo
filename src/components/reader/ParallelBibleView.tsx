@@ -1497,18 +1497,18 @@ export const ParallelBibleView: React.FC = () => {
           </div>
         )}
 
-        {/* Collapsible Independent Typography Controls */}
+        {/* Collapsible Independent Typography Controls (3 Languages) */}
         {showTypography && (
-          <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div className="space-y-2">
               <div className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
-                Russian Text ({settings.ruTranslation})
+                1 · {settings.ruTranslation}
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <select
                   value={settings.ruFontFamily}
                   onChange={(e) => updateSettings({ruFontFamily: e.target.value})}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18]"
+                  className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] max-w-[165px]"
                 >
                   {RU_FONT_OPTIONS.map((f) => (
                     <option key={f.id} value={f.id}>
@@ -1516,15 +1516,15 @@ export const ParallelBibleView: React.FC = () => {
                     </option>
                   ))}
                 </select>
-                <label className="flex items-center gap-2 flex-1">
-                  <span className="tabular-nums w-10">{settings.ruFontSize}px</span>
+                <label className="flex items-center gap-2 flex-1 min-w-0">
+                  <span className="tabular-nums w-9 shrink-0">{settings.ruFontSize}px</span>
                   <input
                     type="range"
                     min={15}
                     max={30}
                     value={settings.ruFontSize}
                     onChange={(e) => updateSettings({ruFontSize: Number(e.target.value)})}
-                    className="flex-1 accent-[#2D6A4F]"
+                    className="flex-1 min-w-0 accent-[#2D6A4F]"
                   />
                 </label>
               </div>
@@ -1532,9 +1532,9 @@ export const ParallelBibleView: React.FC = () => {
 
             <div className="space-y-2">
               <div className="font-semibold text-[#C7791C] dark:text-[#E7AD56]">
-                Parallel Text ({settings.parallelTranslation})
+                2 · {settings.parallelTranslation === 'NONE' ? 'Off' : settings.parallelTranslation}
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <select
                   value={settings.parallelFontFamily}
                   onChange={(e) =>
@@ -1542,7 +1542,7 @@ export const ParallelBibleView: React.FC = () => {
                       parallelFontFamily: e.target.value,
                     })
                   }
-                  className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18]"
+                  className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] max-w-[165px]"
                 >
                   <optgroup label="English / Latin">
                     {EN_FONT_OPTIONS.map((f) => (
@@ -1559,15 +1559,65 @@ export const ParallelBibleView: React.FC = () => {
                     ))}
                   </optgroup>
                 </select>
-                <label className="flex items-center gap-2 flex-1">
-                  <span className="tabular-nums w-10">{settings.parallelFontSize}px</span>
+                <label className="flex items-center gap-2 flex-1 min-w-0">
+                  <span className="tabular-nums w-9 shrink-0">{settings.parallelFontSize}px</span>
                   <input
                     type="range"
                     min={14}
                     max={28}
                     value={settings.parallelFontSize}
                     onChange={(e) => updateSettings({parallelFontSize: Number(e.target.value)})}
-                    className="flex-1 accent-[#D98A2B]"
+                    className="flex-1 min-w-0 accent-[#D98A2B]"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="font-semibold text-[#3B82A6] dark:text-[#6EB5D9]">
+                3 · {settings.thirdTranslation || 'Off'}
+              </div>
+              <div className="flex items-center gap-2.5">
+                <select
+                  value={settings.thirdFontFamily}
+                  onChange={(e) =>
+                    updateSettings({
+                      thirdFontFamily: e.target.value,
+                    })
+                  }
+                  className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] max-w-[165px]"
+                >
+                  <optgroup label="中文 (Chinese)">
+                    {ZH_FONT_OPTIONS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="English / Latin">
+                    {EN_FONT_OPTIONS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Русский (Russian)">
+                    {RU_FONT_OPTIONS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+                <label className="flex items-center gap-2 flex-1 min-w-0">
+                  <span className="tabular-nums w-9 shrink-0">{settings.thirdFontSize}px</span>
+                  <input
+                    type="range"
+                    min={14}
+                    max={28}
+                    value={settings.thirdFontSize}
+                    onChange={(e) => updateSettings({thirdFontSize: Number(e.target.value)})}
+                    className="flex-1 min-w-0 accent-[#3B82A6]"
                   />
                 </label>
               </div>
@@ -2180,18 +2230,17 @@ export const ParallelBibleView: React.FC = () => {
                         settings.readerMode === 'columns'
                           ? 'lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
                           : 'pl-8'
-                      } ${
-                        settings.thirdTranslation === 'CUV' || settings.thirdTranslation === 'CNV'
-                          ? settings.parallelFontFamily === 'sans'
-                            ? 'font-sans'
-                            : 'font-[var(--font-cjk)] tracking-wide'
-                          : ALLOWED_RU_CODES.has(settings.thirdTranslation)
-                            ? settings.ruFontFamily === 'serif'
-                              ? 'font-serif'
-                              : 'font-sans'
-                            : PARALLEL_FONT_CLASSES[settings.parallelFontFamily] ?? 'font-serif'
                       }`}
-                      style={{fontSize: `${settings.parallelFontSize}px`, lineHeight: 1.65}}
+                      style={{
+                        fontSize: `${settings.thirdFontSize}px`,
+                        lineHeight: 1.65,
+                        fontFamily: getFontCssFamily(
+                          settings.thirdFontFamily,
+                          settings.thirdTranslation === 'CUV' || settings.thirdTranslation === 'CNV'
+                            ? 'cjk'
+                            : 'serif'
+                        ),
+                      }}
                     >
                       <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93] mb-0.5">
                         {settings.thirdTranslation}

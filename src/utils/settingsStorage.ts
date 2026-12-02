@@ -49,6 +49,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ruFontSize: 20,
   parallelFontFamily: 'serif',
   parallelFontSize: 18,
+  thirdFontFamily: 'cjk',
+  thirdFontSize: 18,
   uiScale: 'normal',
   selectedCompanion3D: 'david',
   equippedArtifacts: ['olive_wreath'],
@@ -160,6 +162,13 @@ export function sanitizeAppSettings(
       ? raw.parallelFontFamily
       : DEFAULT_SETTINGS.parallelFontFamily;
 
+  const thirdFontFamily: string =
+    typeof raw.thirdFontFamily === 'string' &&
+    raw.thirdFontFamily.length > 0 &&
+    raw.thirdFontFamily.length <= 32
+      ? raw.thirdFontFamily
+      : DEFAULT_SETTINGS.thirdFontFamily;
+
   const showStressMarks =
     typeof raw.showStressMarks === 'boolean' ? raw.showStressMarks : DEFAULT_SETTINGS.showStressMarks;
 
@@ -239,6 +248,10 @@ export function sanitizeAppSettings(
     parallelFontFamily,
     parallelFontSize: Math.round(
       clampNum(raw.parallelFontSize, 14, 28, DEFAULT_SETTINGS.parallelFontSize)
+    ),
+    thirdFontFamily,
+    thirdFontSize: Math.round(
+      clampNum(raw.thirdFontSize, 14, 28, DEFAULT_SETTINGS.thirdFontSize)
     ),
     uiScale:
       raw.uiScale === 'comfortable' || raw.uiScale === 'large' || raw.uiScale === 'normal'

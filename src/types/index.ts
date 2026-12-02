@@ -236,6 +236,8 @@ export interface AppSettings {
   ruFontSize: number;
   parallelFontFamily: string;
   parallelFontSize: number;
+  thirdFontFamily: string;
+  thirdFontSize: number;
   uiScale: 'normal' | 'comfortable' | 'large';
   selectedCompanion3D: Companion3DId;
   equippedArtifacts: Artifact3DId[];

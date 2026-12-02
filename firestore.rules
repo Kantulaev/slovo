@@ -103,7 +103,8 @@ service cloud.firestore {
         && isOptStr(s.get('reminderTime', ''), 10)
         && isOptStr(s.get('ttsVoiceName', ''), 120)
         && isOptStr(s.get('ruFontFamily', 'serif'), 32)
-        && isOptStr(s.get('parallelFontFamily', 'serif'), 32);
+        && isOptStr(s.get('parallelFontFamily', 'serif'), 32)
+        && isOptStr(s.get('thirdFontFamily', 'cjk'), 32);
     }
 
     function isValidSettingsNumbersAndLists(s) {
@@ -112,6 +113,7 @@ service cloud.firestore {
         && isOptNum(s.get('dailyXpGoal', 5), 5, 2000)
         && isOptNum(s.get('ruFontSize', 12), 12, 36)
         && isOptNum(s.get('parallelFontSize', 12), 12, 36)
+        && isOptNum(s.get('thirdFontSize', 18), 12, 36)
         && isOptNum(s.get('chapterSpeed', 1), 0.5, 2.0)
         && isOptNum(s.get('mapFontSize', 12), 12, 32)
         && isOptNum(s.get('mapSelectedBook', 0), 0, 66)
@@ -129,6 +131,7 @@ service cloud.firestore {
           'soundEffects', 'ambientSound', 'ambientVolume', 'ttsRate',
           'ttsVoiceName', 'dailyXpGoal', 'reminderEnabled', 'reminderTime',
           'ruFontFamily', 'ruFontSize', 'parallelFontFamily', 'parallelFontSize',
+          'thirdFontFamily', 'thirdFontSize',
           'uiScale', 'selectedCompanion3D', 'equippedArtifacts', 'readerPalette',
           'scholarMode', 'showOriginalColumn', 'syllableMode', 'dimKnownWords',
           'onlyAnnotated', 'chapterSpeed', 'loopVerse', 'showToughWords',
