@@ -85,57 +85,40 @@ export const BibleMapView: React.FC = () => {
     };
   }, [settings.ruTranslation, settings.parallelTranslation]);
 
-  // Listen for Esc or native browser fullscreen changes & keep Leaflet viewport synced
+  // Listen for Esc to exit expanded TV mode cleanly
   useEffect(() => {
-    const onFsChange = () => {
-      if (!document.fullscreenElement && isExpanded) {
-        setIsExpanded(false);
-      }
-      window.setTimeout(() => mapRef.current?.invalidateSize(), 60);
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isExpanded) {
         setIsExpanded(false);
       }
     };
-    document.addEventListener('fullscreenchange', onFsChange);
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('fullscreenchange', onFsChange);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [isExpanded]);
 
-  // Observe container resize so Leaflet never renders blank/black after fullscreen transitions
+  // Observe container resize so Leaflet never renders blank after expand/collapse
   useEffect(() => {
     const el = mapContainerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
-      mapRef.current?.invalidateSize();
+      mapRef.current?.invalidateSize({pan: false});
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, [loading]);
 
-  const toggleExpandMap = async () => {
+  const toggleExpandMap = () => {
     playTapSound();
-    const next = !isExpanded;
-    setIsExpanded(next);
-    try {
-      if (next && mapWrapperRef.current?.requestFullscreen && !document.fullscreenElement) {
-        await mapWrapperRef.current.requestFullscreen();
-      } else if (!next && document.fullscreenElement) {
-        await document.exitFullscreen();
-      }
-    } catch {
-      // CSS fixed-inset fullscreen fallback still expands cleanly on Safari/iOS/TV
-    }
-    window.setTimeout(() => mapRef.current?.invalidateSize(), 120);
+    setIsExpanded((prev) => !prev);
   };
 
-  // Trigger Leaflet layout recalculation when fullscreen state toggles
+  // Trigger Leaflet layout recalculation when expand state toggles
   useEffect(() => {
-    const t = window.setTimeout(() => mapRef.current?.invalidateSize(), 140);
+    const t = window.setTimeout(() => {
+      mapRef.current?.invalidateSize({pan: false});
+    }, 60);
     return () => window.clearTimeout(t);
   }, [isExpanded]);
 
@@ -607,13 +590,13 @@ export const BibleMapView: React.FC = () => {
         ref={mapWrapperRef}
         className={
           isExpanded
-            ? 'fixed inset-0 z-50 w-screen h-screen bg-[#E8EFEA] dark:bg-[#19221D]'
+            ? 'fixed inset-0 z-[9999] bg-[#E8EFEA] dark:bg-[#19221D]'
             : 'relative rounded-3xl overflow-hidden border border-[#E7DEC9] dark:border-[#2C3A32] shadow-md h-[420px] sm:h-[520px]'
         }
       >
         <div
           ref={mapContainerRef}
-          className={isExpanded ? 'w-screen h-screen z-0' : 'w-full h-full z-0'}
+          className="w-full h-full z-0"
         />
 
         {/* Legend Overlay */}
