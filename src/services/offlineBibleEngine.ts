@@ -3,7 +3,7 @@ import {BUNDLED_TRANSLATION_CODES} from '../config/translations';
 import {BOOK_MAP} from '../data/books';
 import {SEED_MAP} from '../data/seedVerses';
 import {parseBollsVerseHtml} from '../utils/htmlParser';
-import {preloadRuNlpIndex, preloadRuStudyPack} from './ruNlpEngine';
+import {preloadRuAdaptiveCourse, preloadRuNlpIndex, preloadRuStudyPack} from './ruNlpEngine';
 
 export const BUNDLED_BIBLE_CODES = BUNDLED_TRANSLATION_CODES;
 
@@ -289,6 +289,7 @@ export function warmupOfflineBibleEngine(
     void loadStrongsIndex();
     void preloadRuNlpIndex(manifestHashes?.['/data/ru-nlp-index.json.gz']);
     void preloadRuStudyPack(manifestHashes?.['/data/ru-study-pack.json.gz']);
+    void preloadRuAdaptiveCourse(manifestHashes?.['/data/ru-adaptive-course.json.gz']);
   };
   const win = window as unknown as {requestIdleCallback?: (cb: () => void, opts?: {timeout: number}) => void};
   if (typeof win.requestIdleCallback === 'function') {

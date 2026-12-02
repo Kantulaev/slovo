@@ -172,10 +172,17 @@ export interface RuStudyPackPayload {
   xrefs: Record<string, number[]>;
 }
 
+export interface RuAdaptiveCoursePayload {
+  v: number;
+  nodes: Record<string, Array<[number, number, number]>>;
+}
+
 let nlpCache: RuNlpIndexPayload | null = null;
 let inflightLoad: Promise<RuNlpIndexPayload | null> | null = null;
 let studyPackCache: RuStudyPackPayload | null = null;
 let inflightStudyPackLoad: Promise<RuStudyPackPayload | null> | null = null;
+let adaptiveCourseCache: RuAdaptiveCoursePayload | null = null;
+let inflightAdaptiveCourseLoad: Promise<RuAdaptiveCoursePayload | null> | null = null;
 
 export function setRuNlpIndexData(payload: RuNlpIndexPayload): void {
   nlpCache = payload;
@@ -183,6 +190,10 @@ export function setRuNlpIndexData(payload: RuNlpIndexPayload): void {
 
 export function setRuStudyPackData(payload: RuStudyPackPayload): void {
   studyPackCache = payload;
+}
+
+export function setRuAdaptiveCourseData(payload: RuAdaptiveCoursePayload): void {
+  adaptiveCourseCache = payload;
 }
 
 async function fetchGzJsonAsset<T>(url: string, versionHash?: string): Promise<T | null> {
@@ -330,6 +341,26 @@ export function getCorpusClozeDrills(): CorpusClozeRaw[] {
 
 export function getCorpusMannaPool(): CorpusMannaRaw[] {
   return studyPackCache?.manna ?? [];
+}
+
+export async function preloadRuAdaptiveCourse(versionHash?: string): Promise<RuAdaptiveCoursePayload | null> {
+  if (adaptiveCourseCache) return adaptiveCourseCache;
+  if (inflightAdaptiveCourseLoad) return inflightAdaptiveCourseLoad;
+
+  inflightAdaptiveCourseLoad = fetchGzJsonAsset<RuAdaptiveCoursePayload>(
+    '/data/ru-adaptive-course.json.gz',
+    versionHash
+  ).then((parsed) => {
+    if (parsed) adaptiveCourseCache = parsed;
+    inflightAdaptiveCourseLoad = null;
+    return parsed;
+  });
+
+  return inflightAdaptiveCourseLoad;
+}
+
+export function getAdaptiveNodeVerses(nodeId: string): Array<[number, number, number]> | null {
+  return adaptiveCourseCache?.nodes[nodeId] ?? null;
 }
 
 export function getCrossTestamentCoords(

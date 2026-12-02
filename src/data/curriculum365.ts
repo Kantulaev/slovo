@@ -1,5 +1,6 @@
 import {CEFRLevel, CourseNodeDef, MiniGameId, VerseCoord} from '../types';
 import {ALL_GAME_IDS} from './gamesCatalog';
+import {getAdaptiveNodeVerses} from '../services/ruNlpEngine';
 
 /**
  * Enriched Duolingo-style Scripture Curriculum across 6 CEFR Levels (A0 -> C1).
@@ -605,14 +606,15 @@ export const LESSON_STEPS_COUNT = 10;
  */
 export function getNodeRounds(node: CourseNodeDef): VerseCoord[][] {
   const count = node.lessonsCount;
-  const total = node.verses.length;
+  const activeVerses = getAdaptiveNodeVerses(node.id) ?? node.verses;
+  const total = activeVerses.length;
   const base = Math.floor(total / count);
   const rem = total % count;
   const rounds: VerseCoord[][] = [];
   let cursor = 0;
   for (let r = 0; r < count; r++) {
     const size = base + (r < rem ? 1 : 0);
-    rounds.push(node.verses.slice(cursor, cursor + size));
+    rounds.push(activeVerses.slice(cursor, cursor + size));
     cursor += size;
   }
   return rounds;

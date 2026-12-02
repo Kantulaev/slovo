@@ -1,6 +1,6 @@
 {
-  "version": "6484e5de4df3",
-  "generatedAt": 1796198378,
+  "version": "1157613ef5d4",
+  "generatedAt": 1796198687,
   "files": {
     "bibles/BSB.json.gz": {
       "hash": "bd46a73dcd",
@@ -33,6 +33,10 @@
     "bibles/WLCa.json.gz": {
       "hash": "44687f2b26",
       "kb": 1940.0
+    },
+    "ru-adaptive-course.json.gz": {
+      "hash": "72ba3096e1",
+      "kb": 2.4
     },
     "ru-nlp-index.json.gz": {
       "hash": "403181b7b7",

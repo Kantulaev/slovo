@@ -6,6 +6,8 @@ import path from 'node:path';
 import {
   setRuNlpIndexData,
   setRuStudyPackData,
+  setRuAdaptiveCourseData,
+  getAdaptiveNodeVerses,
   getRuMorph,
   getRuContextualSynonyms,
   getRuAutoStrongs,
@@ -13,6 +15,7 @@ import {
   getCrossTestamentCoords,
   RuNlpIndexPayload,
   RuStudyPackPayload,
+  RuAdaptiveCoursePayload,
 } from './ruNlpEngine';
 import {analyzeRussianWordForm} from '../utils/russianGrammar';
 import {getExpandedSlavonicEntries, findSynonymsAntonyms} from '../utils/russianPhonetics';
@@ -73,4 +76,13 @@ test('Russian NLP corpus index: pymorphy3 morph, SVD synonyms, Slavonic bridge, 
 
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   assert.ok(typeof manifest.version === 'string' && manifest.files['bibles/BTI.json.gz']);
+
+  // 6. Adaptive A0 -> C1 Course Generator
+  const courseGzPath = path.resolve(process.cwd(), 'public/data/ru-adaptive-course.json.gz');
+  assert.ok(fs.existsSync(courseGzPath));
+  const coursePayload = JSON.parse(zlib.gunzipSync(fs.readFileSync(courseGzPath)).toString('utf8')) as RuAdaptiveCoursePayload;
+  setRuAdaptiveCourseData(coursePayload);
+  assert.equal(Object.keys(coursePayload.nodes).length, 28);
+  assert.ok((getAdaptiveNodeVerses('a0-0')?.length ?? 0) >= 15);
+  assert.ok((getAdaptiveNodeVerses('c1-3')?.length ?? 0) >= 20);
 });
