@@ -1,4 +1,5 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
+import {ErrorBoundary} from '../common/ErrorBoundary';
 import {AnimatePresence, motion} from 'framer-motion';
 import {
   Anchor,
@@ -45,7 +46,10 @@ import {fireChestConfetti} from '../../utils/celebrationFx';
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
 import {AnimatedMascot} from '../avatar/AnimatedMascot';
-import {BiblicalThreeScene, COMPANIONS_3D} from '../three/BiblicalThreeScene';
+import {COMPANIONS_3D} from '../../data/companionsCatalog';
+const BiblicalThreeScene = lazy(() =>
+  import('../three/BiblicalThreeScene').then((m) => ({default: m.BiblicalThreeScene}))
+);
 import {LessonPlayer} from './LessonPlayer';
 import {MistakeBankView} from './MistakeBankView';
 import {SrsReviewView} from './SrsReviewView';
@@ -423,7 +427,11 @@ export const CoursePathView: React.FC = () => {
               exit={{opacity: 0, height: 0}}
               className="overflow-hidden"
             >
-              <BiblicalThreeScene />
+              <ErrorBoundary name="3D Sanctuary">
+                <Suspense fallback={<div className="h-64 rounded-2xl skeleton-shimmer" />}>
+                  <BiblicalThreeScene />
+                </Suspense>
+              </ErrorBoundary>
             </motion.div>
           )}
         </AnimatePresence>
@@ -872,7 +880,13 @@ export const CoursePathView: React.FC = () => {
       {/* Daily Manna & 3D Companions Sanctuary (neatly beneath the active trail) */}
       <section className="space-y-4 pt-2 border-t border-[#E7DEC9] dark:border-[#27332C]">
         <DailyMannaCard />
-        {!showSanctuaryDrawer && <BiblicalThreeScene />}
+        {!showSanctuaryDrawer && (
+          <ErrorBoundary name="3D Sanctuary">
+            <Suspense fallback={<div className="h-64 rounded-2xl skeleton-shimmer" />}>
+              <BiblicalThreeScene />
+            </Suspense>
+          </ErrorBoundary>
+        )}
       </section>
 
       {/* Study Modals */}

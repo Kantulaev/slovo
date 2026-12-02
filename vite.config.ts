@@ -50,10 +50,14 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           runtimeCaching: [
             {
-              urlPattern: /\/data\/.*\.(json|json\.gz)$/i,
+              urlPattern: /\/data\/manifest\.json$/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /\/data\/.*\.json\.gz$/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'slovo-offline-bibles-v1',
+                cacheName: 'slovo-offline-bibles-v2',
                 expiration: {maxEntries: 25, maxAgeSeconds: 60 * 60 * 24 * 90},
               },
             },
@@ -100,7 +104,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(__dirname, 'src'),
       },
     },
     build: {

@@ -3,6 +3,7 @@ import {AnimatePresence, motion} from 'framer-motion';
 import {Loader2} from 'lucide-react';
 import {useApp} from './store/AppContext';
 import {AppShell} from './components/layout/AppShell';
+import {ErrorBoundary} from './components/common/ErrorBoundary';
 import {CoursePathView} from './components/course/CoursePathView';
 import {AppTab} from './types';
 
@@ -77,11 +78,27 @@ export default function App() {
           exit={{opacity: 0, y: -4}}
           transition={{duration: 0.16, ease: 'easeOut'}}
         >
-          {activeTab === 'course' && <CoursePathView />}
+          {activeTab === 'course' && (
+            <ErrorBoundary name="Learn Path">
+              <CoursePathView />
+            </ErrorBoundary>
+          )}
           <Suspense fallback={<TabFallback />}>
-            {activeTab === 'reader' && <ParallelBibleView />}
-            {activeTab === 'games' && <GameHubView />}
-            {(activeTab === 'profile' || activeTab === 'friends' || activeTab === 'settings') && <ProfileView />}
+            {activeTab === 'reader' && (
+              <ErrorBoundary name="Bible Reader">
+                <ParallelBibleView />
+              </ErrorBoundary>
+            )}
+            {activeTab === 'games' && (
+              <ErrorBoundary name="Brain Gym">
+                <GameHubView />
+              </ErrorBoundary>
+            )}
+            {(activeTab === 'profile' || activeTab === 'friends' || activeTab === 'settings') && (
+              <ErrorBoundary name="Profile">
+                <ProfileView />
+              </ErrorBoundary>
+            )}
           </Suspense>
         </motion.div>
       </AnimatePresence>

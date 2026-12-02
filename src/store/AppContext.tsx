@@ -62,6 +62,7 @@ import {
 } from '../utils/soundEffects';
 import {setAmbientVolume, startAmbientSound, stopAmbientSound} from '../utils/ambientAudio';
 import {I18nKey, translate, UI_LANGUAGE_MAP} from '../utils/i18n';
+import {AuthContext, ProgressContext, SettingsContext} from './domainHooks';
 
 export interface ToastMsg {
   id: string;
@@ -1579,73 +1580,125 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   }, [toughWords, srsCards, notify]);
 
   return (
-    <AppContext.Provider
+    <AuthContext.Provider
       value={{
         ready,
-        activeTab,
-        setActiveTab,
-        profileSection,
-        setProfileSection,
-        profile,
-        settings,
-        t,
-        mistakes,
-        srsCards,
-        gameStats,
-        friends,
-        annotations,
-        circles,
-        toughWords,
-        recordWordLookup,
-        removeToughWord,
-        importToughWordsToSrs,
-        toasts,
-        levelUpEvent,
-        dismissLevelUpEvent,
-        notify,
-        updateSettings,
-        updateDisplayName,
-        updateAvatar,
-        awardXp,
-        claimAchievement,
-        claimDailyQuest,
-        unlockAvatarItemWithTalents,
-        buyGraceShieldWithTalents,
-        recordCombo,
-        recordPerfectLesson,
-        completeCourseRound,
-        claimNodeChest,
-        claimMilestoneChest,
-        completeDailyManna,
-        savePlacementLevel,
-        completeJourneyDay,
-        toggleArtifact3D,
-        recordGameResult,
-        markDailyMixDone,
-        addMistake,
-        resolveMistakeAttempt,
-        addOrUpdateSrsCard,
-        reviewSrsCard,
-        saveVerseAnnotation,
-        removeVerseAnnotation,
-        createReadingCircle,
-        joinReadingCircle,
-        logCircleProgress,
-        sendCircleEncouragement,
-        sendFriendEncouragement,
-        sendFriendRequest,
-        acceptFriend,
-        removeFriend,
-        readerTarget,
-        jumpToBibleChapter,
-        clearReaderTarget,
+        isCloudEnabled: isFirebaseConfigured,
+        isGuest: profile.isGuest,
+        uid: profile.uid,
         handleGoogleSignIn,
         handleSignOut,
-        isCloudEnabled: isFirebaseConfigured,
       }}
     >
-      {children}
-    </AppContext.Provider>
+      <SettingsContext.Provider
+        value={{
+          settings,
+          activeTab,
+          setActiveTab,
+          profileSection,
+          setProfileSection,
+          updateSettings,
+          t,
+        }}
+      >
+        <ProgressContext.Provider
+          value={{
+            profile,
+            mistakes,
+            srsCards,
+            gameStats,
+            friends,
+            annotations,
+            circles,
+            toughWords,
+            awardXp,
+            completeCourseRound,
+            addOrUpdateSrsCard,
+            reviewSrsCard,
+            recordGameResult,
+            saveVerseAnnotation,
+            removeVerseAnnotation,
+            updateDisplayName,
+            updateAvatar,
+            savePlacementLevel,
+            completeDailyManna,
+            toggleArtifact3D,
+            createReadingCircle,
+            joinReadingCircle,
+            logCircleProgress,
+            sendCircleEncouragement,
+          }}
+        >
+          <AppContext.Provider
+            value={{
+              ready,
+              activeTab,
+              setActiveTab,
+              profileSection,
+              setProfileSection,
+              profile,
+              settings,
+              t,
+              mistakes,
+              srsCards,
+              gameStats,
+              friends,
+              annotations,
+              circles,
+              toughWords,
+              recordWordLookup,
+              removeToughWord,
+              importToughWordsToSrs,
+              toasts,
+              levelUpEvent,
+              dismissLevelUpEvent,
+              notify,
+              updateSettings,
+              updateDisplayName,
+              updateAvatar,
+              awardXp,
+              claimAchievement,
+              claimDailyQuest,
+              unlockAvatarItemWithTalents,
+              buyGraceShieldWithTalents,
+              recordCombo,
+              recordPerfectLesson,
+              completeCourseRound,
+              claimNodeChest,
+              claimMilestoneChest,
+              completeDailyManna,
+              savePlacementLevel,
+              completeJourneyDay,
+              toggleArtifact3D,
+              recordGameResult,
+              markDailyMixDone,
+              addMistake,
+              resolveMistakeAttempt,
+              addOrUpdateSrsCard,
+              reviewSrsCard,
+              saveVerseAnnotation,
+              removeVerseAnnotation,
+              createReadingCircle,
+              joinReadingCircle,
+              logCircleProgress,
+              sendCircleEncouragement,
+              sendFriendEncouragement,
+              sendFriendRequest,
+              acceptFriend,
+              removeFriend,
+              readerTarget,
+              jumpToBibleChapter,
+              clearReaderTarget,
+              handleGoogleSignIn,
+              handleSignOut,
+              isCloudEnabled: isFirebaseConfigured,
+            }}
+          >
+            {children}
+          </AppContext.Provider>
+        </ProgressContext.Provider>
+      </SettingsContext.Provider>
+    </AuthContext.Provider>
   );
 };
 

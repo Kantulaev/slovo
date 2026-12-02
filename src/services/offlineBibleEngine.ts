@@ -1,10 +1,11 @@
 import {gunzipSync, strFromU8} from 'fflate';
+import {BUNDLED_TRANSLATION_CODES} from '../config/translations';
 import {BOOK_MAP} from '../data/books';
 import {SEED_MAP} from '../data/seedVerses';
 import {parseBollsVerseHtml} from '../utils/htmlParser';
 import {preloadRuNlpIndex, preloadRuStudyPack} from './ruNlpEngine';
 
-export const BUNDLED_BIBLE_CODES = new Set(['BTI', 'SYNOD', 'NRT', 'BSB', 'CUV', 'CNV', 'WLCa', 'SBLGNT']);
+export const BUNDLED_BIBLE_CODES = BUNDLED_TRANSLATION_CODES;
 
 export interface CompactVerseRow {
   book: number;

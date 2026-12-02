@@ -1,4 +1,5 @@
 import {unzipSync, strFromU8} from 'fflate';
+import {CORE_ALLOWED_CODES, CORE_RU_CODES} from '../config/translations';
 import {db} from '../db/dexieDb';
 import {SEED_MAP} from '../data/seedVerses';
 import {BibleVerseItem, BollsDictEntry, BollsTranslationMeta, VerseCoord} from '../types';
@@ -41,8 +42,8 @@ interface RawBollsVerse {
   text: string;
 }
 
-export const ALLOWED_RU_CODES = new Set(['BTI', 'SYNOD', 'NRT']);
-export const ALLOWED_BIBLE_CODES = new Set(['BTI', 'SYNOD', 'NRT', 'BSB', 'CUV', 'CNV']);
+export const ALLOWED_RU_CODES = CORE_RU_CODES;
+export const ALLOWED_BIBLE_CODES = CORE_ALLOWED_CODES;
 
 // Strictly curated Bible catalog: 3 Russian + Berean Standard Bible (EN) + 和合本 / 新译本 (ZH)
 export const FALLBACK_TRANSLATIONS: BollsTranslationMeta[] = [

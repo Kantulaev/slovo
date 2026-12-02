@@ -1,6 +1,6 @@
 {
-  "version": "87930e70889b",
-  "generatedAt": 1796197678,
+  "version": "6484e5de4df3",
+  "generatedAt": 1796198378,
   "files": {
     "bibles/BSB.json.gz": {
       "hash": "bd46a73dcd",
@@ -39,7 +39,7 @@
       "kb": 364.3
     },
     "ru-study-pack.json.gz": {
-      "hash": "b2800bb1d7",
+      "hash": "2b0549028d",
       "kb": 127.6
     },
     "strongs-index.json.gz": {

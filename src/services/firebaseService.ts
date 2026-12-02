@@ -1,4 +1,5 @@
 import {initializeApp, FirebaseApp} from 'firebase/app';
+import {FIRESTORE_COLLECTIONS} from '../config/firebasePaths';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -150,7 +151,7 @@ export async function testFirestoreConnection(): Promise<void> {
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('slovo_fb_conn_ok') === '1') {
       return;
     }
-    await getDocFromServer(doc(firestore, 'test', 'connection'));
+    await getDocFromServer(doc(firestore, FIRESTORE_COLLECTIONS.HEALTHCHECK, 'connection'));
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.setItem('slovo_fb_conn_ok', '1');
     }
@@ -197,7 +198,7 @@ export function subscribeIncomingFriendRequests(
 ): () => void {
   if (!firestore || !auth?.currentUser) return () => {};
   const q = query(
-    collection(firestore, 'friendRequests'),
+    collection(firestore, FIRESTORE_COLLECTIONS.FRIEND_REQUESTS),
     where('toUid', '==', uid),
     where('status', '==', 'pending')
   );
@@ -293,7 +294,7 @@ export async function syncStateToFirestore(params: {
 
   if (nextPrivateHash !== lastPrivatePayloadHash) {
     try {
-      await setDoc(doc(firestore, 'users', uid), privatePayload, {merge: true});
+      await setDoc(doc(firestore, FIRESTORE_COLLECTIONS.USERS, uid), privatePayload, {merge: true});
       lastPrivatePayloadHash = nextPrivateHash;
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
@@ -302,7 +303,7 @@ export async function syncStateToFirestore(params: {
 
   if (nextPublicHash !== lastPublicPayloadHash) {
     try {
-      await setDoc(doc(firestore, 'publicProfiles', uid), publicPayload, {merge: true});
+      await setDoc(doc(firestore, FIRESTORE_COLLECTIONS.PUBLIC_PROFILES, uid), publicPayload, {merge: true});
       lastPublicPayloadHash = nextPublicHash;
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `publicProfiles/${uid}`);
@@ -318,7 +319,7 @@ export async function loadStateFromFirestore(uid: string): Promise<{
 } | null> {
   if (!firestore) return null;
   try {
-    const snap = await getDoc(doc(firestore, 'users', uid));
+    const snap = await getDoc(doc(firestore, FIRESTORE_COLLECTIONS.USERS, uid));
     if (!snap.exists()) return null;
     const d = snap.data();
     return {
@@ -355,7 +356,7 @@ export async function findCloudUserByFriendCode(code: string): Promise<FriendRec
   if (!firestore || !auth?.currentUser) return null;
   const cleanCode = code.trim().toUpperCase();
   try {
-    const q = query(collection(firestore, 'publicProfiles'), where('friendCode', '==', cleanCode));
+    const q = query(collection(firestore, FIRESTORE_COLLECTIONS.PUBLIC_PROFILES), where('friendCode', '==', cleanCode));
     const snap = await getDocs(q);
     if (snap.empty) return null;
     const d = snap.docs[0].data();
@@ -381,7 +382,7 @@ export async function sendCloudFriendRequest(
   if (!firestore || fromProfile.isGuest) return null;
   const reqId = `${fromProfile.uid}_${toUid}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
   try {
-    await setDoc(doc(firestore, 'friendRequests', reqId), {
+    await setDoc(doc(firestore, FIRESTORE_COLLECTIONS.FRIEND_REQUESTS, reqId), {
       fromUid: fromProfile.uid,
       toUid,
       fromName: fromProfile.displayName.slice(0, 80),
@@ -399,7 +400,7 @@ export async function sendCloudFriendRequest(
 export async function acceptCloudFriendRequest(reqId: string): Promise<void> {
   if (!firestore || !auth?.currentUser) return;
   try {
-    await updateDoc(doc(firestore, 'friendRequests', reqId), {
+    await updateDoc(doc(firestore, FIRESTORE_COLLECTIONS.FRIEND_REQUESTS, reqId), {
       status: 'accepted',
       updatedAt: serverTimestamp(),
     });
@@ -411,7 +412,7 @@ export async function acceptCloudFriendRequest(reqId: string): Promise<void> {
 export async function deleteCloudFriendRequest(reqId: string): Promise<void> {
   if (!firestore || !auth?.currentUser) return;
   try {
-    await deleteDoc(doc(firestore, 'friendRequests', reqId));
+    await deleteDoc(doc(firestore, FIRESTORE_COLLECTIONS.FRIEND_REQUESTS, reqId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `friendRequests/${reqId}`);
   }

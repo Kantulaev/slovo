@@ -1,0 +1,8 @@
+# Python dependencies for building & validating Slovo Bible, stress, and NLP assets
+ruaccent>=1.6.0
+onnxruntime>=1.20.0
+pymorphy3>=2.0.0
+pymorphy3-dicts-ru>=2.4.0
+numpy>=2.0.0
+razdel>=0.5.0
+regex>=2024.0.0

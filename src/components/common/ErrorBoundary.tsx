@@ -1,40 +1,46 @@
 import React from 'react';
+import {AlertTriangle, RotateCcw} from 'lucide-react';
+import {slovoLogger} from '../../utils/logger';
 
-interface State {
-  hasError: boolean;
-  message: string;
+interface ErrorBoundaryProps {
+  name?: string;
+  children: React.ReactNode;
 }
 
-export class ErrorBoundary extends React.Component<{children: React.ReactNode}, State> {
-  constructor(props: {children: React.ReactNode}) {
-    super(props);
-    this.state = {hasError: false, message: ''};
+interface ErrorBoundaryState {
+  hasError: boolean;
+}
+
+export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  state: ErrorBoundaryState = {hasError: false};
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return {hasError: true};
   }
 
-  static getDerivedStateFromError(error: Error): State {
-    return {hasError: true, message: error?.message || 'An unexpected error occurred.'};
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    slovoLogger.error(`ErrorBoundary:${this.props.name ?? 'App'}`, error.message, info.componentStack);
   }
 
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
-          <div className="max-w-md w-full surface-card p-6 space-y-4 text-center">
-            <h1 className="font-serif text-2xl font-bold">Something went wrong</h1>
-            <p className="text-sm text-[#6B766C] dark:text-[#98A69C] break-words">
-              {this.state.message}
-            </p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="btn-primary w-full"
-            >
-              Reload SLOVO
-            </button>
-          </div>
-        </div>
-      );
+  render(): React.ReactNode {
+    if (!this.state.hasError) {
+      return this.props.children;
     }
-    return this.props.children;
+
+    return (
+      <div className="surface-card p-6 text-center space-y-3 border border-[#E7DEC9] dark:border-[#2C3A32] rounded-2xl">
+        <AlertTriangle className="w-6 h-6 mx-auto text-[#C7791C] dark:text-[#F2C16B]" />
+        <p className="text-sm font-semibold text-[#222B24] dark:text-[#F4EFE6]">
+          Something went wrong while rendering {this.props.name ?? 'this view'}.
+        </p>
+        <button
+          type="button"
+          onClick={() => this.setState({hasError: false})}
+          className="btn-secondary text-xs inline-flex items-center gap-1.5"
+        >
+          <RotateCcw className="w-3.5 h-3.5" /> Try Again
+        </button>
+      </div>
+    );
   }
 }
