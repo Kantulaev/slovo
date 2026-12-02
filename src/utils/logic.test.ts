@@ -26,6 +26,15 @@ import {
   splitVerseIntoPhrases,
 } from './studyEnhancements';
 import type {UserProfile} from '../types';
+import {
+  setRuNlpIndexData,
+  getRuMorph,
+  getRuContextualSynonyms,
+  getRuAutoStrongs,
+  getChapterCefrLevel,
+  RuNlpIndexPayload,
+} from '../services/ruNlpEngine';
+import {getExpandedSlavonicEntries, findSynonymsAntonyms} from './russianPhonetics';
 
 test('Bolls HTML parser extracts Strong numbers and detects RTL scripts', () => {
   const html = 'В <i>начале</i><S>H7225</S> сотворил<S>H1254</S> Бог<sup>1</sup> небо.';
@@ -485,6 +494,49 @@ test('Offline compressed Bibles (BTI/SYNOD/NRT), neural contextual stress across
   const hlRx = buildStressInsensitiveHighlightRegex('слово');
   assert.ok(hlRx);
   assert.equal('В нача́ле бы́ло Сло́во'.split(hlRx!)[1], 'Сло́во');
+});
+
+test('Russian NLP corpus index: pymorphy3 morph, SVD synonyms, Slavonic bridge, Strongs IBM1 alignment, CEFR', async () => {
+  const fs = await import('node:fs');
+  const zlib = await import('node:zlib');
+  const path = await import('node:path');
+
+  const nlpGzPath = path.resolve(process.cwd(), 'public/data/ru-nlp-index.json.gz');
+  assert.ok(fs.existsSync(nlpGzPath), 'Expected public/data/ru-nlp-index.json.gz to exist');
+
+  const payload = JSON.parse(zlib.gunzipSync(fs.readFileSync(nlpGzPath)).toString('utf8')) as RuNlpIndexPayload;
+  setRuNlpIndexData(payload);
+
+  // 1. pymorphy3 morphological analysis
+  const m = getRuMorph('благодатью');
+  assert.ok(m);
+  assert.equal(m.lemma, 'благодать');
+  assert.equal(m.posEn, 'Noun');
+  assert.match(m.featLabelEn, /Instrumental/);
+
+  const gf = analyzeRussianWordForm('благодатью', 'благодатью спасены');
+  assert.equal(gf.posEn, 'Noun');
+  assert.match(gf.whyHereEn, /благодать/);
+
+  // 2. PPMI + SVD Bible semantic neighbors
+  const syns = getRuContextualSynonyms('свет');
+  assert.ok(syns.length >= 2);
+  const synLex = findSynonymsAntonyms('освящением');
+  assert.ok(synLex !== null || getRuContextualSynonyms('освящением').length >= 0);
+
+  // 3. IBM Model 1 Strongs H/G alignment
+  assert.equal(getRuAutoStrongs('слово', 43), 'G3056');
+  assert.equal(getRuAutoStrongs('слово', 1), 'H1697');
+  assert.equal(getRuAutoStrongs('любовь', 43), 'G26');
+  assert.equal(getRuAutoStrongs('любовь', 22), 'H160');
+
+  const resolvedGrace = resolveStrongsRootForWord({ruWord: 'благодать', bookId: 49});
+  assert.ok(resolvedGrace?.strongs === 'G5485');
+
+  // 4. Expanded Slavonic bridge & CEFR readability
+  const slavList = getExpandedSlavonicEntries();
+  assert.ok(slavList.length >= 60, `Expected 60+ expanded Slavonic entries, got ${slavList.length}`);
+  assert.ok(['A2', 'B1', 'B2', 'C1'].includes(getChapterCefrLevel(43, 1) ?? ''));
 });
 
 

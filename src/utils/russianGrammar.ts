@@ -1,4 +1,5 @@
 import {SrsCard} from '../types';
+import {getRuMorph} from '../services/ruNlpEngine';
 import {
   addRussianStress,
   applyStressToSentence,
@@ -263,6 +264,22 @@ export function analyzeRussianWordForm(word: string, sentence: string): WordMorp
         })),
       };
     }
+  }
+
+  // 1b. Full Biblical pymorphy3 morphological lookup (16,000 Biblical wordforms)
+  const nlpMorph = getRuMorph(clean);
+  if (nlpMorph) {
+    const featSummary = nlpMorph.featLabelEn || 'Base / Context Form';
+    return {
+      posEn: nlpMorph.posEn,
+      caseOrTenseEn: featSummary,
+      whyHereEn: prepRule
+        ? `${prepRule.ruleEn} Dictionary lemma: «${nlpMorph.lemma}» (${featSummary}).`
+        : `Dictionary lemma: «${nlpMorph.lemma}» · ${featSummary}.`,
+      syllables,
+      paradigmTitle: '',
+      paradigm: [],
+    };
   }
 
   // 2. Suffix-based morphological analysis

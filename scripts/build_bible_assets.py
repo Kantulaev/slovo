@@ -862,6 +862,8 @@ def main():
     # Apply consistent Divine Name localization across Chinese (雅伟) and Russian (Яхве) Bibles
     import apply_yhwh_names
     apply_yhwh_names.main()
+    import build_nlp_assets
+    build_nlp_assets.main()
     print(f"All Bible assets generated cleanly in {time.time() - t_start:.1f}s!")
 
 

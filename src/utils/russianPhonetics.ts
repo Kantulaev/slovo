@@ -1,5 +1,9 @@
 import {CourseNodeDef, SrsCard} from '../types';
 import {addRussianStress, stripStress} from './russianLinguistics';
+import {
+  getRuAlignedSlavonicEntries,
+  getRuContextualSynonyms,
+} from '../services/ruNlpEngine';
 
 export interface PhoneticAnalysis {
   word: string;
@@ -586,11 +590,34 @@ export const SLAVONIC_BRIDGE_ENTRIES: SlavonicBridgeEntry[] = [
   },
 ];
 
+export function getExpandedSlavonicEntries(): SlavonicBridgeEntry[] {
+  const auto = getRuAlignedSlavonicEntries();
+  if (auto.length === 0) return SLAVONIC_BRIDGE_ENTRIES;
+  const seen = new Set(SLAVONIC_BRIDGE_ENTRIES.map((e) => e.archaic));
+  const merged: SlavonicBridgeEntry[] = [...SLAVONIC_BRIDGE_ENTRIES];
+  for (const item of auto) {
+    if (seen.has(item.archaic)) continue;
+    seen.add(item.archaic);
+    merged.push({
+      archaic: item.archaic,
+      archaicStressed: item.archaicStressed,
+      modern: item.modern,
+      modernStressed: item.modernStressed,
+      enMeaning: `SYNOD ↔ NRT (score ${item.score})`,
+      verseRef: item.verseRef,
+      synodSnippet: item.synodSnippet,
+      modernSnippet: item.modernSnippet,
+    });
+  }
+  return merged;
+}
+
 export function findSlavonicBridge(word: string): SlavonicBridgeEntry | null {
   const norm = stripStress(word).toLowerCase().replace(/[^а-яё]/g, '');
   if (!norm || norm.length < 3) return null;
+  const pool = getExpandedSlavonicEntries();
   return (
-    SLAVONIC_BRIDGE_ENTRIES.find(
+    pool.find(
       (e) =>
         norm === e.archaic ||
         (e.archaic.length >= 4 && norm.startsWith(e.archaic.slice(0, Math.min(e.archaic.length, 5))))
@@ -784,13 +811,45 @@ export const BIBLICAL_LEXICAL_PAIRS: BiblicalLexicalPair[] = [
 export function findSynonymsAntonyms(word: string): BiblicalLexicalPair | null {
   const norm = stripStress(word).toLowerCase().replace(/[^а-яё]/g, '');
   if (!norm || norm.length < 3) return null;
+  let base: BiblicalLexicalPair | null = null;
   for (const entry of BIBLICAL_LEXICAL_PAIRS) {
     const stem = entry.lemma.length >= 5 ? entry.lemma.slice(0, entry.lemma.length - 1) : entry.lemma;
     if (norm === entry.lemma || norm.startsWith(stem)) {
-      return entry;
+      base = entry;
+      break;
     }
-    if (norm.startsWith('люб') && entry.lemma === 'любовь') return entry;
-    if (norm.startsWith('небес') && entry.lemma === 'небо') return entry;
+    if (norm.startsWith('люб') && entry.lemma === 'любовь') {
+      base = entry;
+      break;
+    }
+    if (norm.startsWith('небес') && entry.lemma === 'небо') {
+      base = entry;
+      break;
+    }
+  }
+
+  const svdNeighbors = getRuContextualSynonyms(norm);
+  if (base) {
+    if (svdNeighbors.length === 0) return base;
+    const seen = new Set(base.synonyms.map((s) => s.word));
+    const mergedSyns = [...base.synonyms];
+    for (const n of svdNeighbors) {
+      if (!seen.has(n.word)) {
+        seen.add(n.word);
+        mergedSyns.push({word: n.word, stressed: n.stressed, en: ''});
+      }
+    }
+    return {...base, synonyms: mergedSyns.slice(0, 5)};
+  }
+
+  if (svdNeighbors.length > 0) {
+    return {
+      lemma: norm,
+      stressed: addRussianStress(word),
+      en: '',
+      antonyms: [],
+      synonyms: svdNeighbors.map((n) => ({word: n.word, stressed: n.stressed, en: ''})),
+    };
   }
   return null;
 }

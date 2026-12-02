@@ -1,6 +1,7 @@
-import React, {useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {BookmarkPlus, Check, Sprout, Volume2, X} from 'lucide-react';
 import {LIVING_ROOT_FAMILIES} from '../../data/studyData';
+import {getRuAutoRoots} from '../../services/ruNlpEngine';
 import {useApp} from '../../store/AppContext';
 import {speakRussian} from '../../services/speechService';
 import {stripStress, transliterateRussian} from '../../utils/russianLinguistics';
@@ -10,11 +11,39 @@ interface RootTreeExplorerProps {
   embedded?: boolean;
 }
 
+const AUTO_COLORS = ['#2D6A4F', '#7C3AED', '#B45309', '#0369A1', '#BE123C', '#0F766E'];
+const POS_NAME_EN: Record<string, string> = {
+  N: 'Noun',
+  V: 'Verb',
+  A: 'Adjective',
+  D: 'Adverb',
+  P: 'Participle',
+};
+
 export const RootTreeExplorer: React.FC<RootTreeExplorerProps> = ({onClose, embedded = false}) => {
   const {srsCards, addOrUpdateSrsCard} = useApp();
+
+  const families = useMemo(() => {
+    const autoRoots = getRuAutoRoots();
+    if (autoRoots.length === 0) return LIVING_ROOT_FAMILIES;
+    const mapped = autoRoots.map((r, idx) => ({
+      id: r.id,
+      rootRu: r.rootRu,
+      meaningEn: `${r.total} Bible uses`,
+      color: AUTO_COLORS[idx % AUTO_COLORS.length],
+      words: r.words.map((w) => ({
+        ru: w.ru,
+        glossEn: `${w.c}× in Scripture`,
+        posEn: POS_NAME_EN[w.p] || 'Word',
+        verseRef: w.ref,
+      })),
+    }));
+    return [...LIVING_ROOT_FAMILIES, ...mapped];
+  }, []);
+
   const [activeId, setActiveId] = useState(LIVING_ROOT_FAMILIES[0].id);
 
-  const family = LIVING_ROOT_FAMILIES.find((f) => f.id === activeId) ?? LIVING_ROOT_FAMILIES[0];
+  const family = families.find((f) => f.id === activeId) ?? families[0];
 
   const content = (
     <div className={embedded ? '' : 'w-full max-w-3xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-6 shadow-2xl max-h-[90vh] overflow-y-auto'}>
@@ -43,7 +72,7 @@ export const RootTreeExplorer: React.FC<RootTreeExplorerProps> = ({onClose, embe
 
       {/* Root selector tabs */}
       <div className="flex flex-wrap gap-2 mb-5">
-        {LIVING_ROOT_FAMILIES.map((f) => {
+        {families.map((f) => {
           const isSelected = f.id === family.id;
           return (
             <button

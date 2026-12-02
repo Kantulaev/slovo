@@ -58,6 +58,7 @@ import {
   buildStressInsensitiveHighlightRegex,
   warmupOfflineBibleEngine,
 } from '../../services/offlineBibleEngine';
+import {getChapterCefrLevel} from '../../services/ruNlpEngine';
 import {speakRussian, stopSpeech} from '../../services/speechService';
 import {
   applyStressToSentence,
@@ -1543,9 +1544,19 @@ export const ParallelBibleView: React.FC = () => {
       {/* Chapter Title & Subtle Reading Progress */}
       <div className="space-y-2 px-1">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold">
-            {currentBook.nameEn}, Chapter {chapter}
-          </h1>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold">
+              {currentBook.nameEn}, Chapter {chapter}
+            </h1>
+            {getChapterCefrLevel(bookId, chapter) && (
+              <span
+                title={isRuUi ? 'Сложность главы (CEFR)' : 'Chapter Russian Difficulty (CEFR)'}
+                className="px-2 py-0.5 rounded-lg text-[11px] font-mono font-bold bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] border border-[#C6E2D1] dark:border-[#254E3A]"
+              >
+                {getChapterCefrLevel(bookId, chapter)}
+              </span>
+            )}
+          </div>
           <span className="text-xs text-[#6B766C] dark:text-[#98A69C]">
             {scholarMode
               ? 'Scholar Mode · Click any Russian word for Concordance, Original Text & Morphology'
@@ -2424,6 +2435,7 @@ export const ParallelBibleView: React.FC = () => {
       {inspected && (
         <WordInspectorSheet
           token={inspected.token}
+          bookId={inspected.verse.book}
           verseRef={formatVerseRef(inspected.verse.book, inspected.verse.chapter, inspected.verse.verse, 'en')}
           verseRuText={inspected.verse.ruText}
           parallelHint={inspected.verse.parallelText}

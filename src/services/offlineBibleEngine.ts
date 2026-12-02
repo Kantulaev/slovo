@@ -2,6 +2,7 @@ import {gunzipSync, strFromU8} from 'fflate';
 import {BOOK_MAP} from '../data/books';
 import {SEED_MAP} from '../data/seedVerses';
 import {parseBollsVerseHtml} from '../utils/htmlParser';
+import {preloadRuNlpIndex} from './ruNlpEngine';
 
 export const BUNDLED_BIBLE_CODES = new Set(['BTI', 'SYNOD', 'NRT', 'BSB', 'CUV', 'CNV', 'WLCa', 'SBLGNT']);
 
@@ -242,6 +243,7 @@ export function warmupOfflineBibleEngine(
       void loadOfflineBible(parallelTranslation);
     }
     void loadStrongsIndex();
+    void preloadRuNlpIndex();
   };
   const win = window as unknown as {requestIdleCallback?: (cb: () => void, opts?: {timeout: number}) => void};
   if (typeof win.requestIdleCallback === 'function') {

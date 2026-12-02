@@ -1,6 +1,7 @@
 import {BibleVerseItem, BollsTranslationMeta, VerseAnnotation} from '../types';
 import {BollsSearchHit} from '../services/bollsApi';
 import {BOOK_MAP} from '../data/books';
+import {getRuAutoStrongs} from '../services/ruNlpEngine';
 
 export interface ChapterVocabStat {
   normalized: string;
@@ -797,6 +798,23 @@ export function resolveStrongsRootForWord(params: {
       r.ruStems.some((st) => normRu.startsWith(st))
     );
     if (anyTestament) return anyTestament;
+
+    // 2b. Check statistically aligned Russian lemma -> Strong's index (7,092 lemmas)
+    const autoCode = getRuAutoStrongs(ruWord || normRu, bookId);
+    if (autoCode) {
+      const fromAuto = CURATED_BY_STRONGS.get(autoCode.toUpperCase());
+      if (fromAuto) return fromAuto;
+      return {
+        strongs: autoCode,
+        language: autoCode.startsWith('H') ? 'Hebrew' : 'Greek',
+        lemma: autoCode.startsWith('H') ? `Hebrew ${autoCode}` : `Greek ${autoCode}`,
+        translit: autoCode,
+        coreMeaning: `Aligned original root (${autoCode})`,
+        insight: `Statistically aligned via IBM Model 1 across Biblical parallel verses.`,
+        ruStems: [normRu],
+        enKeyword: normRu,
+      };
+    }
   }
 
   // 3. If the verse has parsed original tokens with Strong's codes, check if one matches a curated root

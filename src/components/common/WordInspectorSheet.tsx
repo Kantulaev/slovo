@@ -14,6 +14,7 @@ import {
   findSynonymsAntonyms,
 } from '../../utils/russianPhonetics';
 import {fetchDictionaryDefinition} from '../../services/bollsApi';
+import {getRuAutoStrongs} from '../../services/ruNlpEngine';
 import {fetchGeminiWordInsight, GeminiWordInsight, speakRussian} from '../../services/speechService';
 import {findCrossVerseExamples} from '../../utils/studyEnhancements';
 import {useApp} from '../../store/AppContext';
@@ -22,6 +23,7 @@ import {LexiconEntryCard} from '../reader/LexiconEntryCard';
 
 interface Props {
   token: ParsedWordToken;
+  bookId?: number;
   verseRef: string;
   verseRuText: string;
   parallelHint: string;
@@ -30,6 +32,7 @@ interface Props {
 
 export const WordInspectorSheet: React.FC<Props> = ({
   token,
+  bookId,
   verseRef,
   verseRuText,
   parallelHint,
@@ -41,6 +44,9 @@ export const WordInspectorSheet: React.FC<Props> = ({
   const [saved, setSaved] = useState(false);
   const [aiInsight, setAiInsight] = useState<GeminiWordInsight | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+
+  const effectiveStrongs =
+    token.strongs || (bookId ? getRuAutoStrongs(token.clean, bookId) : undefined);
 
   const stressed = stressWordInSentence(token.clean, verseRuText);
   const translit = transliterateRussian(token.clean);
@@ -54,13 +60,13 @@ export const WordInspectorSheet: React.FC<Props> = ({
 
   useEffect(() => {
     let active = true;
-    if (!token.strongs) {
+    if (!effectiveStrongs) {
       setDictEntries([]);
       setLoading(false);
       return;
     }
     setLoading(true);
-    fetchDictionaryDefinition('BDBT', token.strongs)
+    fetchDictionaryDefinition('BDBT', effectiveStrongs)
       .then((res) => {
         if (active) {
           setDictEntries(res);
@@ -76,7 +82,7 @@ export const WordInspectorSheet: React.FC<Props> = ({
     return () => {
       active = false;
     };
-  }, [token.clean, token.strongs]);
+  }, [token.clean, effectiveStrongs]);
 
   const handleFetchAiInsight = async () => {
     playTapSound();
@@ -99,7 +105,7 @@ export const WordInspectorSheet: React.FC<Props> = ({
       frontRu: stressed,
       backTranslation: meaning,
       contextRef: verseRef,
-      strongs: token.strongs,
+      strongs: effectiveStrongs,
     });
     setSaved(true);
   };
@@ -126,9 +132,9 @@ export const WordInspectorSheet: React.FC<Props> = ({
               <h3 className="font-serif text-3xl font-bold text-[#2D6A4F] dark:text-[#66BA93]">
                 {stressed}
               </h3>
-              {token.strongs && (
+              {effectiveStrongs && (
                 <span className="text-xs font-mono font-semibold text-[#C7791C] dark:text-[#E7AD56]">
-                  Strong {token.strongs}
+                  Strong {effectiveStrongs}
                 </span>
               )}
             </div>
@@ -339,7 +345,7 @@ export const WordInspectorSheet: React.FC<Props> = ({
                   className="px-2.5 py-1 rounded-xl text-xs border border-[#C6E2D1] dark:border-[#254E3A] bg-[#E9F5EE]/70 dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] inline-flex items-center gap-1 cursor-pointer hover:opacity-85"
                 >
                   <span>≈ {syn.stressed}</span>
-                  <span className="opacity-75">({syn.en})</span>
+                  {syn.en && <span className="opacity-75">({syn.en})</span>}
                 </button>
               ))}
             </div>

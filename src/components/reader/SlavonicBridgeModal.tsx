@@ -1,6 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {AlertTriangle, ArrowRight, BookOpen, Search, Volume2, X} from 'lucide-react';
-import {SLAVONIC_BRIDGE_ENTRIES} from '../../utils/russianPhonetics';
+import {getExpandedSlavonicEntries} from '../../utils/russianPhonetics';
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
 import {playTapSound} from '../../utils/soundEffects';
@@ -15,9 +15,11 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
   const [filter, setFilter] = useState<'all' | 'traps' | 'poetic'>('all');
   const [query, setQuery] = useState('');
 
+  const allEntries = useMemo(() => getExpandedSlavonicEntries(), []);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return SLAVONIC_BRIDGE_ENTRIES.filter((item) => {
+    return allEntries.filter((item) => {
       if (filter === 'traps' && !item.isFalseFriend) return false;
       if (filter === 'poetic' && item.isFalseFriend) return false;
       if (!q) return true;
@@ -27,7 +29,7 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
         item.enMeaning.toLowerCase().includes(q)
       );
     });
-  }, [filter, query]);
+  }, [allEntries, filter, query]);
 
   return (
     <div
@@ -81,7 +83,7 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
           </div>
           <div className="flex items-center gap-1.5">
             {([
-              {id: 'all', en: `All (${SLAVONIC_BRIDGE_ENTRIES.length})`, ru: `Все (${SLAVONIC_BRIDGE_ENTRIES.length})`},
+              {id: 'all', en: `All (${allEntries.length})`, ru: `Все (${allEntries.length})`},
               {id: 'traps', en: 'False Friends', ru: 'Ложные друзья'},
               {id: 'poetic', en: 'High Style', ru: 'Высокий стиль'},
             ] as const).map((tab) => (
