@@ -16,7 +16,7 @@ export const COMPANIONS_3D: Companion3DInfo[] = [
     roleEn: 'Golden Lyre & Psalms',
     verseRef: 'Ps 150:6',
     greetingRu: 'Всё дышащее да хвалит Я́хве!',
-    greetingEn: 'Let everything that has breath praise the LORD!',
+    greetingEn: 'Let everything that has breath praise Yahweh!',
   },
   {
     id: 'scribe',

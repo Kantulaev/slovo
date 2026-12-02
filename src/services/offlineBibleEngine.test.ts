@@ -21,6 +21,7 @@ test('Offline compressed Bibles (BTI/SYNOD/NRT), neural contextual stress across
   assert.equal(FALLBACK_TRANSLATIONS.find((x) => x.short_name === 'CUV')?.full_name, '和合本');
   assert.equal(FALLBACK_TRANSLATIONS.find((x) => x.short_name === 'CNV')?.full_name, '新译本');
 
+  const bsbRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/BSB.json.gz'));
   const btiRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/BTI.json.gz'));
   const synodRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/SYNOD.json.gz'));
   const nrtRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/NRT.json.gz'));
@@ -28,6 +29,7 @@ test('Offline compressed Bibles (BTI/SYNOD/NRT), neural contextual stress across
   const cnvRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/bibles/CNV.json.gz'));
   const strongsRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/data/strongs-index.json.gz'));
 
+  const bsbTuples = JSON.parse(zlib.gunzipSync(bsbRaw).toString('utf8')) as Array<[number, number, number, string]>;
   const btiTuples = JSON.parse(zlib.gunzipSync(btiRaw).toString('utf8')) as Array<[number, number, number, string]>;
   const synodTuples = JSON.parse(zlib.gunzipSync(synodRaw).toString('utf8')) as Array<[number, number, number, string]>;
   const nrtTuples = JSON.parse(zlib.gunzipSync(nrtRaw).toString('utf8')) as Array<[number, number, number, string]>;
@@ -43,7 +45,17 @@ test('Offline compressed Bibles (BTI/SYNOD/NRT), neural contextual stress across
   assert.match(cuvTuples.find(([b, c, v]) => b === 43 && c === 1 && v === 1)?.[3] ?? '', /太初有道，道与神同在/);
   assert.match(cnvTuples.find(([b, c, v]) => b === 43 && c === 1 && v === 14)?.[3] ?? '', /住在我们中间，满有恩典和真理/);
 
-  // Verify Divine Name replacement across ALL Chinese (雅伟) and Russian (Яхве) Bibles
+  // Verify Divine Name replacement across ALL Chinese (雅伟), Russian (Яхве), and English (Yahweh) Bibles
+  assert.ok(bsbTuples.length > 31000);
+  const bsbOt = bsbTuples.filter(([b]) => b <= 39);
+  assert.equal(bsbOt.some(([, , , t]) => /\b(?:LORD|GOD)\b/.test(t)), false, 'BSB OT should replace ALL LORD/GOD with Yahweh');
+  assert.equal(bsbOt.some(([, , , t]) => /\bthe Yahweh\b|Yahweh Yahweh/i.test(t)), false, 'BSB must not produce "the Yahweh"');
+  const bsbPs110 = bsbTuples.find(([b, c, v]) => b === 19 && c === 110 && v === 1)?.[3] ?? '';
+  assert.match(bsbPs110, /Yahweh said to my Lord/);
+  const bsbIsa61 = bsbTuples.find(([b, c, v]) => b === 23 && c === 6 && v === 1)?.[3] ?? '';
+  assert.ok(!bsbIsa61.includes('Yahweh'), 'BSB Isa 6:1 Adonai must stay Lord');
+  const bsbRev1916 = bsbTuples.find(([b, c, v]) => b === 66 && c === 19 && v === 16)?.[3] ?? '';
+  assert.match(bsbRev1916, /LORD OF LORDS/);
   assert.equal(cuvTuples.some(([, , , t]) => /耶和华|耶和華/.test(t)), false);
   assert.equal(cnvTuples.some(([, , , t]) => /耶和华|耶和華/.test(t)), false);
   assert.ok(cuvTuples.some(([, , , t]) => t.includes('雅伟')));

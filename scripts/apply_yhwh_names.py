@@ -406,6 +406,9 @@ def process_russian():
                     zh_exact_yhwh = zh_raw_same
 
             eff_yhwh = max(yhwh_n, zh_exact_yhwh)
+            # Idempotency guard: if verse was already converted on a prior run, skip unless Иегова remained
+            if "Яхве" in t.replace(ACUTE, "") and not RU_IEGOVA_RE.search(t):
+                continue
             # In BTI, ALL-CAPS ГОСПОД* in OT is an explicit YHWH signal even on merged verse spans
             if eff_yhwh == 0 and is_bti:
                 if re.search(r"\bГО́?СПОД", t):
@@ -420,6 +423,35 @@ def process_russian():
         save_bible(tr, rows)
 
 
+EN_THE_LORD_RE = re.compile(r"\b(?:[Tt]he\s+|THE\s+)?LORD\b")
+EN_ALLCAPS_GOD_RE = re.compile(r"\bGOD\b")
+
+
+def normalize_en_yahweh(t: str) -> str:
+    new_t = EN_THE_LORD_RE.sub("Yahweh", t)
+    new_t = EN_ALLCAPS_GOD_RE.sub("Yahweh", new_t)
+    new_t = re.sub(r"\bTHE\s+Yahweh\b", "YAHWEH", new_t)
+    new_t = re.sub(r"\b[Tt]he\s+Yahweh\b", "Yahweh", new_t)
+    new_t = re.sub(r"\bYahweh\s+Yahweh\b", "Yahweh", new_t)
+    return new_t
+
+
+def process_english():
+    """Replace YHWH (LORD / the LORD / GOD in Lord GOD) with Yahweh across BSB OT (books 1..39)."""
+    rows = load_bible("BSB")
+    changed = 0
+    for row in rows:
+        b, _c, _v, t = row
+        if b > 39:
+            continue
+        new_t = normalize_en_yahweh(t)
+        if new_t != t:
+            row[3] = new_t
+            changed += 1
+    print(f"BSB: replaced YHWH (LORD/GOD) with Yahweh in {changed} OT verses.")
+    save_bible("BSB", rows)
+
+
 def update_app_data_files():
     # Update src/data/offlineVersesPack.json (OT verses only: book <= 39)
     pack_path = ROOT / "src" / "data" / "offlineVersesPack.json"
@@ -429,8 +461,11 @@ def update_app_data_files():
         if item.get("book", 99) <= 39:
             ru = item.get("ru", "")
             new_ru = RU_ANY_YHWH_CAND_RE.sub("Яхве", ru)
-            if new_ru != ru:
+            en = item.get("en", "")
+            new_en = EN_ALLCAPS_GOD_RE.sub("Yahweh", EN_THE_LORD_RE.sub("Yahweh", en))
+            if new_ru != ru or new_en != en:
                 item["ru"] = new_ru
+                item["en"] = new_en
                 pack_changes += 1
     pack_path.write_text(json.dumps(pack, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Updated offlineVersesPack.json: {pack_changes} OT items")
@@ -439,6 +474,7 @@ def update_app_data_files():
 def main():
     process_chinese()
     process_russian()
+    process_english()
     update_app_data_files()
 
 

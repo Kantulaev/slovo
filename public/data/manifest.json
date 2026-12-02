@@ -1,29 +1,29 @@
 {
-  "version": "f2fcaf60299d",
-  "generatedAt": 1796212089,
+  "version": "65e147b25d4b",
+  "generatedAt": 1796213503,
   "files": {
     "bible-map-index.json.gz": {
-      "hash": "bf68c0042c",
+      "hash": "dde1d083e1",
       "kb": 19.2
     },
     "bibles/BSB.json.gz": {
-      "hash": "bd46a73dcd",
-      "kb": 1288.1
+      "hash": "0e49614c22",
+      "kb": 1287.3
     },
     "bibles/BTI.json.gz": {
-      "hash": "fbae0d1293",
+      "hash": "14ece2cef3",
       "kb": 1889.7
     },
     "bibles/CNV.json.gz": {
-      "hash": "4348c51095",
+      "hash": "3ce7d90e7c",
       "kb": 1303.5
     },
     "bibles/CUV.json.gz": {
-      "hash": "6c7d4e0130",
+      "hash": "971771926e",
       "kb": 1265.2
     },
     "bibles/NRT.json.gz": {
-      "hash": "52415edf7b",
+      "hash": "35320843b0",
       "kb": 1678.7
     },
     "bibles/SBLGNT.json.gz": {
@@ -31,7 +31,7 @@
       "kb": 843.1
     },
     "bibles/SYNOD.json.gz": {
-      "hash": "04a41b26f9",
+      "hash": "057784b34b",
       "kb": 1945.1
     },
     "bibles/WLCa.json.gz": {
@@ -47,7 +47,7 @@
       "kb": 364.3
     },
     "ru-study-pack.json.gz": {
-      "hash": "2b0549028d",
+      "hash": "d8779cf706",
       "kb": 127.6
     },
     "strongs-index.json.gz": {
