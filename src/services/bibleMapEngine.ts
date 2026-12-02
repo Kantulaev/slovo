@@ -17,8 +17,9 @@ export interface BibleMapPlace {
   total: number;
   ot: number;
   nt: number;
-  topBooks: Array<{b: number; cnt: number}>;
+  topBooks: Array<{b: number; cnt: number; c?: number; v?: number}>;
   samples: Array<[number, number, number]>;
+  allCoords?: number[];
   quiz: {
     ref: string;
     ruMasked: string;

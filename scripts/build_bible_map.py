@@ -393,8 +393,8 @@ def main() -> None:
             "ot": 0,
             "nt": 0,
             "books": Counter(),
-            "samples_ot": [],
-            "samples_nt": [],
+            "first_by_book": {},
+            "all_coords": [],
             "quiz": None,
         })
 
@@ -419,14 +419,9 @@ def main() -> None:
             else:
                 p["nt"] += 1
             p["books"][b] += 1
-
-            # Pick crisp representative sample coordinates spread evenly across diverse books
-            target_bucket = p["samples_ot"] if is_ot else p["samples_nt"]
-            if len(target_bucket) < 8:
-                # Prefer spreading across distinct books
-                if len(target_bucket) < 3 or all(item[0] != b for item in target_bucket):
-                    if 20 <= len(plain_ru) <= 155:
-                        target_bucket.append([b, c, v])
+            if b not in p["first_by_book"]:
+                p["first_by_book"][b] = [c, v]
+            p["all_coords"].append([b, c, v])
 
             # Pick 1 clean masked quiz verse for interactive "Guess on Map" mode
             if p["quiz"] is None and ru_match and 24 <= len(plain_ru) <= 120:
@@ -443,9 +438,28 @@ def main() -> None:
     places_out = []
     for p in compiled_places:
         total = p["ot"] + p["nt"]
-        # Combine OT and NT samples neatly up to 14 coords
-        coords = (p["samples_ot"][:7] + p["samples_nt"][:7]) if (p["samples_ot"] and p["samples_nt"]) else (p["samples_ot"] + p["samples_nt"])[:14]
-        top_books = [{"b": bk, "cnt": cnt} for bk, cnt in p["books"].most_common(5)]
+        # Store all coords for <= 45 mentions (and spread 120 + book-grouped coords cleanly for mega-hubs)
+        all_coords = p["all_coords"]
+        if total <= 45:
+            samples = all_coords
+        else:
+            # Spread up to 40 representative OT + NT cards + store all coords in compact flat list `[b*1e6 + c*1e3 + v]`
+            ot_list = [x for x in all_coords if x[0] <= 39]
+            nt_list = [x for x in all_coords if x[0] > 39]
+            step_ot = max(1, len(ot_list) // 24)
+            step_nt = max(1, len(nt_list) // 16)
+            samples = ot_list[::step_ot][:24] + nt_list[::step_nt][:16]
+
+        packed_all = [x[0] * 1_000_000 + x[1] * 1_000 + x[2] for x in all_coords]
+        top_books = [
+            {
+                "b": bk,
+                "cnt": cnt,
+                "c": p["first_by_book"][bk][0],
+                "v": p["first_by_book"][bk][1],
+            }
+            for bk, cnt in p["books"].most_common(8)
+        ]
         places_out.append({
             "id": p["id"],
             "lat": p["lat"],
@@ -463,7 +477,8 @@ def main() -> None:
             "ot": p["ot"],
             "nt": p["nt"],
             "topBooks": top_books,
-            "samples": coords,
+            "samples": samples,
+            "allCoords": packed_all,
             "quiz": p["quiz"],
         })
 

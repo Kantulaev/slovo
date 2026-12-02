@@ -25,7 +25,7 @@ import {
   BibleMapPlace,
   preloadBibleMapData,
 } from '../../services/bibleMapEngine';
-import {getLoadedVerseByCoord, loadOfflineBible, packCoord} from '../../services/offlineBibleEngine';
+import {getLoadedVerseByCoord, loadOfflineBible, packCoord, unpackCoord} from '../../services/offlineBibleEngine';
 import {speakRussian} from '../../services/speechService';
 import {stripStress} from '../../utils/russianLinguistics';
 import {pickL} from '../../utils/i18n';
@@ -51,6 +51,8 @@ export const BibleMapView: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<BibleMapPlace | null>(null);
   const [verseScope, setVerseScope] = useState<'all' | 'ot' | 'nt'>('all');
+  const [selectedBookFilter, setSelectedBookFilter] = useState<number | null>(null);
+  const [showAllRefsDrawer, setShowAllRefsDrawer] = useState(false);
   const [mapPrimaryTr, setMapPrimaryTr] = useState<string>(settings.ruTranslation || 'BTI');
   const [mapSecondaryTr, setMapSecondaryTr] = useState<string>(settings.parallelTranslation || 'BSB');
   const [mapShowStress, setMapShowStress] = useState<boolean>(settings.showStressMarks);
@@ -271,6 +273,8 @@ export const BibleMapView: React.FC = () => {
         }
         setSelectedPlace(p);
         setVerseScope('all');
+        setSelectedBookFilter(null);
+        setShowAllRefsDrawer(false);
         map.panTo([p.lat, p.lng], {animate: true, duration: 0.45});
       });
 
@@ -340,9 +344,21 @@ export const BibleMapView: React.FC = () => {
       ru: string;
       en: string;
     }> = [];
-    for (const [b, c, v] of selectedPlace.samples) {
-      if (verseScope === 'ot' && b > 39) continue;
-      if (verseScope === 'nt' && b <= 39) continue;
+    // When a book chip is selected OR total <= 45, draw from full `allCoords` list (showing up to 45 full verse cards)
+    const coordSource: Array<[number, number, number]> =
+      selectedBookFilter !== null && selectedPlace.allCoords
+        ? selectedPlace.allCoords
+            .map((packed) => unpackCoord(packed))
+            .filter(([b]) => b === selectedBookFilter)
+        : selectedPlace.allCoords && selectedPlace.total <= 45
+        ? selectedPlace.allCoords.map((packed) => unpackCoord(packed))
+        : selectedPlace.samples;
+
+    for (const [b, c, v] of coordSource.slice(0, 45)) {
+      if (selectedBookFilter === null) {
+        if (verseScope === 'ot' && b > 39) continue;
+        if (verseScope === 'nt' && b <= 39) continue;
+      }
       const loaded = getLoadedVerseByCoord(
         packCoord(b, c, v),
         mapPrimaryTr,
@@ -366,12 +382,31 @@ export const BibleMapView: React.FC = () => {
   }, [
     selectedPlace,
     verseScope,
+    selectedBookFilter,
     mapPrimaryTr,
     mapSecondaryTr,
     mapShowStress,
     lang,
     biblesReadyTick,
   ]);
+
+  const allReferencePills = useMemo(() => {
+    if (!selectedPlace?.allCoords) return [];
+    return selectedPlace.allCoords
+      .map((packed) => unpackCoord(packed))
+      .filter(([b]) => {
+        if (selectedBookFilter !== null) return b === selectedBookFilter;
+        if (verseScope === 'ot') return b <= 39;
+        if (verseScope === 'nt') return b > 39;
+        return true;
+      })
+      .map(([b, c, v]) => {
+        const bm = BOOK_MAP.get(b);
+        const label =
+          lang === 'ru' && bm ? `${bm.nameRu} ${c}:${v}` : `${bm?.nameEn ?? b} ${c}:${v}`;
+        return {book: b, chapter: c, verse: v, label};
+      });
+  }, [selectedPlace, selectedBookFilter, verseScope, lang]);
 
   if (loading || !data) {
     return (
@@ -753,24 +788,67 @@ export const BibleMapView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Clickable Top Books */}
+              {/* Clickable Top Books (filter verses by book + 1-click jump to exact verse) */}
               {selectedPlace.topBooks.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
+                  {selectedBookFilter !== null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedBookFilter(null);
+                      }}
+                      className="px-2.5 py-1 rounded-xl text-xs font-bold bg-[#2D6A4F] text-white cursor-pointer"
+                    >
+                      {pickL(lang, 'All Books', 'Все книги', '全部书卷')}
+                    </button>
+                  )}
                   {selectedPlace.topBooks.map((tb) => {
                     const bm = BOOK_MAP.get(tb.b);
+                    const isActive = selectedBookFilter === tb.b;
                     return (
-                      <button
+                      <div
                         key={tb.b}
-                        type="button"
-                        onClick={() => {
-                          playTapSound();
-                          jumpToBibleChapter(tb.b, 1, 1);
-                        }}
-                        className="px-2.5 py-1 rounded-xl text-xs font-medium bg-[#F3ECD9]/80 dark:bg-[#202B25] hover:border-[#2D6A4F] border border-transparent cursor-pointer"
+                        className={`inline-flex items-center rounded-xl text-xs font-medium border transition overflow-hidden ${
+                          isActive
+                            ? 'bg-[#2D6A4F] text-white border-[#2D6A4F]'
+                            : 'bg-[#F3ECD9]/80 dark:bg-[#202B25] border-transparent hover:border-[#2D6A4F]'
+                        }`}
                       >
-                        {(lang === 'ru' ? bm?.nameRu : bm?.nameEn) ?? `Book ${tb.b}`} ·{' '}
-                        <strong>{tb.cnt}</strong>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playTapSound();
+                            setSelectedBookFilter((cur) => (cur === tb.b ? null : tb.b));
+                          }}
+                          className="px-2.5 py-1 cursor-pointer"
+                        >
+                          {(lang === 'ru' ? bm?.nameRu : bm?.nameEn) ?? `Book ${tb.b}`} ·{' '}
+                          <strong>{tb.cnt}</strong>
+                        </button>
+                        {tb.c && tb.v && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              jumpToBibleChapter(tb.b, tb.c!, tb.v!);
+                            }}
+                            title={pickL(
+                              lang,
+                              `Open ${tb.c}:${tb.v}`,
+                              `Открыть ${tb.c}:${tb.v}`,
+                              `打开 ${tb.c}:${tb.v}`
+                            )}
+                            className={`px-1.5 py-1 border-l cursor-pointer ${
+                              isActive
+                                ? 'border-white/25 hover:bg-white/15'
+                                : 'border-[#E0D5BE] dark:border-[#2E3C34] hover:bg-[#E7DEC9] dark:hover:bg-[#2A3830]'
+                            }`}
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -928,6 +1006,52 @@ export const BibleMapView: React.FC = () => {
                   '当前筛选下暂无经文 — 请切换到“全部”。'
                 )}
               </p>
+            )}
+            {allReferencePills.length > hydratedSamples.length && (
+              <div className="pt-2 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setShowAllRefsDrawer((v) => !v);
+                  }}
+                  className="btn-secondary text-xs py-1.5 px-3"
+                >
+                  <span>
+                    {showAllRefsDrawer
+                      ? pickL(
+                          lang,
+                          `Hide all ${allReferencePills.length} references`,
+                          `Скрыть все ссылки (${allReferencePills.length})`,
+                          `收起全部 ${allReferencePills.length} 处经文引用`
+                        )
+                      : pickL(
+                          lang,
+                          `Show all ${allReferencePills.length} exact verse links`,
+                          `Показать все ${allReferencePills.length} ссылок для перехода`,
+                          `显示全部 ${allReferencePills.length} 处可点击经文坐标`
+                        )}
+                  </span>
+                </button>
+
+                {showAllRefsDrawer && (
+                  <div className="flex flex-wrap gap-1.5 max-h-60 overflow-y-auto p-3 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32]">
+                    {allReferencePills.map((refItem) => (
+                      <button
+                        key={`${refItem.book}-${refItem.chapter}-${refItem.verse}`}
+                        type="button"
+                        onClick={() => {
+                          playTapSound();
+                          jumpToBibleChapter(refItem.book, refItem.chapter, refItem.verse);
+                        }}
+                        className="px-2 py-1 rounded-lg text-[11px] font-mono font-semibold bg-[#FFFDF8] dark:bg-[#1C2620] border border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+                      >
+                        {refItem.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </section>

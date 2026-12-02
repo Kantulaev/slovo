@@ -1,10 +1,10 @@
 {
-  "version": "65e147b25d4b",
-  "generatedAt": 1796213503,
+  "version": "5408c617045d",
+  "generatedAt": 1796214765,
   "files": {
     "bible-map-index.json.gz": {
-      "hash": "dde1d083e1",
-      "kb": 19.2
+      "hash": "c16743e32a",
+      "kb": 34.6
     },
     "bibles/BSB.json.gz": {
       "hash": "0e49614c22",
