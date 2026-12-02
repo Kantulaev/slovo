@@ -4,6 +4,8 @@ import 'leaflet/dist/leaflet.css';
 import {
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   ExternalLink,
   HelpCircle,
@@ -11,6 +13,8 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
+  Pause,
+  Play,
   RotateCcw,
   Route,
   Search,
@@ -81,6 +85,10 @@ export const BibleMapView: React.FC = () => {
   const [quizTarget, setQuizTarget] = useState<BibleMapPlace | null>(null);
   const [quizStatus, setQuizStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [quizLastWrong, setQuizLastWrong] = useState<string | null>(null);
+
+  // Step-by-step Journey Player state
+  const [journeyStepIdx, setJourneyStepIdx] = useState(0);
+  const [journeyPlaying, setJourneyPlaying] = useState(false);
 
   const mapWrapperRef = useRef<HTMLDivElement | null>(null);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -243,18 +251,68 @@ export const BibleMapView: React.FC = () => {
     routesLayer.clearLayers();
 
     for (const j of activeJourneys) {
-      const latlngs: L.LatLngExpression[] = [];
+      const stopPlaces: BibleMapPlace[] = [];
       for (const stopId of j.stops) {
         const stop = placeById.get(stopId);
-        if (stop) latlngs.push([stop.lat, stop.lng]);
+        if (stop) stopPlaces.push(stop);
       }
+      const latlngs: L.LatLngExpression[] = stopPlaces.map((s) => [s.lat, s.lng]);
       if (latlngs.length >= 2) {
+        const isCurrentJourney = activeJourneyId === j.id;
         L.polyline(latlngs, {
           color: j.color,
-          weight: activeJourneyId === j.id ? 4 : 2.5,
-          opacity: activeJourneyId === j.id ? 0.92 : 0.6,
+          weight: isCurrentJourney ? 4 : 2.5,
+          opacity: isCurrentJourney ? 0.92 : 0.55,
           dashArray: '7 7',
         }).addTo(routesLayer);
+
+        // Direction arrows at segment midpoints
+        for (let i = 0; i < stopPlaces.length - 1; i++) {
+          const a = stopPlaces[i];
+          const b = stopPlaces[i + 1];
+          const midLat = (a.lat + b.lat) / 2;
+          const midLng = (a.lng + b.lng) / 2;
+          const angleDeg = (Math.atan2(-(b.lat - a.lat), b.lng - a.lng) * 180) / Math.PI;
+          const arrowSize = isCurrentJourney ? 20 : 14;
+          L.marker([midLat, midLng], {
+            interactive: false,
+            icon: L.divIcon({
+              className: '',
+              iconSize: [arrowSize, arrowSize],
+              iconAnchor: [arrowSize / 2, arrowSize / 2],
+              html: `<div style="width:${arrowSize}px;height:${arrowSize}px;display:flex;align-items:center;justify-content:center;transform:rotate(${angleDeg.toFixed(1)}deg);opacity:${isCurrentJourney ? 0.95 : 0.65}">
+                <svg viewBox="0 0 20 20" width="${arrowSize}" height="${arrowSize}" fill="${j.color}" stroke="#FFFFFF" stroke-width="1.4">
+                  <polygon points="3,4 18,10 3,16 6.5,10" />
+                </svg>
+              </div>`,
+            }),
+          }).addTo(routesLayer);
+        }
+
+        // Numbered stop badges (1, 2, 3...) for the active selected journey
+        if (isCurrentJourney) {
+          stopPlaces.forEach((stop, sIdx) => {
+            const isStepActive = journeyStepIdx === sIdx;
+            const badgeSize = isStepActive ? 26 : 22;
+            const stopMarker = L.marker([stop.lat, stop.lng], {
+              zIndexOffset: isStepActive ? 900 : 500,
+              icon: L.divIcon({
+                className: '',
+                iconSize: [badgeSize, badgeSize],
+                iconAnchor: [badgeSize / 2, badgeSize / 2],
+                html: `<div style="width:${badgeSize}px;height:${badgeSize}px;border-radius:9999px;background:${isStepActive ? '#D98A2B' : j.color};color:#FFFFFF;border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;font-size:${isStepActive ? 12 : 11}px;font-weight:800;cursor:pointer">${sIdx + 1}</div>`,
+              }),
+            });
+            stopMarker.on('click', () => {
+              playTapSound();
+              setJourneyPlaying(false);
+              setJourneyStepIdx(sIdx);
+              updateSettings({mapSelectedPlaceId: stop.id, mapSelectedBook: 0, mapVerseScope: 'all'});
+              map.flyTo([stop.lat, stop.lng], 7, {duration: 0.75});
+            });
+            stopMarker.addTo(routesLayer);
+          });
+        }
       }
     }
 
@@ -338,24 +396,81 @@ export const BibleMapView: React.FC = () => {
     quizActive,
     quizTarget,
     isExpanded,
+    journeyStepIdx,
     awardXp,
     notify,
     updateSettings,
   ]);
 
+  const activeJourney = useMemo(
+    () => (activeJourneyId && data ? data.journeys.find((j) => j.id === activeJourneyId) ?? null : null),
+    [activeJourneyId, data]
+  );
+
+  const activeJourneyStops = useMemo(
+    () =>
+      activeJourney
+        ? activeJourney.stops
+            .map((id) => placeById.get(id))
+            .filter((x): x is BibleMapPlace => Boolean(x))
+        : [],
+    [activeJourney, placeById]
+  );
+
+  const goToJourneyStep = (nextIdx: number) => {
+    if (activeJourneyStops.length === 0) return;
+    const bounded = Math.max(0, Math.min(activeJourneyStops.length - 1, nextIdx));
+    const stop = activeJourneyStops[bounded];
+    setJourneyStepIdx(bounded);
+    updateSettings({
+      mapSelectedPlaceId: stop.id,
+      mapSelectedBook: 0,
+      mapVerseScope: 'all',
+    });
+    mapRef.current?.flyTo([stop.lat, stop.lng], 7, {duration: 0.85});
+  };
+
+  useEffect(() => {
+    if (!journeyPlaying || !activeJourney || activeJourneyStops.length === 0) return;
+    const timer = window.setInterval(() => {
+      setJourneyStepIdx((cur) => {
+        const next = cur + 1;
+        if (next >= activeJourneyStops.length) {
+          setJourneyPlaying(false);
+          return cur;
+        }
+        const stop = activeJourneyStops[next];
+        updateSettings({
+          mapSelectedPlaceId: stop.id,
+          mapSelectedBook: 0,
+          mapVerseScope: 'all',
+        });
+        mapRef.current?.flyTo([stop.lat, stop.lng], 7, {duration: 0.85});
+        return next;
+      });
+    }, 3600);
+    return () => window.clearInterval(timer);
+  }, [journeyPlaying, activeJourney, activeJourneyStops, updateSettings]);
+
   const flyToJourney = (j: BibleMapJourney) => {
     playTapSound();
+    setJourneyPlaying(false);
     const map = mapRef.current;
     if (!map) return;
     if (activeJourneyId === j.id) {
       updateSettings({mapActiveJourneyId: ''});
+      setJourneyStepIdx(0);
       return;
     }
     updateSettings({mapActiveJourneyId: j.id, mapShowJourneys: true});
-    const coords = j.stops
+    setJourneyStepIdx(0);
+    const stops = j.stops
       .map((id) => placeById.get(id))
-      .filter((x): x is BibleMapPlace => Boolean(x))
-      .map((x) => [x.lat, x.lng] as [number, number]);
+      .filter((x): x is BibleMapPlace => Boolean(x));
+    if (stops[0]) {
+      updateSettings({mapSelectedPlaceId: stops[0].id, mapSelectedBook: 0, mapVerseScope: 'all'});
+    }
+    const coords = stops.map((x) => [x.lat, x.lng] as [number, number]);
     if (coords.length >= 2) {
       map.fitBounds(L.latLngBounds(coords), {padding: [42, 42], maxZoom: 7});
     }
@@ -363,6 +478,8 @@ export const BibleMapView: React.FC = () => {
 
   const resetMapView = () => {
     playTapSound();
+    setJourneyPlaying(false);
+    setJourneyStepIdx(0);
     updateSettings({mapActiveJourneyId: '', mapEra: 'all'});
     setQuery('');
     mapRef.current?.setView([32.8, 35.2], 6, {animate: true});
@@ -618,6 +735,83 @@ export const BibleMapView: React.FC = () => {
             })}
           </div>
         )}
+
+        {/* Step-by-Step Journey Player (Prev / Play-Pause / Next) */}
+        {activeJourney && activeJourneyStops.length > 0 && (() => {
+          const currentStop = activeJourneyStops[Math.min(journeyStepIdx, activeJourneyStops.length - 1)];
+          return (
+            <div className="p-3 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span
+                    className="inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-extrabold text-white shrink-0"
+                    style={{backgroundColor: activeJourney.color}}
+                  >
+                    {journeyStepIdx + 1}
+                  </span>
+                  <span className="font-bold text-[#222B24] dark:text-[#F4EFE6]">
+                    {lang === 'ru' ? currentStop.ruStressed : lang === 'zh' ? currentStop.zh : currentStop.en}
+                  </span>
+                  <span className="text-[11px] font-mono text-[#6B766C] dark:text-[#98A69C]">
+                    ({journeyStepIdx + 1}/{activeJourneyStops.length})
+                  </span>
+                </div>
+                <p className="text-xs text-[#556157] dark:text-[#B1BDB4] line-clamp-2">
+                  {pickL(lang, currentStop.descEn, currentStop.descRu, currentStop.descZh)}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={journeyStepIdx <= 0}
+                  onClick={() => {
+                    playTapSound();
+                    setJourneyPlaying(false);
+                    goToJourneyStep(journeyStepIdx - 1);
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#19221D] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>{pickL(lang, 'Prev', 'Назад', '上一步')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    if (!journeyPlaying && journeyStepIdx >= activeJourneyStops.length - 1) {
+                      goToJourneyStep(0);
+                    }
+                    setJourneyPlaying((p) => !p);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#2D6A4F] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {journeyPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  <span>
+                    {journeyPlaying
+                      ? pickL(lang, 'Pause', 'Пауза', '暂停')
+                      : pickL(lang, 'Play', 'Авто', '自动播放')}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={journeyStepIdx >= activeJourneyStops.length - 1}
+                  onClick={() => {
+                    playTapSound();
+                    setJourneyPlaying(false);
+                    goToJourneyStep(journeyStepIdx + 1);
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#19221D] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                >
+                  <span>{pickL(lang, 'Next', 'Далее', '下一步')}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Interactive Quiz Banner when active */}
