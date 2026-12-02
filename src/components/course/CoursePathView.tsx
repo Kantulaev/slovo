@@ -45,7 +45,7 @@ import {playTapSound} from '../../utils/soundEffects';
 import {fireChestConfetti} from '../../utils/celebrationFx';
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
-import {getAdaptiveNodeMeta} from '../../services/ruNlpEngine';
+import {getAdaptiveNodeMeta, preloadRuAdaptiveCourse} from '../../services/ruNlpEngine';
 import {AnimatedMascot} from '../avatar/AnimatedMascot';
 import {COMPANIONS_3D} from '../../data/companionsCatalog';
 const BiblicalThreeScene = lazy(() =>
@@ -114,6 +114,17 @@ export const CoursePathView: React.FC = () => {
     isCloudEnabled,
     t,
   } = useApp();
+  const [, setAdaptiveCourseReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void preloadRuAdaptiveCourse().then((res) => {
+      if (active && res) setAdaptiveCourseReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const currentFrontierNode = useMemo(() => {
     const firstIncomplete = COURSE_NODES.find(
       (n) => (profile.completedRounds[n.id]?.length ?? 0) < n.lessonsCount
