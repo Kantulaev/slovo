@@ -41,9 +41,106 @@ service cloud.firestore {
         && av.accessory is string && av.accessory.size() <= 40;
     }
 
+    function isOptStr(v, maxLen) {
+      return v is string && v.size() <= maxLen;
+    }
+
+    function isOptEnum(v, allowed) {
+      return v is string && v in allowed;
+    }
+
+    function isOptNum(v, minVal, maxVal) {
+      return v is number && v >= minVal && v <= maxVal;
+    }
+
+    function isOptStrList(v, maxItems, maxItemLen) {
+      return v is list
+        && v.size() <= maxItems
+        && (v.size() == 0 || (v[0] is string && v[0].size() <= maxItemLen));
+    }
+
+    function isValidSettingsBools(s) {
+      return s.get('showStressMarks', false) is bool
+        && s.get('showPhonetics', false) is bool
+        && s.get('soundEffects', false) is bool
+        && s.get('reminderEnabled', false) is bool
+        && s.get('scholarMode', false) is bool
+        && s.get('showOriginalColumn', false) is bool
+        && s.get('syllableMode', false) is bool
+        && s.get('dimKnownWords', false) is bool
+        && s.get('onlyAnnotated', false) is bool
+        && s.get('loopVerse', false) is bool
+        && s.get('showToughWords', false) is bool
+        && s.get('mapShowStress', false) is bool
+        && s.get('mapShowJourneys', false) is bool;
+    }
+
+    function isValidSettingsEnums(s) {
+      return isOptEnum(s.get('theme', 'light'), ['light', 'dark'])
+        && isOptEnum(s.get('uiLang', 'en'), ['en', 'ru', 'zh'])
+        && isOptEnum(s.get('readerMode', 'columns'), ['columns', 'stacked'])
+        && isOptEnum(s.get('ruFontFamily', 'serif'), ['serif', 'sans'])
+        && isOptEnum(s.get('parallelFontFamily', 'serif'), ['serif', 'sans', 'cjk'])
+        && isOptEnum(s.get('uiScale', 'normal'), ['normal', 'comfortable', 'large'])
+        && isOptEnum(s.get('readerPalette', 'parchment'), ['parchment', 'scroll', 'emerald', 'sinai'])
+        && isOptEnum(s.get('mapFontFamily', 'serif'), ['serif', 'sans'])
+        && isOptEnum(s.get('mapEra', 'all'), ['all', 'ot', 'patriarchs', 'exodus', 'jesus', 'paul'])
+        && isOptEnum(s.get('mapVerseScope', 'all'), ['all', 'ot', 'nt']);
+    }
+
+    function isValidSettingsStrings(s) {
+      return isOptStr(s.get('ruTranslation', ''), 12)
+        && isOptStr(s.get('secondaryRuTranslation', ''), 12)
+        && isOptStr(s.get('parallelTranslation', ''), 12)
+        && isOptStr(s.get('mapPrimaryTr', ''), 12)
+        && isOptStr(s.get('mapSecondaryTr', ''), 12)
+        && isOptStr(s.get('ambientSound', ''), 32)
+        && isOptStr(s.get('selectedCompanion3D', ''), 32)
+        && isOptStr(s.get('mapActiveJourneyId', ''), 32)
+        && isOptStr(s.get('mapSelectedPlaceId', ''), 48)
+        && isOptStr(s.get('reminderTime', ''), 10)
+        && isOptStr(s.get('ttsVoiceName', ''), 120);
+    }
+
+    function isValidSettingsNumbersAndLists(s) {
+      return isOptNum(s.get('ambientVolume', 0), 0, 1)
+        && isOptNum(s.get('ttsRate', 1), 0.4, 2.5)
+        && isOptNum(s.get('dailyXpGoal', 5), 5, 2000)
+        && isOptNum(s.get('ruFontSize', 12), 12, 36)
+        && isOptNum(s.get('parallelFontSize', 12), 12, 36)
+        && isOptNum(s.get('chapterSpeed', 1), 0.5, 2.0)
+        && isOptNum(s.get('mapFontSize', 12), 12, 32)
+        && isOptNum(s.get('mapSelectedBook', 0), 0, 66)
+        && (!('settingsUpdatedAt' in s) || (s.settingsUpdatedAt is number && s.settingsUpdatedAt >= 0))
+        && isOptStrList(s.get('equippedArtifacts', []), 16, 32);
+    }
+
+    function isValidUserSettings(s) {
+      return s is map
+        && s.keys().size() <= 48
+        && s.keys().hasOnly([
+          'theme', 'uiLang', 'ruTranslation', 'secondaryRuTranslation',
+          'parallelTranslation', 'readerMode', 'showStressMarks', 'showPhonetics',
+          'soundEffects', 'ambientSound', 'ambientVolume', 'ttsRate',
+          'ttsVoiceName', 'dailyXpGoal', 'reminderEnabled', 'reminderTime',
+          'ruFontFamily', 'ruFontSize', 'parallelFontFamily', 'parallelFontSize',
+          'uiScale', 'selectedCompanion3D', 'equippedArtifacts', 'readerPalette',
+          'scholarMode', 'showOriginalColumn', 'syllableMode', 'dimKnownWords',
+          'onlyAnnotated', 'chapterSpeed', 'loopVerse', 'showToughWords',
+          'mapPrimaryTr', 'mapSecondaryTr', 'mapShowStress', 'mapFontFamily',
+          'mapFontSize', 'mapShowJourneys', 'mapEra', 'mapActiveJourneyId',
+          'mapVerseScope', 'mapSelectedPlaceId', 'mapSelectedBook',
+          'settingsUpdatedAt'
+        ])
+        && isValidSettingsBools(s)
+        && isValidSettingsEnums(s)
+        && isValidSettingsStrings(s)
+        && isValidSettingsNumbersAndLists(s);
+    }
+
     function isValidUserPrivate(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'graceShields', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'dailyMixCompletedDate', 'gameStats', 'mistakes', 'srsCards', 'lastReadRef', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'dailyMixCompletedDate', 'gameStats', 'mistakes', 'srsCards', 'lastReadRef', 'settings', 'updatedAt'])
         && data.uid is string && data.uid == userId && data.uid == request.auth.uid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
@@ -70,6 +167,7 @@ service cloud.firestore {
         && (!('mistakes' in data) || (data.mistakes is list && data.mistakes.size() <= 120))
         && (!('srsCards' in data) || (data.srsCards is list && data.srsCards.size() <= 300))
         && (!('lastReadRef' in data) || data.lastReadRef == null || (data.lastReadRef is string && data.lastReadRef.size() <= 48 && data.lastReadRef.matches('^[0-9]{1,2}:[0-9]{1,3}:[0-9]{1,3}:[0-9]{10,16}$')))
+        && (!('settings' in data) || data.settings == null || isValidUserSettings(data.settings))
         && data.updatedAt == request.time;
     }
 
@@ -116,7 +214,7 @@ service cloud.firestore {
           'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'avatar',
           'unlockedAvatarItems', 'completedRounds', 'claimedChests',
           'activeDates', 'shieldedDates', 'dailyMixCompletedDate',
-          'gameStats', 'mistakes', 'srsCards', 'lastReadRef', 'updatedAt'
+          'gameStats', 'mistakes', 'srsCards', 'lastReadRef', 'settings', 'updatedAt'
         ]);
       allow delete: if false;
     }

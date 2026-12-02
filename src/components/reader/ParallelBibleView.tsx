@@ -99,7 +99,7 @@ import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 const PARALLEL_FONT_CLASSES: Record<string, string> = {
   serif: 'font-serif',
   sans: 'font-sans',
-  cjk: 'font-sans tracking-wide',
+  cjk: 'font-[var(--font-cjk)] tracking-wide',
 };
 
 const HIGHLIGHT_STYLES: Record<HighlightColor, {label: string; cardBg: string; dot: string}> = {
@@ -199,7 +199,7 @@ export const ParallelBibleView: React.FC = () => {
   const [showJournal, setShowJournal] = useState(false);
   const [journalFilter, setJournalFilter] = useState<JournalFilter>('all');
   const [journalSearch, setJournalSearch] = useState('');
-  const [onlyAnnotated, setOnlyAnnotated] = useState(false);
+  const onlyAnnotated = settings.onlyAnnotated;
   const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
 
@@ -208,21 +208,13 @@ export const ParallelBibleView: React.FC = () => {
   const [shadowVerse, setShadowVerse] = useState<BibleVerseItem | null>(null);
   const [cardVerse, setCardVerse] = useState<BibleVerseItem | null>(null);
 
-  // New creative reading aids (Syllables 0.7x, Dim Known Words, 3 Russian Styles, Slavonic Bridge, Tough Words, Free Retelling, XP Palettes)
-  const [syllableMode, setSyllableMode] = useState(false);
-  const [dimKnownWords, setDimKnownWords] = useState(false);
+  // Persisted reading aids (Syllables 0.7x, Dim Known Words, Tough Words panel, XP Palettes)
+  const syllableMode = settings.syllableMode;
+  const dimKnownWords = settings.dimKnownWords;
   const [showSlavonicModal, setShowSlavonicModal] = useState(false);
   const [showRetellingModal, setShowRetellingModal] = useState(false);
-  const [showToughWords, setShowToughWords] = useState(false);
-  const [readerPalette, setReaderPalette] = useState<'parchment' | 'scroll' | 'emerald' | 'sinai'>(() => {
-    try {
-      const saved = localStorage.getItem('slovo_reader_palette');
-      if (saved === 'scroll' || saved === 'emerald' || saved === 'sinai') return saved;
-    } catch {
-      // Ignore
-    }
-    return 'parchment';
-  });
+  const showToughWords = settings.showToughWords;
+  const readerPalette = settings.readerPalette;
   const [threeStyleVerseNum, setThreeStyleVerseNum] = useState<number | null>(null);
   const [threeStyleCache, setThreeStyleCache] = useState<
     Record<string, Array<{code: string; text: string}>>
@@ -287,10 +279,10 @@ export const ParallelBibleView: React.FC = () => {
     }
   };
 
-  // Professor / Scholar Strong's Mode state (cleanly hidden until toggled ON)
-  const [scholarMode, setScholarMode] = useState(false);
+  // Persisted Professor / Scholar Strong's Mode state
+  const scholarMode = settings.scholarMode;
   const [scholarDrawerOpen, setScholarDrawerOpen] = useState(false);
-  const [showOriginalColumn, setShowOriginalColumn] = useState(true);
+  const showOriginalColumn = settings.showOriginalColumn;
   const [scholarTab, setScholarTab] = useState<ScholarTab>('root');
   const [scholarVerse, setScholarVerse] = useState<BibleVerseItem | null>(null);
   const [scholarToken, setScholarToken] = useState<ParsedWordToken | null>(null);
@@ -317,8 +309,8 @@ export const ParallelBibleView: React.FC = () => {
   const [chapterPlayerOpen, setChapterPlayerOpen] = useState(false);
   const [chapterPlaying, setChapterPlaying] = useState(false);
   const [chapterIdx, setChapterIdx] = useState(0);
-  const [loopVerse, setLoopVerse] = useState(false);
-  const [chapterSpeed, setChapterSpeed] = useState<0.75 | 1 | 1.15>(1);
+  const loopVerse = settings.loopVerse;
+  const chapterSpeed = settings.chapterSpeed;
   const [scrollProgress, setScrollProgress] = useState(0);
 
   const sessionRef = useRef(0);
@@ -1003,7 +995,7 @@ export const ParallelBibleView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                setOnlyAnnotated((v) => !v);
+                updateSettings({onlyAnnotated: !onlyAnnotated});
               }}
               title={`Highlights (${chapterAnnotatedCount})`}
               aria-label="Filter highlighted verses"
@@ -1057,7 +1049,7 @@ export const ParallelBibleView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                setScholarMode((v) => !v);
+                updateSettings({scholarMode: !scholarMode});
               }}
               className={`p-2 rounded-xl border transition cursor-pointer inline-flex items-center justify-center ${
                 scholarMode
@@ -1127,7 +1119,7 @@ export const ParallelBibleView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                setSyllableMode((v) => !v);
+                updateSettings({syllableMode: !syllableMode});
               }}
               title={isRuUi ? 'Разбиение на слоги с подсветкой ударного слога (0.7×)' : 'Syllable rhythm mode with stressed vowel glow (0.7×)'}
               className={`px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
@@ -1143,7 +1135,7 @@ export const ParallelBibleView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                setDimKnownWords((v) => !v);
+                updateSettings({dimKnownWords: !dimKnownWords});
               }}
               title={isRuUi ? 'Приглушить знакомые слова A1/SRS, чтобы видеть только новую лексику' : 'Dim A1 & mastered SRS words to spotlight new vocabulary'}
               className={`px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
@@ -1172,7 +1164,7 @@ export const ParallelBibleView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                setShowToughWords((v) => !v);
+                updateSettings({showToughWords: !showToughWords});
               }}
               className={`px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
                 showToughWords
@@ -1317,12 +1309,7 @@ export const ParallelBibleView: React.FC = () => {
                       type="button"
                       onClick={() => {
                         playTapSound();
-                        setReaderPalette(pal.id);
-                        try {
-                          localStorage.setItem('slovo_reader_palette', pal.id);
-                        } catch {
-                          // Ignore
-                        }
+                        updateSettings({readerPalette: pal.id});
                       }}
                       className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
                         active
@@ -1630,7 +1617,7 @@ export const ParallelBibleView: React.FC = () => {
                 type="button"
                 onClick={() => {
                   playTapSound();
-                  setShowOriginalColumn((v) => !v);
+                  updateSettings({showOriginalColumn: !showOriginalColumn});
                 }}
                 className="underline font-semibold cursor-pointer"
               >
@@ -1699,7 +1686,7 @@ export const ParallelBibleView: React.FC = () => {
               <p className="text-sm text-[#6B766C] dark:text-[#98A69C]">
                 No highlighted or annotated verses in this chapter yet.
               </p>
-              <button type="button" onClick={() => setOnlyAnnotated(false)} className="btn-secondary text-xs">
+              <button type="button" onClick={() => updateSettings({onlyAnnotated: false})} className="btn-secondary text-xs">
                 Show Full Chapter
               </button>
             </div>
@@ -2323,7 +2310,7 @@ export const ParallelBibleView: React.FC = () => {
                 setPendingScrollVerse(vNum);
               }}
               annotations={annotations}
-              onClose={() => setScholarMode(false)}
+              onClose={() => updateSettings({scholarMode: false})}
             />
           </div>
         )}
@@ -2446,7 +2433,9 @@ export const ParallelBibleView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                setChapterSpeed((s) => (s === 1 ? 0.75 : s === 0.75 ? 1.15 : 1));
+                updateSettings({
+                  chapterSpeed: chapterSpeed === 1 ? 0.75 : chapterSpeed === 0.75 ? 1.15 : 1,
+                });
               }}
               className="px-2 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] text-xs font-mono font-semibold tabular-nums hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
               title="Playback speed"
@@ -2458,7 +2447,7 @@ export const ParallelBibleView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                setLoopVerse((v) => !v);
+                updateSettings({loopVerse: !loopVerse});
               }}
               className={`p-2 rounded-xl border transition cursor-pointer ${
                 loopVerse

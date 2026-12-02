@@ -38,24 +38,43 @@ const ESRI_TOPO_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
 
 export const BibleMapView: React.FC = () => {
-  const {settings, awardXp, jumpToBibleChapter, notify} = useApp();
+  const {settings, updateSettings, awardXp, jumpToBibleChapter, notify} = useApp();
   const lang = settings.uiLang;
 
   const [data, setData] = useState<BibleMapPayload | null>(null);
   const [biblesReadyTick, setBiblesReadyTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
-  const [era, setEra] = useState<EraFilter>('all');
-  const [showJourneys, setShowJourneys] = useState(true);
-  const [activeJourneyId, setActiveJourneyId] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [selectedPlace, setSelectedPlace] = useState<BibleMapPlace | null>(null);
-  const [verseScope, setVerseScope] = useState<'all' | 'ot' | 'nt'>('all');
-  const [selectedBookFilter, setSelectedBookFilter] = useState<number | null>(null);
   const [showAllRefsDrawer, setShowAllRefsDrawer] = useState(false);
-  const [mapPrimaryTr, setMapPrimaryTr] = useState<string>(settings.ruTranslation || 'BTI');
-  const [mapSecondaryTr, setMapSecondaryTr] = useState<string>(settings.parallelTranslation || 'BSB');
-  const [mapShowStress, setMapShowStress] = useState<boolean>(settings.showStressMarks);
+
+  // Persisted Bible Map languages, typography, filters & toggles
+  const era: EraFilter = settings.mapEra;
+  const showJourneys = settings.mapShowJourneys;
+  const activeJourneyId = settings.mapActiveJourneyId || null;
+  const verseScope = settings.mapVerseScope;
+  const mapPrimaryTr = settings.mapPrimaryTr;
+  const mapSecondaryTr = settings.mapSecondaryTr;
+  const mapShowStress = settings.mapShowStress;
+  const mapFontFamily = settings.mapFontFamily;
+  const mapFontSize = settings.mapFontSize;
+
+  const selectedPlace = useMemo(() => {
+    if (!data?.places.length) return null;
+    if (settings.mapSelectedPlaceId) {
+      const found = data.places.find((p) => p.id === settings.mapSelectedPlaceId);
+      if (found) return found;
+    }
+    return data.places[0] ?? null;
+  }, [data, settings.mapSelectedPlaceId]);
+
+  const selectedBookFilter = useMemo(() => {
+    if (settings.mapSelectedBook <= 0 || !selectedPlace) return null;
+    const hasMatch =
+      selectedPlace.topBooks.some((tb) => tb.b === settings.mapSelectedBook) ||
+      (selectedPlace.allCoords?.some((p) => unpackCoord(p)[0] === settings.mapSelectedBook) ?? false);
+    return hasMatch ? settings.mapSelectedBook : null;
+  }, [settings.mapSelectedBook, selectedPlace]);
 
   // Interactive 2D Map Quiz state
   const [quizActive, setQuizActive] = useState(false);
@@ -68,6 +87,7 @@ export const BibleMapView: React.FC = () => {
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const routesLayerRef = useRef<L.LayerGroup | null>(null);
+  const initialCameraAppliedRef = useRef(false);
 
   // Preload scanned geography index & active Bibles for instant verse hydration
   useEffect(() => {
@@ -82,7 +102,6 @@ export const BibleMapView: React.FC = () => {
       if (!active) return;
       if (mapRes) {
         setData(mapRes as BibleMapPayload);
-        setSelectedPlace((prev) => prev ?? (mapRes as BibleMapPayload).places[0] ?? null);
       }
       setBiblesReadyTick((n) => n + 1);
       setLoading(false);
@@ -182,12 +201,36 @@ export const BibleMapView: React.FC = () => {
     markersLayerRef.current = markersGroup;
 
     return () => {
+      initialCameraAppliedRef.current = false;
       map.remove();
       mapRef.current = null;
       markersLayerRef.current = null;
       routesLayerRef.current = null;
     };
   }, [loading]);
+
+  // Restore saved camera focus (saved active journey or saved place) once on map mount
+  useEffect(() => {
+    const map = mapRef.current;
+    if (loading || !map || !data || initialCameraAppliedRef.current) return;
+    initialCameraAppliedRef.current = true;
+    if (activeJourneyId && showJourneys) {
+      const j = data.journeys.find((item) => item.id === activeJourneyId);
+      if (j) {
+        const coords = j.stops
+          .map((id) => placeById.get(id))
+          .filter((x): x is BibleMapPlace => Boolean(x))
+          .map((x) => [x.lat, x.lng] as [number, number]);
+        if (coords.length >= 2) {
+          map.fitBounds(L.latLngBounds(coords), {padding: [42, 42], maxZoom: 7});
+          return;
+        }
+      }
+    }
+    if (settings.mapSelectedPlaceId && selectedPlace) {
+      map.setView([selectedPlace.lat, selectedPlace.lng], 6, {animate: false});
+    }
+  }, [loading, data, activeJourneyId, showJourneys, settings.mapSelectedPlaceId, selectedPlace, placeById]);
 
   // Render Journey Polylines & Proportional Markers (scales up for Fullscreen TV Mode)
   useEffect(() => {
@@ -261,7 +304,10 @@ export const BibleMapView: React.FC = () => {
             playCorrectSound();
             fireLessonConfetti();
             setQuizStatus('correct');
-            setSelectedPlace(p);
+            updateSettings({
+              mapSelectedPlaceId: p.id,
+              mapSelectedBook: 0,
+            });
             awardXp(15, pickL(lang, 'Map Quiz', 'Квиз по карте', '地图问答'));
             notify('+15 XP');
           } else {
@@ -271,9 +317,11 @@ export const BibleMapView: React.FC = () => {
           }
           return;
         }
-        setSelectedPlace(p);
-        setVerseScope('all');
-        setSelectedBookFilter(null);
+        updateSettings({
+          mapSelectedPlaceId: p.id,
+          mapVerseScope: 'all',
+          mapSelectedBook: 0,
+        });
         setShowAllRefsDrawer(false);
         map.panTo([p.lat, p.lng], {animate: true, duration: 0.45});
       });
@@ -292,6 +340,7 @@ export const BibleMapView: React.FC = () => {
     isExpanded,
     awardXp,
     notify,
+    updateSettings,
   ]);
 
   const flyToJourney = (j: BibleMapJourney) => {
@@ -299,11 +348,10 @@ export const BibleMapView: React.FC = () => {
     const map = mapRef.current;
     if (!map) return;
     if (activeJourneyId === j.id) {
-      setActiveJourneyId(null);
+      updateSettings({mapActiveJourneyId: ''});
       return;
     }
-    setActiveJourneyId(j.id);
-    setShowJourneys(true);
+    updateSettings({mapActiveJourneyId: j.id, mapShowJourneys: true});
     const coords = j.stops
       .map((id) => placeById.get(id))
       .filter((x): x is BibleMapPlace => Boolean(x))
@@ -315,8 +363,7 @@ export const BibleMapView: React.FC = () => {
 
   const resetMapView = () => {
     playTapSound();
-    setActiveJourneyId(null);
-    setEra('all');
+    updateSettings({mapActiveJourneyId: '', mapEra: 'all'});
     setQuery('');
     mapRef.current?.setView([32.8, 35.2], 6, {animate: true});
   };
@@ -448,7 +495,7 @@ export const BibleMapView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                setShowJourneys((v) => !v);
+                updateSettings({mapShowJourneys: !showJourneys});
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
                 showJourneys
@@ -531,8 +578,7 @@ export const BibleMapView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                setEra(tab.id);
-                setActiveJourneyId(null);
+                updateSettings({mapEra: tab.id, mapActiveJourneyId: ''});
               }}
               className={`px-2.5 py-1 rounded-xl text-xs font-semibold transition cursor-pointer ${
                 era === tab.id
@@ -796,7 +842,7 @@ export const BibleMapView: React.FC = () => {
                       type="button"
                       onClick={() => {
                         playTapSound();
-                        setSelectedBookFilter(null);
+                        updateSettings({mapSelectedBook: 0});
                       }}
                       className="px-2.5 py-1 rounded-xl text-xs font-bold bg-[#2D6A4F] text-white cursor-pointer"
                     >
@@ -819,7 +865,9 @@ export const BibleMapView: React.FC = () => {
                           type="button"
                           onClick={() => {
                             playTapSound();
-                            setSelectedBookFilter((cur) => (cur === tb.b ? null : tb.b));
+                            updateSettings({
+                              mapSelectedBook: selectedBookFilter === tb.b ? 0 : tb.b,
+                            });
                           }}
                           className="px-2.5 py-1 cursor-pointer"
                         >
@@ -876,7 +924,7 @@ export const BibleMapView: React.FC = () => {
                   value={mapPrimaryTr}
                   onChange={(e) => {
                     playTapSound();
-                    setMapPrimaryTr(e.target.value);
+                    updateSettings({mapPrimaryTr: e.target.value});
                   }}
                   className="px-2.5 py-1 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] cursor-pointer"
                 >
@@ -893,7 +941,7 @@ export const BibleMapView: React.FC = () => {
                   value={mapSecondaryTr}
                   onChange={(e) => {
                     playTapSound();
-                    setMapSecondaryTr(e.target.value);
+                    updateSettings({mapSecondaryTr: e.target.value});
                   }}
                   className="px-2.5 py-1 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] cursor-pointer"
                 >
@@ -910,7 +958,7 @@ export const BibleMapView: React.FC = () => {
                   type="button"
                   onClick={() => {
                     playTapSound();
-                    setMapShowStress((s) => !s);
+                    updateSettings({mapShowStress: !mapShowStress});
                   }}
                   title={pickL(lang, 'Toggle stress marks', 'Ударения', '重音符号')}
                   className={`px-2.5 py-1 rounded-xl text-xs font-bold border cursor-pointer transition ${
@@ -922,12 +970,56 @@ export const BibleMapView: React.FC = () => {
                   а́ / а
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    updateSettings({
+                      mapFontFamily: mapFontFamily === 'serif' ? 'sans' : 'serif',
+                    });
+                  }}
+                  title={pickL(lang, 'Font style', 'Шрифт', '字体')}
+                  className="px-2.5 py-1 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-[#3F4A41] dark:text-[#D1DACF] cursor-pointer hover:border-[#2D6A4F]"
+                >
+                  {mapFontFamily === 'serif' ? 'Aa Serif' : 'Aa Sans'}
+                </button>
+
+                <div className="inline-flex items-center rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] overflow-hidden text-xs">
+                  <button
+                    type="button"
+                    disabled={mapFontSize <= 13}
+                    onClick={() => {
+                      playTapSound();
+                      updateSettings({mapFontSize: Math.max(13, mapFontSize - 1)});
+                    }}
+                    title={pickL(lang, 'Smaller font', 'Уменьшить шрифт', '减小字号')}
+                    className="px-2 py-1 font-bold hover:bg-[#EAE1CE]/70 dark:hover:bg-[#222C26] disabled:opacity-35 cursor-pointer"
+                  >
+                    A-
+                  </button>
+                  <span className="px-1.5 font-mono text-[11px] tabular-nums text-[#6B766C] dark:text-[#98A69C]">
+                    {mapFontSize}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={mapFontSize >= 22}
+                    onClick={() => {
+                      playTapSound();
+                      updateSettings({mapFontSize: Math.min(22, mapFontSize + 1)});
+                    }}
+                    title={pickL(lang, 'Larger font', 'Увеличить шрифт', '增大字号')}
+                    className="px-2 py-1 font-bold hover:bg-[#EAE1CE]/70 dark:hover:bg-[#222C26] disabled:opacity-35 cursor-pointer"
+                  >
+                    A+
+                  </button>
+                </div>
+
                 <div className="flex items-center gap-1">
                   {(['all', 'ot', 'nt'] as const).map((sc) => (
                     <button
                       key={sc}
                       type="button"
-                      onClick={() => setVerseScope(sc)}
+                      onClick={() => updateSettings({mapVerseScope: sc})}
                       className={`px-2.5 py-1 rounded-xl text-xs font-bold uppercase cursor-pointer transition ${
                         verseScope === sc
                           ? 'bg-[#2D6A4F] text-white'
@@ -985,12 +1077,32 @@ export const BibleMapView: React.FC = () => {
                           </button>
                         </div>
                       </div>
-                      <p className="font-serif text-sm sm:text-base text-[#222B24] dark:text-[#F4EFE6] leading-relaxed">
+                      <p
+                        className={`${
+                          mapPrimaryTr === 'CUV' || mapPrimaryTr === 'CNV'
+                            ? mapFontFamily === 'serif'
+                              ? 'font-[var(--font-cjk)]'
+                              : 'font-sans'
+                            : mapFontFamily === 'serif'
+                              ? 'font-serif'
+                              : 'font-sans'
+                        } text-[#222B24] dark:text-[#F4EFE6] leading-relaxed`}
+                        style={{fontSize: `${mapFontSize}px`}}
+                      >
                         «{vs.ru}»
                       </p>
                     </div>
                     {vs.en && (
-                      <p className="text-xs italic text-[#6B766C] dark:text-[#98A69C] pt-1 border-t border-[#EFE7D4] dark:border-[#222C26]">
+                      <p
+                        className={`${
+                          mapSecondaryTr === 'CUV' || mapSecondaryTr === 'CNV'
+                            ? 'font-[var(--font-cjk)]'
+                            : mapFontFamily === 'serif'
+                              ? 'font-serif italic'
+                              : 'font-sans'
+                        } text-[#6B766C] dark:text-[#98A69C] pt-1 border-t border-[#EFE7D4] dark:border-[#222C26] leading-relaxed`}
+                        style={{fontSize: `${Math.max(12, mapFontSize - 2)}px`}}
+                      >
                         {vs.en}
                       </p>
                     )}

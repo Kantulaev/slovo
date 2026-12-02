@@ -31,7 +31,8 @@ import {
 import {getAnalytics, isSupported as isAnalyticsSupported, logEvent, Analytics} from 'firebase/analytics';
 import {getPerformance} from 'firebase/performance';
 import firebaseConfig from '../../firebase-applet-config.json';
-import {FriendRecord, GameStat, MistakeItem, SrsCard, UserProfile} from '../types';
+import {AppSettings, FriendRecord, GameStat, MistakeItem, SrsCard, UserProfile} from '../types';
+import {sanitizeAppSettings} from '../utils/settingsStorage';
 
 export enum OperationType {
   CREATE = 'create',
@@ -231,6 +232,7 @@ export async function syncStateToFirestore(params: {
   gameStats: GameStat[];
   mistakes: MistakeItem[];
   srsCards: SrsCard[];
+  settings?: AppSettings;
 }): Promise<void> {
   if (!firestore || params.profile.isGuest) return;
   const {uid, profile} = params;
@@ -276,6 +278,9 @@ export async function syncStateToFirestore(params: {
   if (typeof profile.lastReadRef === 'string' && LAST_READ_REF_RE.test(profile.lastReadRef)) {
     privatePayload.lastReadRef = profile.lastReadRef;
   }
+  if (params.settings) {
+    privatePayload.settings = sanitizeAppSettings(params.settings);
+  }
 
   const publicPayload = {
     uid,
@@ -319,6 +324,7 @@ export async function loadStateFromFirestore(uid: string): Promise<{
   gameStats?: GameStat[];
   mistakes?: MistakeItem[];
   srsCards?: SrsCard[];
+  settings?: Partial<AppSettings>;
 } | null> {
   if (!firestore) return null;
   try {
@@ -350,6 +356,10 @@ export async function loadStateFromFirestore(uid: string): Promise<{
       gameStats: Array.isArray(d.gameStats) ? (d.gameStats as GameStat[]) : undefined,
       mistakes: Array.isArray(d.mistakes) ? (d.mistakes as MistakeItem[]) : undefined,
       srsCards: Array.isArray(d.srsCards) ? (d.srsCards as SrsCard[]) : undefined,
+      settings:
+        d.settings && typeof d.settings === 'object'
+          ? (d.settings as Partial<AppSettings>)
+          : undefined,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, `users/${uid}`);
@@ -390,16 +400,21 @@ export function pickNewerLastReadRef(a?: string | null, b?: string | null): stri
 
 export function subscribeUserLastReadRef(
   uid: string,
-  onRemoteRef: (lastReadRef: string) => void
+  onRemoteRef: (lastReadRef: string) => void,
+  onRemoteSettings?: (remoteSettings: Partial<AppSettings>) => void
 ): () => void {
   if (!firestore) return () => {};
   return onSnapshot(
     doc(firestore, FIRESTORE_COLLECTIONS.USERS, uid),
     (snap) => {
       if (!snap.exists()) return;
-      const raw = snap.data()?.lastReadRef;
+      const data = snap.data();
+      const raw = data?.lastReadRef;
       if (typeof raw === 'string' && LAST_READ_REF_RE.test(raw)) {
         onRemoteRef(raw);
+      }
+      if (onRemoteSettings && data?.settings && typeof data.settings === 'object') {
+        onRemoteSettings(data.settings as Partial<AppSettings>);
       }
     },
     () => {

@@ -28,8 +28,14 @@ import {
 } from '../data/progression';
 import {AvatarItem} from '../types';
 import {setAudioPlayedListener} from '../services/speechService';
-import {ALLOWED_BIBLE_CODES, ALLOWED_RU_CODES} from '../services/bollsApi';
 import {fireLessonConfetti} from '../utils/celebrationFx';
+import {
+  DEFAULT_SETTINGS,
+  pickNewerSettings,
+  readCachedSettingsSync,
+  sanitizeAppSettings,
+  writeCachedSettingsSync,
+} from '../utils/settingsStorage';
 import {db, loadStoredProfile, loadStoredSettings, saveStoredProfile, saveStoredSettings} from '../db/dexieDb';
 import {
   applyStreakActivity,
@@ -65,7 +71,7 @@ import {
   setSoundEffectsEnabled,
 } from '../utils/soundEffects';
 import {setAmbientVolume, startAmbientSound, stopAmbientSound} from '../utils/ambientAudio';
-import {I18nKey, translate, UI_LANGUAGE_MAP} from '../utils/i18n';
+import {I18nKey, translate} from '../utils/i18n';
 import {AuthContext, ProgressContext, SettingsContext} from './domainHooks';
 
 export interface ToastMsg {
@@ -73,32 +79,6 @@ export interface ToastMsg {
   text: string;
   tone?: 'info' | 'success' | 'gold';
 }
-
-const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'light',
-  uiLang: 'en',
-  ruTranslation: 'BTI',
-  secondaryRuTranslation: '',
-  parallelTranslation: 'BSB',
-  readerMode: 'columns',
-  showStressMarks: true,
-  showPhonetics: true,
-  soundEffects: true,
-  ambientSound: 'off',
-  ambientVolume: 0.35,
-  ttsRate: 0.92,
-  ttsVoiceName: '',
-  dailyXpGoal: 50,
-  reminderEnabled: false,
-  reminderTime: '08:30',
-  ruFontFamily: 'serif',
-  ruFontSize: 20,
-  parallelFontFamily: 'serif',
-  parallelFontSize: 18,
-  uiScale: 'normal',
-  selectedCompanion3D: 'david',
-  equippedArtifacts: ['olive_wreath'],
-};
 
 const DEMO_COMPANIONS: FriendRecord[] = [
   {
@@ -346,7 +326,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     }
     setActiveTabRaw(tab);
   }, []);
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(() => readCachedSettingsSync() ?? DEFAULT_SETTINGS);
   const [mistakes, setMistakes] = useState<MistakeItem[]>([]);
   const [srsCards, setSrsCards] = useState<SrsCard[]>([]);
   const [gameStats, setGameStats] = useState<Record<MiniGameId, GameStat>>({} as Record<MiniGameId, GameStat>);
@@ -372,15 +352,19 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const syncTimer = useRef<number | null>(null);
   const pendingSyncProfileRef = useRef<UserProfile | null>(null);
+  const latestProfileRef = useRef<UserProfile>(profile);
+  latestProfileRef.current = profile;
   const latestSyncExtrasRef = useRef<{
     gameStats: GameStat[];
     mistakes: MistakeItem[];
     srsCards: SrsCard[];
-  }>({gameStats: [], mistakes: [], srsCards: []});
+    settings: AppSettings;
+  }>({gameStats: [], mistakes: [], srsCards: [], settings});
   latestSyncExtrasRef.current = {
     gameStats: Object.values(gameStats),
     mistakes,
     srsCards,
+    settings,
   };
 
   const notify = useCallback((text: string, tone: 'info' | 'success' | 'gold' = 'info') => {
@@ -439,34 +423,11 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         baseProfile.todayXp = 0;
       }
 
-      const validUiLang =
-        s?.uiLang && UI_LANGUAGE_MAP.has(s.uiLang) ? s.uiLang : DEFAULT_SETTINGS.uiLang;
-
-      const mergedSettings: AppSettings = s
-        ? {
-            ...DEFAULT_SETTINGS,
-            ...s,
-            ruTranslation: ALLOWED_RU_CODES.has(s.ruTranslation) ? s.ruTranslation : DEFAULT_SETTINGS.ruTranslation,
-            secondaryRuTranslation:
-              s.secondaryRuTranslation && ALLOWED_RU_CODES.has(s.secondaryRuTranslation)
-                ? s.secondaryRuTranslation
-                : '',
-            parallelTranslation: ALLOWED_BIBLE_CODES.has(s.parallelTranslation)
-              ? s.parallelTranslation
-              : DEFAULT_SETTINGS.parallelTranslation,
-            parallelFontFamily:
-              s.parallelFontFamily === 'serif' || s.parallelFontFamily === 'sans' || s.parallelFontFamily === 'cjk'
-                ? s.parallelFontFamily
-                : DEFAULT_SETTINGS.parallelFontFamily,
-            uiLang: validUiLang,
-            equippedArtifacts: Array.isArray(s.equippedArtifacts)
-              ? s.equippedArtifacts
-              : DEFAULT_SETTINGS.equippedArtifacts,
-          }
-        : DEFAULT_SETTINGS;
+      const mergedSettings = pickNewerSettings(readCachedSettingsSync(), s);
 
       setProfile(baseProfile);
       setSettings(mergedSettings);
+      writeCachedSettingsSync(mergedSettings);
       setSoundEffectsEnabled(mergedSettings.soundEffects);
       setMistakes(m);
       setSrsCards(cards);
@@ -543,6 +504,17 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
       try {
         const cloud = await loadStateFromFirestore(fbUser.uid);
+        const mergedCloudSettings = pickNewerSettings(
+          latestSyncExtrasRef.current.settings,
+          cloud?.settings
+        );
+        if (mergedCloudSettings.settingsUpdatedAt !== latestSyncExtrasRef.current.settings.settingsUpdatedAt || cloud?.settings) {
+          latestSyncExtrasRef.current = {...latestSyncExtrasRef.current, settings: mergedCloudSettings};
+          setSettings(mergedCloudSettings);
+          writeCachedSettingsSync(mergedCloudSettings);
+          await saveStoredSettings(mergedCloudSettings);
+          setSoundEffectsEnabled(mergedCloudSettings.soundEffects);
+        }
         const bestReadRef = pickNewerLastReadRef(
           profile.lastReadRef ??
             (typeof localStorage !== 'undefined' ? localStorage.getItem('slovo_last_read_ref') : null),
@@ -581,6 +553,16 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             await db.mistakes.bulkPut(cloud.mistakes);
             setMistakes(cloud.mistakes);
           }
+          if (mergedCloudSettings.settingsUpdatedAt > (cloud.settings?.settingsUpdatedAt ?? 0)) {
+            syncStateToFirestore({
+              uid: merged.uid,
+              profile: merged,
+              gameStats: cloud.gameStats ?? Object.values(gameStats),
+              mistakes: cloud.mistakes ?? mistakes,
+              srsCards: cloud.srsCards ?? srsCards,
+              settings: mergedCloudSettings,
+            }).catch(() => {});
+          }
           notify('Cloud progress synced seamlessly', 'success');
         } else {
           setProfile((prev) => {
@@ -599,6 +581,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
               gameStats: Object.values(gameStats),
               mistakes,
               srsCards,
+              settings: mergedCloudSettings,
             }).catch(() => {});
             return upgraded;
           });
@@ -670,24 +653,43 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     let unsub: (() => void) | null = null;
     const attach = () => {
       if (document.visibilityState !== 'visible' || unsub) return;
-      unsub = subscribeUserLastReadRef(profile.uid, (remoteRaw) => {
-        const parsedRemote = parseLastReadRef(remoteRaw);
-        if (!parsedRemote) return;
-        setProfile((prev) => {
-          const parsedLocal = parseLastReadRef(prev.lastReadRef);
-          if (parsedLocal && parsedLocal.updatedAt >= parsedRemote.updatedAt) {
-            return prev;
-          }
-          try {
-            localStorage.setItem('slovo_last_read_ref', remoteRaw);
-          } catch {
-            // Ignore
-          }
-          const updated: UserProfile = {...prev, lastReadRef: remoteRaw, updatedAt: Date.now()};
-          saveStoredProfile(updated);
-          return updated;
-        });
-      });
+      unsub = subscribeUserLastReadRef(
+        profile.uid,
+        (remoteRaw) => {
+          const parsedRemote = parseLastReadRef(remoteRaw);
+          if (!parsedRemote) return;
+          setProfile((prev) => {
+            const parsedLocal = parseLastReadRef(prev.lastReadRef);
+            if (parsedLocal && parsedLocal.updatedAt >= parsedRemote.updatedAt) {
+              return prev;
+            }
+            try {
+              localStorage.setItem('slovo_last_read_ref', remoteRaw);
+            } catch {
+              // Ignore
+            }
+            const updated: UserProfile = {...prev, lastReadRef: remoteRaw, updatedAt: Date.now()};
+            saveStoredProfile(updated);
+            return updated;
+          });
+        },
+        (remoteSettings) => {
+          const remoteClean = sanitizeAppSettings(remoteSettings);
+          setSettings((prev) => {
+            if (remoteClean.settingsUpdatedAt <= prev.settingsUpdatedAt) {
+              return prev;
+            }
+            writeCachedSettingsSync(remoteClean);
+            saveStoredSettings(remoteClean);
+            setSoundEffectsEnabled(remoteClean.soundEffects);
+            latestSyncExtrasRef.current = {
+              ...latestSyncExtrasRef.current,
+              settings: remoteClean,
+            };
+            return remoteClean;
+          });
+        }
+      );
     };
     const detach = () => {
       unsub?.();
@@ -720,6 +722,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       gameStats: extras.gameStats,
       mistakes: extras.mistakes,
       srsCards: extras.srsCards,
+      settings: extras.settings,
     }).catch(() => {});
   }, []);
 
@@ -738,14 +741,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   }, [flushPendingCloudSync]);
 
   const scheduleCloudSync = useCallback(
-    (nextProfile: UserProfile) => {
+    (nextProfile: UserProfile, delayMs = 8000) => {
       if (!isFirebaseConfigured || nextProfile.isGuest) return;
       pendingSyncProfileRef.current = nextProfile;
       if (syncTimer.current) window.clearTimeout(syncTimer.current);
-      // Coalesce burst updates (lessons, XP ticks, chests) into 1 Spark write every 8s
+      // Coalesce burst updates (lessons, XP ticks, sliders) into 1 Spark write
       syncTimer.current = window.setTimeout(() => {
         flushPendingCloudSync();
-      }, 8000);
+      }, delayMs);
     },
     [flushPendingCloudSync]
   );
@@ -785,13 +788,25 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     return () => setAudioPlayedListener(null);
   }, [persistProfile]);
 
-  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setSettings((prev) => {
-      const next = {...prev, ...patch};
-      saveStoredSettings(next);
-      return next;
-    });
-  }, []);
+  const updateSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      setSettings((prev) => {
+        const next = sanitizeAppSettings({
+          ...prev,
+          ...patch,
+          settingsUpdatedAt: Date.now(),
+        });
+        writeCachedSettingsSync(next);
+        saveStoredSettings(next);
+        latestSyncExtrasRef.current = {...latestSyncExtrasRef.current, settings: next};
+        return next;
+      });
+      if (!latestProfileRef.current.isGuest) {
+        scheduleCloudSync(latestProfileRef.current, 1800);
+      }
+    },
+    [scheduleCloudSync]
+  );
 
   const updateDisplayName = useCallback(
     (name: string) => {
@@ -1129,16 +1144,28 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [persistProfile, awardXp]
   );
 
-  const toggleArtifact3D = useCallback((artifactId: Artifact3DId) => {
-    setSettings((prev) => {
-      const current = new Set(prev.equippedArtifacts ?? []);
-      if (current.has(artifactId)) current.delete(artifactId);
-      else current.add(artifactId);
-      const next: AppSettings = {...prev, equippedArtifacts: Array.from(current)};
-      saveStoredSettings(next);
-      return next;
-    });
-  }, []);
+  const toggleArtifact3D = useCallback(
+    (artifactId: Artifact3DId) => {
+      setSettings((prev) => {
+        const current = new Set(prev.equippedArtifacts ?? []);
+        if (current.has(artifactId)) current.delete(artifactId);
+        else current.add(artifactId);
+        const next = sanitizeAppSettings({
+          ...prev,
+          equippedArtifacts: Array.from(current),
+          settingsUpdatedAt: Date.now(),
+        });
+        writeCachedSettingsSync(next);
+        saveStoredSettings(next);
+        latestSyncExtrasRef.current = {...latestSyncExtrasRef.current, settings: next};
+        return next;
+      });
+      if (!latestProfileRef.current.isGuest) {
+        scheduleCloudSync(latestProfileRef.current, 1800);
+      }
+    },
+    [scheduleCloudSync]
+  );
 
   const recordGameResult = useCallback(
     (gameId: MiniGameId, score: number, xpEarned: number) => {

@@ -238,6 +238,32 @@ export interface AppSettings {
   uiScale: 'normal' | 'comfortable' | 'large';
   selectedCompanion3D: Companion3DId;
   equippedArtifacts: Artifact3DId[];
+
+  // Persisted Bible Reader toggles & appearance
+  readerPalette: 'parchment' | 'scroll' | 'emerald' | 'sinai';
+  scholarMode: boolean;
+  showOriginalColumn: boolean;
+  syllableMode: boolean;
+  dimKnownWords: boolean;
+  onlyAnnotated: boolean;
+  chapterSpeed: 0.75 | 1 | 1.15;
+  loopVerse: boolean;
+  showToughWords: boolean;
+
+  // Persisted Bible Map languages, typography, toggles & active filters
+  mapPrimaryTr: string;
+  mapSecondaryTr: string;
+  mapShowStress: boolean;
+  mapFontFamily: 'serif' | 'sans';
+  mapFontSize: number;
+  mapShowJourneys: boolean;
+  mapEra: 'all' | 'ot' | 'patriarchs' | 'exodus' | 'jesus' | 'paul';
+  mapActiveJourneyId: string;
+  mapVerseScope: 'all' | 'ot' | 'nt';
+  mapSelectedPlaceId: string;
+  mapSelectedBook: number;
+
+  settingsUpdatedAt: number;
 }
 
 export interface PlayerStatsCounters {

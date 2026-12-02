@@ -522,6 +522,80 @@ test('Canvas stress extractor & adaptive verse card layout avoid glyph gaps and 
   assert.ok(lastEnBaseSq < longSquare.footerTop);
 });
 
+import {pickNewerSettings, sanitizeAppSettings} from './settingsStorage';
+
+test('Settings persistence sanitizes Bible & Map languages, fonts, and feature toggles cleanly', () => {
+  // Legacy settings migrate smoothly without dropping choices
+  const migrated = sanitizeAppSettings(
+    {
+      ruTranslation: 'SYNOD',
+      parallelTranslation: 'CUV',
+      showStressMarks: false,
+      ruFontFamily: 'sans',
+    },
+    'emerald'
+  );
+  assert.equal(migrated.ruTranslation, 'SYNOD');
+  assert.equal(migrated.parallelTranslation, 'CUV');
+  assert.equal(migrated.readerPalette, 'emerald');
+  assert.equal(migrated.mapPrimaryTr, 'SYNOD');
+  assert.equal(migrated.mapSecondaryTr, 'CUV');
+  assert.equal(migrated.mapShowStress, false);
+  assert.equal(migrated.mapFontFamily, 'sans');
+
+  // Full Bible + Map state survives round-trip & clamps out-of-range numeric inputs
+  const saved = sanitizeAppSettings({
+    scholarMode: true,
+    showOriginalColumn: false,
+    syllableMode: true,
+    dimKnownWords: true,
+    onlyAnnotated: true,
+    chapterSpeed: 0.75,
+    loopVerse: true,
+    readerPalette: 'sinai',
+    mapPrimaryTr: 'CUV',
+    mapSecondaryTr: 'NONE',
+    mapShowStress: false,
+    mapFontFamily: 'sans',
+    mapFontSize: 99, // clamped to 22
+    mapShowJourneys: false,
+    mapEra: 'paul',
+    mapActiveJourneyId: 'paul',
+    mapVerseScope: 'nt',
+    mapSelectedPlaceId: 'nineveh',
+    mapSelectedBook: 34,
+    settingsUpdatedAt: 1733165000000,
+  });
+
+  assert.equal(saved.scholarMode, true);
+  assert.equal(saved.showOriginalColumn, false);
+  assert.equal(saved.syllableMode, true);
+  assert.equal(saved.dimKnownWords, true);
+  assert.equal(saved.onlyAnnotated, true);
+  assert.equal(saved.chapterSpeed, 0.75);
+  assert.equal(saved.loopVerse, true);
+  assert.equal(saved.readerPalette, 'sinai');
+  assert.equal(saved.mapPrimaryTr, 'CUV');
+  assert.equal(saved.mapSecondaryTr, 'NONE');
+  assert.equal(saved.mapShowStress, false);
+  assert.equal(saved.mapFontFamily, 'sans');
+  assert.equal(saved.mapFontSize, 22);
+  assert.equal(saved.mapShowJourneys, false);
+  assert.equal(saved.mapEra, 'paul');
+  assert.equal(saved.mapActiveJourneyId, 'paul');
+  assert.equal(saved.mapVerseScope, 'nt');
+  assert.equal(saved.mapSelectedPlaceId, 'nineveh');
+  assert.equal(saved.mapSelectedBook, 34);
+
+  // Newer timestamp across phone <-> PC wins cleanly
+  const older = sanitizeAppSettings({ruFontSize: 16, settingsUpdatedAt: 1000});
+  const newer = sanitizeAppSettings({ruFontSize: 24, mapFontSize: 18, settingsUpdatedAt: 2000});
+  const picked = pickNewerSettings(older, newer);
+  assert.equal(picked.ruFontSize, 24);
+  assert.equal(picked.mapFontSize, 18);
+});
+
+
 
 
 
