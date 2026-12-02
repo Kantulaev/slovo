@@ -36,7 +36,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   thirdTranslation: '',
   readerMode: 'columns',
   showStressMarks: true,
-  showPhonetics: true,
+  showPhonetics: false,
   soundEffects: true,
   ambientSound: 'off',
   ambientVolume: 0.35,
@@ -127,24 +127,26 @@ export function sanitizeAppSettings(
       : '';
 
   const parallelTr =
-    typeof raw.parallelTranslation === 'string' && CORE_ALLOWED_CODES.has(raw.parallelTranslation)
-      ? raw.parallelTranslation
-      : DEFAULT_SETTINGS.parallelTranslation;
+    raw.parallelTranslation === 'NONE'
+      ? 'NONE'
+      : typeof raw.parallelTranslation === 'string' && CORE_ALLOWED_CODES.has(raw.parallelTranslation)
+        ? raw.parallelTranslation
+        : DEFAULT_SETTINGS.parallelTranslation;
 
   const thirdTr =
     typeof raw.thirdTranslation === 'string' && CORE_ALLOWED_CODES.has(raw.thirdTranslation)
       ? raw.thirdTranslation
       : '';
 
-  const ruFontFamily: AppSettings['ruFontFamily'] =
-    raw.ruFontFamily === 'sans' || raw.ruFontFamily === 'serif'
+  const ruFontFamily: string =
+    typeof raw.ruFontFamily === 'string' && raw.ruFontFamily.length > 0 && raw.ruFontFamily.length <= 32
       ? raw.ruFontFamily
       : DEFAULT_SETTINGS.ruFontFamily;
 
-  const parallelFontFamily: AppSettings['parallelFontFamily'] =
-    raw.parallelFontFamily === 'serif' ||
-    raw.parallelFontFamily === 'sans' ||
-    raw.parallelFontFamily === 'cjk'
+  const parallelFontFamily: string =
+    typeof raw.parallelFontFamily === 'string' &&
+    raw.parallelFontFamily.length > 0 &&
+    raw.parallelFontFamily.length <= 32
       ? raw.parallelFontFamily
       : DEFAULT_SETTINGS.parallelFontFamily;
 
@@ -172,7 +174,9 @@ export function sanitizeAppSettings(
   const mapFontFamily: AppSettings['mapFontFamily'] =
     raw.mapFontFamily === 'sans' || raw.mapFontFamily === 'serif'
       ? raw.mapFontFamily
-      : ruFontFamily;
+      : ruFontFamily === 'sans'
+        ? 'sans'
+        : 'serif';
 
   const speed: AppSettings['chapterSpeed'] =
     raw.chapterSpeed === 0.75 || raw.chapterSpeed === 1 || raw.chapterSpeed === 1.15

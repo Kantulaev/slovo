@@ -42,6 +42,7 @@ import {
   X,
 } from 'lucide-react';
 import {BIBLE_BOOKS, BOOK_MAP, formatVerseRef} from '../../data/books';
+import {EN_FONT_OPTIONS, RU_FONT_OPTIONS, ZH_FONT_OPTIONS, getFontCssFamily} from '../../config/fonts';
 import {
   ALLOWED_BIBLE_CODES,
   ALLOWED_RU_CODES,
@@ -198,6 +199,7 @@ export const ParallelBibleView: React.FC = () => {
   const [verses, setVerses] = useState<BibleVerseItem[]>([]);
   const [secondaryRuMap, setSecondaryRuMap] = useState<Record<number, string>>({});
   const [thirdMap, setThirdMap] = useState<Record<number, {text: string; dir: 'ltr' | 'rtl'}>>({});
+  const [randomVerseExtra, setRandomVerseExtra] = useState<Array<{code: string; text: string; dir: 'ltr' | 'rtl'}>>([]);
   const [loading, setLoading] = useState(true);
   const [translations, setTranslations] = useState<BollsTranslationMeta[]>(FALLBACK_TRANSLATIONS);
   const [copiedVerseNum, setCopiedVerseNum] = useState<number | null>(null);
@@ -532,7 +534,7 @@ export const ParallelBibleView: React.FC = () => {
     Promise.all([
       fetchParallelChapter(
         settings.ruTranslation,
-        settings.parallelTranslation,
+        settings.parallelTranslation === 'NONE' ? settings.ruTranslation : settings.parallelTranslation,
         bookId,
         chapter
       ),
@@ -702,8 +704,17 @@ export const ParallelBibleView: React.FC = () => {
 
   const handleRandom = async () => {
     playTapSound();
-    const v = await fetchRandomVerse(settings.ruTranslation, settings.parallelTranslation);
+    const parCode =
+      settings.parallelTranslation === 'NONE' ? settings.ruTranslation : settings.parallelTranslation;
+    const v = await fetchRandomVerse(settings.ruTranslation, parCode);
     setRandomVerse(v);
+    const extraCodes = [settings.secondaryRuTranslation, settings.thirdTranslation].filter(Boolean);
+    if (extraCodes.length > 0) {
+      const extras = await fetchVerseMultiTranslation(v.book, v.chapter, v.verse, extraCodes);
+      setRandomVerseExtra(extras);
+    } else {
+      setRandomVerseExtra([]);
+    }
   };
 
   const playChapterAtIndex = useCallback(
@@ -932,10 +943,15 @@ export const ParallelBibleView: React.FC = () => {
   }, [verses, onlyAnnotated, annotations]);
 
   const hasSecondRussian = Boolean(settings.secondaryRuTranslation);
+  const hasParallelTranslation = settings.parallelTranslation !== 'NONE';
   const hasThirdTranslation = Boolean(settings.thirdTranslation);
-  const activeColsCount = 2 + (hasSecondRussian ? 1 : 0) + (hasThirdTranslation ? 1 : 0);
+  const activeColsCount =
+    1 +
+    (hasSecondRussian ? 1 : 0) +
+    (hasParallelTranslation ? 1 : 0) +
+    (hasThirdTranslation ? 1 : 0);
   const verseColumnsClass =
-    settings.readerMode !== 'columns'
+    settings.readerMode !== 'columns' || activeColsCount <= 1
       ? 'space-y-2.5'
       : activeColsCount >= 4
         ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4'
@@ -976,27 +992,49 @@ export const ParallelBibleView: React.FC = () => {
         </div>
       ) : (
       /* Reader Header & Navigation Controls */
-      <section className="surface-card p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="surface-card p-4 sm:p-5 space-y-3.5">
+        <div className="space-y-2.5">
           {/* Book + Chapter Pickers */}
           <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Choose Bible book"
               value={bookId}
               onChange={(e) => handleBookChange(Number(e.target.value))}
-              className="px-3 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-sm font-semibold focus:outline-none focus:border-[#2D6A4F]"
+              className="px-3 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-sm font-semibold focus:outline-none focus:border-[#2D6A4F] max-w-full"
             >
-              <optgroup label="Old Testament (39 Books)">
+              <optgroup
+                label={pickL(
+                  settings.uiLang,
+                  'Old Testament (39 Books)',
+                  'Ветхий Завет (39 книг)',
+                  '旧约 (39卷)'
+                )}
+              >
                 {BIBLE_BOOKS.filter((b) => b.testament === 'OT').map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.nameEn}
+                    {settings.uiLang === 'ru'
+                      ? b.nameRu
+                      : settings.uiLang === 'zh'
+                        ? b.nameZh
+                        : b.nameEn}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="New Testament (27 Books)">
+              <optgroup
+                label={pickL(
+                  settings.uiLang,
+                  'New Testament (27 Books)',
+                  'Новый Завет (27 книг)',
+                  '新约 (27卷)'
+                )}
+              >
                 {BIBLE_BOOKS.filter((b) => b.testament === 'NT').map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.nameEn}
+                    {settings.uiLang === 'ru'
+                      ? b.nameRu
+                      : settings.uiLang === 'zh'
+                        ? b.nameZh
+                        : b.nameEn}
                   </option>
                 ))}
               </optgroup>
@@ -1022,7 +1060,11 @@ export const ParallelBibleView: React.FC = () => {
               >
                 {Array.from({length: currentBook.chapters}, (_, i) => i + 1).map((ch) => (
                   <option key={ch} value={ch}>
-                    Ch. {ch}
+                    {settings.uiLang === 'ru'
+                      ? `Гл. ${ch}`
+                      : settings.uiLang === 'zh'
+                        ? `第${ch}章`
+                        : `Ch. ${ch}`}
                   </option>
                 ))}
               </select>
@@ -1037,8 +1079,8 @@ export const ParallelBibleView: React.FC = () => {
             </div>
           </div>
 
-          {/* Translation Selectors: Primary RU + Optional 2nd Russian Compare + Parallel */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Translation Selectors: Primary RU + Optional 2nd Russian Compare + Parallel + 3rd */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2">
             <select
               aria-label="Russian study translation"
               value={settings.ruTranslation}
@@ -1072,8 +1114,11 @@ export const ParallelBibleView: React.FC = () => {
               aria-label="Parallel translation"
               value={settings.parallelTranslation}
               onChange={(e) => handleParallelTrChange(e.target.value)}
-              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F] max-w-[260px]"
+              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F] lg:max-w-[230px]"
             >
+              <option value="NONE">
+                {pickL(settings.uiLang, 'Parallel: Off', 'Параллельный: Выкл', '对照译本：关闭')}
+              </option>
               {allowedTranslations.map((tr) => (
                 <option key={tr.short_name} value={tr.short_name}>
                   {tr.short_name} · {tr.full_name}
@@ -1436,11 +1481,14 @@ export const ParallelBibleView: React.FC = () => {
               <div className="flex items-center gap-3">
                 <select
                   value={settings.ruFontFamily}
-                  onChange={(e) => updateSettings({ruFontFamily: e.target.value as 'serif' | 'sans'})}
+                  onChange={(e) => updateSettings({ruFontFamily: e.target.value})}
                   className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18]"
                 >
-                  <option value="serif">Literata (Serif)</option>
-                  <option value="sans">Plus Jakarta (Sans)</option>
+                  {RU_FONT_OPTIONS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
                 </select>
                 <label className="flex items-center gap-2 flex-1">
                   <span className="tabular-nums w-10">{settings.ruFontSize}px</span>
@@ -1465,14 +1513,25 @@ export const ParallelBibleView: React.FC = () => {
                   value={settings.parallelFontFamily}
                   onChange={(e) =>
                     updateSettings({
-                      parallelFontFamily: e.target.value as 'serif' | 'sans' | 'cjk',
+                      parallelFontFamily: e.target.value,
                     })
                   }
                   className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18]"
                 >
-                  <option value="serif">Serif (EN / RU)</option>
-                  <option value="sans">Sans-Serif</option>
-                  <option value="cjk">Chinese (中文)</option>
+                  <optgroup label="English / Latin">
+                    {EN_FONT_OPTIONS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="中文 (Chinese)">
+                    {ZH_FONT_OPTIONS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
                 <label className="flex items-center gap-2 flex-1">
                   <span className="tabular-nums w-10">{settings.parallelFontSize}px</span>
@@ -1485,38 +1544,6 @@ export const ParallelBibleView: React.FC = () => {
                     className="flex-1 accent-[#D98A2B]"
                   />
                 </label>
-              </div>
-            </div>
-
-            {/* XP-Unlockable Reader Color Palettes */}
-            <div className="sm:col-span-2 pt-2 border-t border-[#EFE7D4] dark:border-[#25312A] space-y-2">
-              <div className="flex items-center gap-1.5 font-semibold text-[#556157] dark:text-[#A4B2A8]">
-                <Palette className="w-3.5 h-3.5 text-[#D98A2B]" />
-                <span>{isRuUi ? 'Палитра читалки (открываются за XP)' : 'Reader Palettes (Unlock with XP)'}</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {READER_PALETTES.map((pal) => {
-                  const unlocked = profile.xp >= pal.minXp;
-                  const active = readerPalette === pal.id;
-                  return (
-                    <button
-                      key={pal.id}
-                      type="button"
-                      onClick={() => {
-                        playTapSound();
-                        updateSettings({readerPalette: pal.id});
-                      }}
-                      className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
-                        active
-                          ? 'bg-[#2D6A4F] text-white border-transparent'
-                          : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#2D6A4F]'
-                      }`}
-                    >
-                      {isRuUi ? pal.labelRu : pal.labelEn}
-                      {!unlocked && <span className="ml-1 opacity-70">({pal.minXp} XP · Preview)</span>}
-                    </button>
-                  );
-                })}
               </div>
             </div>
           </div>
@@ -1540,14 +1567,39 @@ export const ParallelBibleView: React.FC = () => {
               <X className="w-4 h-4" />
             </button>
           </div>
-          <p className="font-serif text-lg leading-relaxed">
+          <p
+            className="text-lg leading-relaxed"
+            style={{fontFamily: getFontCssFamily(settings.ruFontFamily, 'serif')}}
+          >
             {settings.showStressMarks
               ? applyStressToSentence(randomVerse.ruText)
               : stripStress(randomVerse.ruText)}
           </p>
-          <p dir={randomVerse.parallelDir} className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]">
-            {randomVerse.parallelText}
-          </p>
+          {hasParallelTranslation && randomVerse.parallelText && (
+            <p
+              dir={randomVerse.parallelDir}
+              className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]"
+              style={{fontFamily: getFontCssFamily(settings.parallelFontFamily, 'serif')}}
+            >
+              {randomVerse.parallelText}
+            </p>
+          )}
+          {randomVerseExtra.map((ex) => (
+            <p
+              key={ex.code}
+              dir={ex.dir}
+              className="text-sm text-[#4F5B52] dark:text-[#B1BDB4] pt-1 border-t border-[#E7DEC9]/60 dark:border-[#3A301E]"
+            >
+              <span className="font-mono text-[10px] font-bold mr-2 text-[#9A5E14] dark:text-[#E7AD56]">
+                {ex.code}
+              </span>
+              {ALLOWED_RU_CODES.has(ex.code)
+                ? settings.showStressMarks
+                  ? applyStressToSentence(ex.text)
+                  : stripStress(ex.text)
+                : ex.text}
+            </p>
+          ))}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -1926,8 +1978,11 @@ export const ParallelBibleView: React.FC = () => {
                     </span>
                     <div className="flex-1 space-y-1">
                       <p
-                        className={`${settings.ruFontFamily === 'serif' ? 'font-serif' : 'font-sans'} leading-[1.65]`}
-                        style={{fontSize: `${settings.ruFontSize}px`}}
+                        className="leading-[1.65]"
+                        style={{
+                          fontSize: `${settings.ruFontSize}px`,
+                          fontFamily: getFontCssFamily(settings.ruFontFamily, 'serif'),
+                        }}
                       >
                         {(() => {
                           const stressedList = settings.showStressMarks
@@ -2061,29 +2116,35 @@ export const ParallelBibleView: React.FC = () => {
                   )}
 
                   {/* Parallel Translation Column */}
-                  <div
-                    dir={v.parallelDir ?? 'ltr'}
-                    className={`text-[#4F5B52] dark:text-[#B1BDB4] ${
-                      settings.readerMode === 'columns'
-                        ? activeColsCount >= 3
-                          ? 'lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
-                          : 'md:border-l md:border-[#EFE7D4] dark:md:border-[#25312A] md:pl-5'
-                        : 'pl-8'
-                    } ${
-                      (settings.parallelTranslation === 'CUV' || settings.parallelTranslation === 'CNV') &&
-                      settings.parallelFontFamily !== 'sans'
-                        ? 'font-[var(--font-cjk)] tracking-wide'
-                        : PARALLEL_FONT_CLASSES[settings.parallelFontFamily] ?? 'font-serif'
-                    }`}
-                    style={{fontSize: `${settings.parallelFontSize}px`, lineHeight: 1.65}}
-                  >
-                    {hasThirdTranslation && (
-                      <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#8A7D65] dark:text-[#8E9B92] mb-0.5">
-                        {settings.parallelTranslation}
-                      </div>
-                    )}
-                    {v.parallelText || '—'}
-                  </div>
+                  {hasParallelTranslation && (
+                    <div
+                      dir={v.parallelDir ?? 'ltr'}
+                      className={`text-[#4F5B52] dark:text-[#B1BDB4] ${
+                        settings.readerMode === 'columns'
+                          ? activeColsCount >= 3
+                            ? 'lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
+                            : 'md:border-l md:border-[#EFE7D4] dark:md:border-[#25312A] md:pl-5'
+                          : 'pl-8'
+                      }`}
+                      style={{
+                        fontSize: `${settings.parallelFontSize}px`,
+                        lineHeight: 1.65,
+                        fontFamily: getFontCssFamily(
+                          settings.parallelFontFamily,
+                          settings.parallelTranslation === 'CUV' || settings.parallelTranslation === 'CNV'
+                            ? 'cjk'
+                            : 'serif'
+                        ),
+                      }}
+                    >
+                      {hasThirdTranslation && (
+                        <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#8A7D65] dark:text-[#8E9B92] mb-0.5">
+                          {settings.parallelTranslation}
+                        </div>
+                      )}
+                      {v.parallelText || '—'}
+                    </div>
+                  )}
 
                   {/* Optional 3rd Language Parallel Column */}
                   {hasThirdTranslation && (

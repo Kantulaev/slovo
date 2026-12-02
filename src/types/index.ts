@@ -232,9 +232,9 @@ export interface AppSettings {
   dailyXpGoal: number;
   reminderEnabled: boolean;
   reminderTime: string; // "08:30"
-  ruFontFamily: 'serif' | 'sans';
+  ruFontFamily: string;
   ruFontSize: number;
-  parallelFontFamily: 'serif' | 'sans' | 'cjk';
+  parallelFontFamily: string;
   parallelFontSize: number;
   uiScale: 'normal' | 'comfortable' | 'large';
   selectedCompanion3D: Companion3DId;

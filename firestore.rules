@@ -82,8 +82,6 @@ service cloud.firestore {
       return isOptEnum(s.get('theme', 'light'), ['light', 'dark'])
         && isOptEnum(s.get('uiLang', 'en'), ['en', 'ru', 'zh'])
         && isOptEnum(s.get('readerMode', 'columns'), ['columns', 'stacked'])
-        && isOptEnum(s.get('ruFontFamily', 'serif'), ['serif', 'sans'])
-        && isOptEnum(s.get('parallelFontFamily', 'serif'), ['serif', 'sans', 'cjk'])
         && isOptEnum(s.get('uiScale', 'normal'), ['normal', 'comfortable', 'large'])
         && isOptEnum(s.get('readerPalette', 'parchment'), ['parchment', 'scroll', 'emerald', 'sinai'])
         && isOptEnum(s.get('mapFontFamily', 'serif'), ['serif', 'sans'])
@@ -103,7 +101,9 @@ service cloud.firestore {
         && isOptStr(s.get('mapActiveJourneyId', ''), 32)
         && isOptStr(s.get('mapSelectedPlaceId', ''), 48)
         && isOptStr(s.get('reminderTime', ''), 10)
-        && isOptStr(s.get('ttsVoiceName', ''), 120);
+        && isOptStr(s.get('ttsVoiceName', ''), 120)
+        && isOptStr(s.get('ruFontFamily', 'serif'), 32)
+        && isOptStr(s.get('parallelFontFamily', 'serif'), 32);
     }
 
     function isValidSettingsNumbersAndLists(s) {
