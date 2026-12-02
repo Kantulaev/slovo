@@ -115,13 +115,13 @@ export function sanitizeAppSettings(
     raw.uiLang && UI_LANGUAGE_MAP.has(raw.uiLang) ? raw.uiLang : DEFAULT_SETTINGS.uiLang;
 
   const ruTr =
-    typeof raw.ruTranslation === 'string' && CORE_RU_CODES.has(raw.ruTranslation)
+    typeof raw.ruTranslation === 'string' && CORE_ALLOWED_CODES.has(raw.ruTranslation)
       ? raw.ruTranslation
       : DEFAULT_SETTINGS.ruTranslation;
 
   const secondaryRuTr =
     typeof raw.secondaryRuTranslation === 'string' &&
-    CORE_RU_CODES.has(raw.secondaryRuTranslation) &&
+    CORE_ALLOWED_CODES.has(raw.secondaryRuTranslation) &&
     raw.secondaryRuTranslation !== ruTr
       ? raw.secondaryRuTranslation
       : '';
@@ -129,12 +129,22 @@ export function sanitizeAppSettings(
   const parallelTr =
     raw.parallelTranslation === 'NONE'
       ? 'NONE'
-      : typeof raw.parallelTranslation === 'string' && CORE_ALLOWED_CODES.has(raw.parallelTranslation)
+      : typeof raw.parallelTranslation === 'string' &&
+          CORE_ALLOWED_CODES.has(raw.parallelTranslation) &&
+          raw.parallelTranslation !== ruTr &&
+          raw.parallelTranslation !== secondaryRuTr
         ? raw.parallelTranslation
-        : DEFAULT_SETTINGS.parallelTranslation;
+        : DEFAULT_SETTINGS.parallelTranslation !== ruTr &&
+            DEFAULT_SETTINGS.parallelTranslation !== secondaryRuTr
+          ? DEFAULT_SETTINGS.parallelTranslation
+          : 'NONE';
 
   const thirdTr =
-    typeof raw.thirdTranslation === 'string' && CORE_ALLOWED_CODES.has(raw.thirdTranslation)
+    typeof raw.thirdTranslation === 'string' &&
+    CORE_ALLOWED_CODES.has(raw.thirdTranslation) &&
+    raw.thirdTranslation !== ruTr &&
+    raw.thirdTranslation !== secondaryRuTr &&
+    raw.thirdTranslation !== parallelTr
       ? raw.thirdTranslation
       : '';
 

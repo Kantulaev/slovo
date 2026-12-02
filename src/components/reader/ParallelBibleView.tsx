@@ -1079,32 +1079,46 @@ export const ParallelBibleView: React.FC = () => {
             </div>
           </div>
 
-          {/* Translation Selectors: Compact short codes (BTI, SYNOD, BSB, CUV...) */}
+          {/* Translation Selectors: Any language in any column, mutually exclusive */}
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="Russian study translation"
+              aria-label="Primary translation"
               value={settings.ruTranslation}
               onChange={(e) => updateSettings({ruTranslation: e.target.value})}
               className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
-              {ruTranslations.map((tr) => (
-                <option key={tr.short_name} value={tr.short_name}>
-                  {tr.short_name}
-                </option>
-              ))}
+              {allowedTranslations
+                .filter(
+                  (tr) =>
+                    tr.short_name === settings.ruTranslation ||
+                    (tr.short_name !== settings.secondaryRuTranslation &&
+                      tr.short_name !== settings.parallelTranslation &&
+                      tr.short_name !== settings.thirdTranslation)
+                )
+                .map((tr) => (
+                  <option key={tr.short_name} value={tr.short_name}>
+                    {tr.short_name}
+                  </option>
+                ))}
             </select>
 
             <select
-              aria-label="Compare second Russian translation"
+              aria-label="Second translation"
               value={settings.secondaryRuTranslation}
               onChange={(e) => updateSettings({secondaryRuTranslation: e.target.value})}
               className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#D98A2B]"
             >
               <option value="">
-                {pickL(settings.uiLang, '+ 2nd RU: Off', '+ 2-й RU: Выкл', '+ 第二俄语: 关')}
+                {pickL(settings.uiLang, '+2: Off', '+2: Выкл', '+2: 关')}
               </option>
-              {ruTranslations
-                .filter((tr) => tr.short_name !== settings.ruTranslation)
+              {allowedTranslations
+                .filter(
+                  (tr) =>
+                    tr.short_name === settings.secondaryRuTranslation ||
+                    (tr.short_name !== settings.ruTranslation &&
+                      tr.short_name !== settings.parallelTranslation &&
+                      tr.short_name !== settings.thirdTranslation)
+                )
                 .map((tr) => (
                   <option key={tr.short_name} value={tr.short_name}>
                     + {tr.short_name}
@@ -1119,13 +1133,21 @@ export const ParallelBibleView: React.FC = () => {
               className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
               <option value="NONE">
-                {pickL(settings.uiLang, '2nd: Off', '2-й: Выкл', '对照: 关')}
+                {pickL(settings.uiLang, '2nd: Off', 'Парал.: Выкл', '对照: 关')}
               </option>
-              {allowedTranslations.map((tr) => (
-                <option key={tr.short_name} value={tr.short_name}>
-                  {tr.short_name}
-                </option>
-              ))}
+              {allowedTranslations
+                .filter(
+                  (tr) =>
+                    tr.short_name === settings.parallelTranslation ||
+                    (tr.short_name !== settings.ruTranslation &&
+                      tr.short_name !== settings.secondaryRuTranslation &&
+                      tr.short_name !== settings.thirdTranslation)
+                )
+                .map((tr) => (
+                  <option key={tr.short_name} value={tr.short_name}>
+                    {tr.short_name}
+                  </option>
+                ))}
             </select>
 
             <select
@@ -1137,11 +1159,19 @@ export const ParallelBibleView: React.FC = () => {
               <option value="">
                 {pickL(settings.uiLang, '+3: Off', '+3: Выкл', '+3: 关')}
               </option>
-              {allowedTranslations.map((tr) => (
-                <option key={tr.short_name} value={tr.short_name}>
-                  +3 {tr.short_name}
-                </option>
-              ))}
+              {allowedTranslations
+                .filter(
+                  (tr) =>
+                    tr.short_name === settings.thirdTranslation ||
+                    (tr.short_name !== settings.ruTranslation &&
+                      tr.short_name !== settings.secondaryRuTranslation &&
+                      tr.short_name !== settings.parallelTranslation)
+                )
+                .map((tr) => (
+                  <option key={tr.short_name} value={tr.short_name}>
+                    +3 {tr.short_name}
+                  </option>
+                ))}
             </select>
           </div>
         </div>
