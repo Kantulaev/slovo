@@ -85,9 +85,10 @@ export function isNodeDueForRefresh(
 export function computeKaraokeWordEndFractions(words: string[]): number[] {
   if (words.length === 0) return [];
   const weights = words.map((w) => {
-    const cleanLen = Math.max(2, w.replace(/[^а-яА-ЯёЁa-zA-Z0-9]/g, '').length);
-    const punctPause = /[.,;:!?—]/.test(w) ? 2.2 : 0;
-    return cleanLen + punctPause;
+    const cleanLen = w.replace(/[^а-яА-ЯёЁa-zA-Z0-9]/g, '').length;
+    if (cleanLen === 0) return 0.5;
+    const punctPause = /[.,;:!?]/.test(w) ? 1.4 : 0;
+    return Math.max(1.5, cleanLen) + punctPause;
   });
   const total = weights.reduce((a, b) => a + b, 0) || 1;
   let acc = 0;

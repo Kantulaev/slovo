@@ -27,6 +27,8 @@ let activeUtterance: SpeechSynthesisUtterance | null = null;
 let activeFallbackTimer: number | null = null;
 let activeWatchdogTimer: number | null = null;
 let activeSpeakToken = 0;
+// Self-calibrating ms/char pace (default 57ms fits Google Russian TTS natural speech cadence)
+let adaptiveMsPerChar = 57;
 
 function clearPlaybackTimers() {
   if (activeFallbackTimer !== null) {
@@ -111,9 +113,10 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
       opts?.onStart?.();
       if (words.length > 0) opts?.onWordIndex?.(0);
 
-      // Safari iOS often omits onboundary events; fall back to smooth estimated karaoke timing
+      // Google Russian & iOS WebKit often omit onboundary; use self-calibrating timer + visual lead
       if (opts?.onWordIndex && words.length > 1) {
-        const estDurationMs = Math.max(900, (clean.length * 78) / rate);
+        const speakableLen = Math.max(4, clean.replace(/[\s«»"()[\]—–]/g, '').length);
+        const estDurationMs = Math.max(700, (speakableLen * adaptiveMsPerChar) / rate);
         let lastIdx = 0;
         activeFallbackTimer = window.setInterval(() => {
           if (token !== activeSpeakToken || sawBoundary) {
@@ -123,13 +126,15 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
             }
             return;
           }
-          const progress = Math.min(0.99, (performance.now() - startedAt) / estDurationMs);
+          // Subtle +140ms visual lookahead eliminates eye-ear perception lag
+          const elapsed = performance.now() - startedAt + 140;
+          const progress = Math.min(0.995, elapsed / estDurationMs);
           const idx = getActiveKaraokeWordIndex(progress, endFractions);
           if (idx !== lastIdx) {
             lastIdx = idx;
             opts.onWordIndex?.(idx);
           }
-        }, 70);
+        }, 40);
       }
     };
 
@@ -148,6 +153,16 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
     const finish = () => {
       if (finished || token !== activeSpeakToken) return;
       finished = true;
+      if (startedAt > 0 && !sawBoundary) {
+        const actualMs = performance.now() - startedAt;
+        const speakableLen = Math.max(4, clean.replace(/[\s«»"()[\]—–]/g, '').length);
+        if (actualMs > 600 && speakableLen >= 10) {
+          const measured = (actualMs * rate) / speakableLen;
+          if (measured >= 38 && measured <= 95) {
+            adaptiveMsPerChar = Math.round(adaptiveMsPerChar * 0.55 + measured * 0.45);
+          }
+        }
+      }
       clearPlaybackTimers();
       activeUtterance = null;
       opts?.onWordIndex?.(-1);

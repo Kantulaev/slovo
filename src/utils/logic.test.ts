@@ -164,6 +164,9 @@ test('Study enhancements: Daily Manna, placement, refresh check, karaoke sync, c
   assert.equal(getActiveKaraokeWordIndex(0.01, ends), 0);
   assert.equal(getActiveKaraokeWordIndex(0.95, ends), 3);
 
+  const dashEnds = computeKaraokeWordEndFractions(['Я', '—', 'хлеб', 'жизни.']);
+  assert.ok(dashEnds[1] - dashEnds[0] < 0.08, 'Standalone em-dash should not steal karaoke time');
+
   const cross = findCrossVerseExamples('любовь', '1 John 4:8', 2);
   assert.ok(cross.length >= 1);
 
