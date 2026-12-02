@@ -27,6 +27,7 @@ import {
 } from '../../services/bibleMapEngine';
 import {getLoadedVerseByCoord, loadOfflineBible, packCoord} from '../../services/offlineBibleEngine';
 import {speakRussian} from '../../services/speechService';
+import {stripStress} from '../../utils/russianLinguistics';
 import {pickL} from '../../utils/i18n';
 import {playCorrectSound, playGentleWrongSound, playTapSound} from '../../utils/soundEffects';
 import {fireLessonConfetti} from '../../utils/celebrationFx';
@@ -50,6 +51,9 @@ export const BibleMapView: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<BibleMapPlace | null>(null);
   const [verseScope, setVerseScope] = useState<'all' | 'ot' | 'nt'>('all');
+  const [mapPrimaryTr, setMapPrimaryTr] = useState<string>(settings.ruTranslation || 'BTI');
+  const [mapSecondaryTr, setMapSecondaryTr] = useState<string>(settings.parallelTranslation || 'BSB');
+  const [mapShowStress, setMapShowStress] = useState<boolean>(settings.showStressMarks);
 
   // Interactive 2D Map Quiz state
   const [quizActive, setQuizActive] = useState(false);
@@ -67,15 +71,16 @@ export const BibleMapView: React.FC = () => {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [mapRes] = await Promise.all([
-        preloadBibleMapData(settings.ruTranslation, settings.parallelTranslation),
-        loadOfflineBible(settings.ruTranslation),
-        loadOfflineBible(settings.parallelTranslation),
-      ]);
+      const loaders: Array<Promise<unknown>> = [
+        preloadBibleMapData(mapPrimaryTr, mapSecondaryTr === 'NONE' ? '' : mapSecondaryTr),
+        loadOfflineBible(mapPrimaryTr),
+      ];
+      if (mapSecondaryTr !== 'NONE') loaders.push(loadOfflineBible(mapSecondaryTr));
+      const [mapRes] = await Promise.all(loaders);
       if (!active) return;
       if (mapRes) {
-        setData(mapRes);
-        setSelectedPlace((prev) => prev ?? mapRes.places[0] ?? null);
+        setData(mapRes as BibleMapPayload);
+        setSelectedPlace((prev) => prev ?? (mapRes as BibleMapPayload).places[0] ?? null);
       }
       setBiblesReadyTick((n) => n + 1);
       setLoading(false);
@@ -83,7 +88,7 @@ export const BibleMapView: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [settings.ruTranslation, settings.parallelTranslation]);
+  }, [mapPrimaryTr, mapSecondaryTr]);
 
   // Listen for Esc to exit expanded TV mode cleanly
   useEffect(() => {
@@ -340,22 +345,30 @@ export const BibleMapView: React.FC = () => {
       if (verseScope === 'nt' && b <= 39) continue;
       const loaded = getLoadedVerseByCoord(
         packCoord(b, c, v),
-        settings.ruTranslation,
-        settings.parallelTranslation
+        mapPrimaryTr,
+        mapSecondaryTr === 'NONE' ? '' : mapSecondaryTr
       );
       if (loaded) {
         const bookMeta = BOOK_MAP.get(b);
         const refLabel =
           lang === 'ru' && bookMeta ? `${bookMeta.nameRu} ${c}:${v}` : loaded.refEn;
-        list.push({book: b, chapter: c, verse: v, refLabel, ru: loaded.ru, en: loaded.en});
+        list.push({
+          book: b,
+          chapter: c,
+          verse: v,
+          refLabel,
+          ru: mapShowStress ? loaded.ru : stripStress(loaded.ru),
+          en: mapShowStress ? loaded.en : stripStress(loaded.en),
+        });
       }
     }
     return list;
   }, [
     selectedPlace,
     verseScope,
-    settings.ruTranslation,
-    settings.parallelTranslation,
+    mapPrimaryTr,
+    mapSecondaryTr,
+    mapShowStress,
     lang,
     biblesReadyTick,
   ]);
@@ -779,25 +792,78 @@ export const BibleMapView: React.FC = () => {
                   )}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5">
-                {(['all', 'ot', 'nt'] as const).map((sc) => (
-                  <button
-                    key={sc}
-                    type="button"
-                    onClick={() => setVerseScope(sc)}
-                    className={`px-3 py-1 rounded-xl text-xs font-bold uppercase cursor-pointer transition ${
-                      verseScope === sc
-                        ? 'bg-[#2D6A4F] text-white'
-                        : 'bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C]'
-                    }`}
-                  >
-                    {sc === 'all'
-                      ? pickL(lang, 'All', 'Все', '全部')
-                      : sc === 'ot'
-                      ? pickL(lang, 'OT', 'ВЗ', '旧约')
-                      : pickL(lang, 'NT', 'НЗ', '新约')}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Primary translation"
+                  value={mapPrimaryTr}
+                  onChange={(e) => {
+                    playTapSound();
+                    setMapPrimaryTr(e.target.value);
+                  }}
+                  className="px-2.5 py-1 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] cursor-pointer"
+                >
+                  <option value="BTI">RU · BTI (ИПБ)</option>
+                  <option value="SYNOD">RU · SYNOD (Синод.)</option>
+                  <option value="NRT">RU · NRT (НРП)</option>
+                  <option value="BSB">EN · BSB</option>
+                  <option value="CUV">中文 · 和合本 (CUV)</option>
+                  <option value="CNV">中文 · 新译本 (CNV)</option>
+                </select>
+
+                <select
+                  aria-label="Secondary translation"
+                  value={mapSecondaryTr}
+                  onChange={(e) => {
+                    playTapSound();
+                    setMapSecondaryTr(e.target.value);
+                  }}
+                  className="px-2.5 py-1 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] cursor-pointer"
+                >
+                  <option value="NONE">{pickL(lang, 'Single only', 'Без 2-го языка', '仅主译本')}</option>
+                  <option value="BSB">EN · BSB</option>
+                  <option value="CUV">中文 · 和合本 (CUV)</option>
+                  <option value="CNV">中文 · 新译本 (CNV)</option>
+                  <option value="BTI">RU · BTI (ИПБ)</option>
+                  <option value="SYNOD">RU · SYNOD (Синод.)</option>
+                  <option value="NRT">RU · NRT (НРП)</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setMapShowStress((s) => !s);
+                  }}
+                  title={pickL(lang, 'Toggle stress marks', 'Ударения', '重音符号')}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-bold border cursor-pointer transition ${
+                    mapShowStress
+                      ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
+                      : 'bg-[#FCF9F2] dark:bg-[#141A17] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C]'
+                  }`}
+                >
+                  а́ / а
+                </button>
+
+                <div className="flex items-center gap-1">
+                  {(['all', 'ot', 'nt'] as const).map((sc) => (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => setVerseScope(sc)}
+                      className={`px-2.5 py-1 rounded-xl text-xs font-bold uppercase cursor-pointer transition ${
+                        verseScope === sc
+                          ? 'bg-[#2D6A4F] text-white'
+                          : 'bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C]'
+                      }`}
+                    >
+                      {sc === 'all'
+                        ? pickL(lang, 'All', 'Все', '全部')
+                        : sc === 'ot'
+                        ? pickL(lang, 'OT', 'ВЗ', '旧约')
+                        : pickL(lang, 'NT', 'НЗ', '新约')}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
