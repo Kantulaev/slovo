@@ -192,6 +192,9 @@ export const ParallelBibleView: React.FC = () => {
   );
   const localBookmarkTimerRef = useRef<number | null>(null);
   const lastAppliedCloudRef = useRef<string | null>(profile.lastReadRef ?? null);
+  const preservedJumpVerseRef = useRef<number>(
+    readerTarget?.verse ?? initialLastRead?.verse ?? 1
+  );
   const [verses, setVerses] = useState<BibleVerseItem[]>([]);
   const [secondaryRuMap, setSecondaryRuMap] = useState<Record<number, string>>({});
   const [thirdMap, setThirdMap] = useState<Record<number, {text: string; dir: 'ltr' | 'rtl'}>>({});
@@ -359,9 +362,11 @@ export const ParallelBibleView: React.FC = () => {
   useEffect(() => {
     if (!readerTarget) return;
     stopChapterPlayback(false);
+    const v = readerTarget.verse ?? 1;
+    preservedJumpVerseRef.current = v;
+    lastAppliedCloudRef.current = `${readerTarget.bookId}:${readerTarget.chapter}:${v}:${Date.now()}`;
     setBookId(readerTarget.bookId);
     setChapter(readerTarget.chapter);
-    const v = readerTarget.verse ?? 1;
     if (readerTarget.verse) setPendingScrollVerse(readerTarget.verse);
     updateLastReadPosition(readerTarget.bookId, readerTarget.chapter, v);
     clearReaderTarget();
@@ -384,6 +389,7 @@ export const ParallelBibleView: React.FC = () => {
       return;
     }
     lastAppliedCloudRef.current = profile.lastReadRef;
+    preservedJumpVerseRef.current = remote.verse;
     setBookId(remote.bookId);
     setChapter(remote.chapter);
     setPendingScrollVerse(remote.verse);
@@ -393,41 +399,58 @@ export const ParallelBibleView: React.FC = () => {
   useEffect(() => {
     if (!loading && pendingScrollVerse) {
       const targetV = pendingScrollVerse;
+      preservedJumpVerseRef.current = targetV;
       setPendingScrollVerse(null);
       setHighlightedJumpVerse(targetV);
-      const raf = requestAnimationFrame(() => {
-        const el = document.getElementById(`bible-verse-${targetV}`);
-        if (el) {
-          el.scrollIntoView({behavior: 'smooth', block: 'center'});
-        }
+      lastAppliedCloudRef.current = `${bookId}:${chapter}:${targetV}:${Date.now()}`;
+      updateLastReadPosition(bookId, chapter, targetV);
+
+      let raf1 = 0;
+      let raf2 = 0;
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          const el = document.getElementById(`bible-verse-${targetV}`);
+          if (el) {
+            el.scrollIntoView({behavior: 'smooth', block: 'center'});
+          }
+        });
       });
       const timer = window.setTimeout(() => {
         setHighlightedJumpVerse((cur) => (cur === targetV ? null : cur));
       }, 2800);
       return () => {
-        cancelAnimationFrame(raf);
+        cancelAnimationFrame(raf1);
+        cancelAnimationFrame(raf2);
         window.clearTimeout(timer);
       };
     }
-  }, [loading, pendingScrollVerse]);
+  }, [loading, pendingScrollVerse, bookId, chapter, updateLastReadPosition]);
 
-  // Persist current book/chapter immediately whenever user navigates chapters manually
+  // Persist current book/chapter when navigating chapters manually (preserving jumped verse if set)
   useEffect(() => {
     if (localBookmarkTimerRef.current) window.clearTimeout(localBookmarkTimerRef.current);
     localBookmarkTimerRef.current = window.setTimeout(() => {
-      updateLastReadPosition(bookId, chapter, pendingScrollVerse ?? 1);
+      const v = preservedJumpVerseRef.current || 1;
+      lastAppliedCloudRef.current = `${bookId}:${chapter}:${v}:${Date.now()}`;
+      updateLastReadPosition(bookId, chapter, v);
     }, 600);
     return () => {
       if (localBookmarkTimerRef.current) window.clearTimeout(localBookmarkTimerRef.current);
     };
-  }, [bookId, chapter, pendingScrollVerse, updateLastReadPosition]);
+  }, [bookId, chapter, updateLastReadPosition]);
+
+  // Keep latest loading/pending jump refs for scroll listener without stale closure
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
+  const pendingScrollVerseRef = useRef(pendingScrollVerse);
+  pendingScrollVerseRef.current = pendingScrollVerse;
 
   // Subtle chapter scroll reading progress + track last visible verse across devices
   useEffect(() => {
     let rafId = 0;
     let saveVerseTimer: number | null = null;
     const onScroll = () => {
-      if (rafId) return;
+      if (rafId || loadingRef.current || pendingScrollVerseRef.current) return;
       rafId = requestAnimationFrame(() => {
         rafId = 0;
         const doc = document.documentElement;
@@ -614,6 +637,7 @@ export const ParallelBibleView: React.FC = () => {
 
   const handleBookChange = (nextBookId: number) => {
     playTapSound();
+    preservedJumpVerseRef.current = 1;
     setBookId(nextBookId);
     setChapter(1);
     setRandomVerse(null);
@@ -621,6 +645,7 @@ export const ParallelBibleView: React.FC = () => {
 
   const handlePrevChapter = () => {
     playTapSound();
+    preservedJumpVerseRef.current = 1;
     if (chapter > 1) {
       setChapter(chapter - 1);
     } else if (bookId > 1) {
@@ -634,6 +659,7 @@ export const ParallelBibleView: React.FC = () => {
 
   const handleNextChapter = () => {
     playTapSound();
+    preservedJumpVerseRef.current = 1;
     if (chapter < currentBook.chapters) {
       setChapter(chapter + 1);
     } else if (bookId < 66) {
@@ -988,7 +1014,10 @@ export const ParallelBibleView: React.FC = () => {
               <select
                 aria-label="Choose chapter"
                 value={chapter}
-                onChange={(e) => setChapter(Number(e.target.value))}
+                onChange={(e) => {
+                  preservedJumpVerseRef.current = 1;
+                  setChapter(Number(e.target.value));
+                }}
                 className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-sm font-semibold tabular-nums focus:outline-none focus:border-[#2D6A4F]"
               >
                 {Array.from({length: currentBook.chapters}, (_, i) => i + 1).map((ch) => (

@@ -1,4 +1,4 @@
-import React, {Suspense, lazy, useEffect} from 'react';
+import React, {Suspense, lazy, useEffect, useRef} from 'react';
 import {AnimatePresence, motion} from 'framer-motion';
 import {Loader2} from 'lucide-react';
 import {useApp} from './store/AppContext';
@@ -35,6 +35,8 @@ const TabFallback: React.FC = () => (
 export default function App() {
   const {ready, activeTab, setActiveTab, joinReadingCircle, jumpToBibleChapter, readerTarget} =
     useApp();
+  const prevTabRef = useRef<AppTab>(activeTab);
+  const suppressNextScrollTopRef = useRef(false);
 
   // Optional ?tab=course|reader|games|friends|profile|settings, ?book=&chapter=&verse=, and ?circle=CODE deep-link support
   useEffect(() => {
@@ -52,6 +54,7 @@ export default function App() {
       Number.isInteger(chapterParam) &&
       chapterParam >= 1
     ) {
+      suppressNextScrollTopRef.current = true;
       jumpToBibleChapter(
         bookParam,
         chapterParam,
@@ -76,12 +79,19 @@ export default function App() {
     }
   }, [ready, setActiveTab, jumpToBibleChapter]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Gently reset scroll position when switching top-level views (unless jumping to a deep-linked verse)
+  // Gently reset scroll position only when switching top-level tabs without a target verse jump
   useEffect(() => {
-    if (ready && !readerTarget) {
-      window.scrollTo({top: 0, behavior: 'smooth'});
+    if (!ready) return;
+    const tabChanged = prevTabRef.current !== activeTab;
+    prevTabRef.current = activeTab;
+    if (!tabChanged) return;
+    if (suppressNextScrollTopRef.current) {
+      suppressNextScrollTopRef.current = false;
+      return;
     }
-  }, [activeTab, ready, readerTarget]);
+    if (readerTarget) return;
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  }, [activeTab, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ready) {
     return (

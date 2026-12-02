@@ -515,9 +515,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           await saveStoredSettings(mergedCloudSettings);
           setSoundEffectsEnabled(mergedCloudSettings.soundEffects);
         }
+        const liveProfile = latestProfileRef.current;
         const bestReadRef = pickNewerLastReadRef(
-          profile.lastReadRef ??
-            (typeof localStorage !== 'undefined' ? localStorage.getItem('slovo_last_read_ref') : null),
+          pickNewerLastReadRef(
+            liveProfile.lastReadRef,
+            typeof localStorage !== 'undefined' ? localStorage.getItem('slovo_last_read_ref') : null
+          ),
           cloud?.profile?.lastReadRef
         );
         if (bestReadRef && typeof localStorage !== 'undefined') {
@@ -527,19 +530,19 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             // Ignore
           }
         }
-        if (cloud?.profile && (cloud.profile.xp ?? 0) >= profile.xp) {
+        if (cloud?.profile && (cloud.profile.xp ?? 0) >= liveProfile.xp) {
           const merged: UserProfile = {
-            ...profile,
+            ...liveProfile,
             ...cloud.profile,
             uid: fbUser.uid,
             isGuest: false,
             email: fbUser.email ?? undefined,
-            displayName: fbUser.displayName || cloud.profile.displayName || profile.displayName,
-            avatar: cloud.profile.avatar ?? profile.avatar,
-            nodeLastPracticedAt: profile.nodeLastPracticedAt ?? {},
-            dailyMannaCompletedDate: profile.dailyMannaCompletedDate ?? null,
-            placementLevel: profile.placementLevel ?? null,
-            journeyProgress: profile.journeyProgress ?? {},
+            displayName: fbUser.displayName || cloud.profile.displayName || liveProfile.displayName,
+            avatar: cloud.profile.avatar ?? liveProfile.avatar,
+            nodeLastPracticedAt: liveProfile.nodeLastPracticedAt ?? {},
+            dailyMannaCompletedDate: liveProfile.dailyMannaCompletedDate ?? null,
+            placementLevel: liveProfile.placementLevel ?? null,
+            journeyProgress: liveProfile.journeyProgress ?? {},
             lastReadRef: bestReadRef,
             updatedAt: Date.now(),
           };
