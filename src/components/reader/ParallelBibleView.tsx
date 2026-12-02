@@ -1079,8 +1079,8 @@ export const ParallelBibleView: React.FC = () => {
             </div>
           </div>
 
-          {/* Translation Selectors: Primary RU + Optional 2nd Russian Compare + Parallel + 3rd */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2">
+          {/* Translation Selectors: Compact short codes (BTI, SYNOD, BSB, CUV...) */}
+          <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Russian study translation"
               value={settings.ruTranslation}
@@ -1089,7 +1089,7 @@ export const ParallelBibleView: React.FC = () => {
             >
               {ruTranslations.map((tr) => (
                 <option key={tr.short_name} value={tr.short_name}>
-                  {tr.short_name} · {tr.full_name}
+                  {tr.short_name}
                 </option>
               ))}
             </select>
@@ -1100,12 +1100,14 @@ export const ParallelBibleView: React.FC = () => {
               onChange={(e) => updateSettings({secondaryRuTranslation: e.target.value})}
               className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#D98A2B]"
             >
-              <option value="">+ Compare 2nd RU: Off</option>
+              <option value="">
+                {pickL(settings.uiLang, '+ 2nd RU: Off', '+ 2-й RU: Выкл', '+ 第二俄语: 关')}
+              </option>
               {ruTranslations
                 .filter((tr) => tr.short_name !== settings.ruTranslation)
                 .map((tr) => (
                   <option key={tr.short_name} value={tr.short_name}>
-                    + {tr.short_name} (Compare)
+                    + {tr.short_name}
                   </option>
                 ))}
             </select>
@@ -1114,14 +1116,14 @@ export const ParallelBibleView: React.FC = () => {
               aria-label="Parallel translation"
               value={settings.parallelTranslation}
               onChange={(e) => handleParallelTrChange(e.target.value)}
-              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F] lg:max-w-[230px]"
+              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
               <option value="NONE">
-                {pickL(settings.uiLang, 'Parallel: Off', 'Параллельный: Выкл', '对照译本：关闭')}
+                {pickL(settings.uiLang, '2nd: Off', '2-й: Выкл', '对照: 关')}
               </option>
               {allowedTranslations.map((tr) => (
                 <option key={tr.short_name} value={tr.short_name}>
-                  {tr.short_name} · {tr.full_name}
+                  {tr.short_name}
                 </option>
               ))}
             </select>
@@ -1130,14 +1132,14 @@ export const ParallelBibleView: React.FC = () => {
               aria-label="Third reading language"
               value={settings.thirdTranslation}
               onChange={(e) => updateSettings({thirdTranslation: e.target.value})}
-              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F] max-w-[230px]"
+              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
               <option value="">
-                {pickL(settings.uiLang, '+ 3rd Language: Off', '+ 3-й язык: Выкл', '+ 第三语言：关闭')}
+                {pickL(settings.uiLang, '+3: Off', '+3: Выкл', '+3: 关')}
               </option>
               {allowedTranslations.map((tr) => (
                 <option key={tr.short_name} value={tr.short_name}>
-                  +3 {tr.short_name} · {tr.full_name}
+                  +3 {tr.short_name}
                 </option>
               ))}
             </select>
