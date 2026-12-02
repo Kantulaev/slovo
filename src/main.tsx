@@ -5,7 +5,7 @@ import './index.css';
 import {ErrorBoundary} from './components/common/ErrorBoundary';
 import {AppProvider} from './store/AppContext';
 
-registerSW({immediate: true});
+registerSW({immediate: false});
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
