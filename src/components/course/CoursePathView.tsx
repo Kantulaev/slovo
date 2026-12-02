@@ -45,6 +45,7 @@ import {playTapSound} from '../../utils/soundEffects';
 import {fireChestConfetti} from '../../utils/celebrationFx';
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
+import {getAdaptiveNodeMeta} from '../../services/ruNlpEngine';
 import {AnimatedMascot} from '../avatar/AnimatedMascot';
 import {COMPANIONS_3D} from '../../data/companionsCatalog';
 const BiblicalThreeScene = lazy(() =>
@@ -758,12 +759,28 @@ export const CoursePathView: React.FC = () => {
                                 </div>
                               </div>
 
-                              <div className="text-xs text-[#6B6153] dark:text-[#A9A093] flex flex-wrap items-center gap-x-2 gap-y-1">
-                                <span className="font-semibold text-[#24211C] dark:text-[#F3EFE6]">Key Russian words:</span>
-                                <span className="font-serif text-sm text-[#2D6A4F] dark:text-[#63C598]">
-                                  {node.keyWordsRu.join(' · ')}
-                                </span>
-                              </div>
+                              {(() => {
+                                const adaptiveMeta = getAdaptiveNodeMeta(node.id);
+                                const kws =
+                                  adaptiveMeta && adaptiveMeta.keywords.length > 0
+                                    ? adaptiveMeta.keywords
+                                    : node.keyWordsRu;
+                                return (
+                                  <div className="text-xs text-[#6B6153] dark:text-[#A9A093] flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                      <span className="font-semibold text-[#24211C] dark:text-[#F3EFE6]">Key Russian words:</span>
+                                      <span className="font-serif text-sm text-[#2D6A4F] dark:text-[#63C598]">
+                                        {kws.join(' · ')}
+                                      </span>
+                                    </div>
+                                    {adaptiveMeta && (
+                                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93]">
+                                        ~{adaptiveMeta.avgWords} w/verse · {adaptiveMeta.everydayPct}% everyday
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
 
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 {rounds.map((rVerses, rIdx) => {

@@ -172,9 +172,16 @@ export interface RuStudyPackPayload {
   xrefs: Record<string, number[]>;
 }
 
+export interface AdaptiveNodeMeta {
+  avgWords: number;
+  everydayPct: number;
+  keywords: string[];
+}
+
 export interface RuAdaptiveCoursePayload {
   v: number;
   nodes: Record<string, Array<[number, number, number]>>;
+  meta?: Record<string, AdaptiveNodeMeta>;
 }
 
 let nlpCache: RuNlpIndexPayload | null = null;
@@ -361,6 +368,10 @@ export async function preloadRuAdaptiveCourse(versionHash?: string): Promise<RuA
 
 export function getAdaptiveNodeVerses(nodeId: string): Array<[number, number, number]> | null {
   return adaptiveCourseCache?.nodes[nodeId] ?? null;
+}
+
+export function getAdaptiveNodeMeta(nodeId: string): AdaptiveNodeMeta | null {
+  return adaptiveCourseCache?.meta?.[nodeId] ?? null;
 }
 
 export function getCrossTestamentCoords(
