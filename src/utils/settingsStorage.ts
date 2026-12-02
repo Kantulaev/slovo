@@ -75,6 +75,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mapSelectedPlaceId: '',
   mapSelectedBook: 0,
 
+  cardLangCount: 2,
+
   settingsUpdatedAt: 0,
 };
 
@@ -174,6 +176,11 @@ export function sanitizeAppSettings(
       ? raw.chapterSpeed
       : DEFAULT_SETTINGS.chapterSpeed;
 
+  const cardLangCount: AppSettings['cardLangCount'] =
+    raw.cardLangCount === 1 || raw.cardLangCount === 2 || raw.cardLangCount === 3
+      ? raw.cardLangCount
+      : DEFAULT_SETTINGS.cardLangCount;
+
   return {
     theme: raw.theme === 'dark' ? 'dark' : 'light',
     uiLang: validUiLang,
@@ -261,6 +268,8 @@ export function sanitizeAppSettings(
         ? raw.mapSelectedPlaceId.slice(0, 48)
         : '',
     mapSelectedBook: Math.round(clampNum(raw.mapSelectedBook, 0, 66, 0)),
+
+    cardLangCount,
 
     settingsUpdatedAt: Math.max(
       0,

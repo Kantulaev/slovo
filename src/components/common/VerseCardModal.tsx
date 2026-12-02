@@ -2,15 +2,20 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Check, Download, Link2, Maximize2, Sparkles, X} from 'lucide-react';
 import {applyStressToSentence, stripStress} from '../../utils/russianLinguistics';
 import {buildVerseDeepLink, parseVerseRefToCoord} from '../../data/books';
+import {CORE_RU_CODES} from '../../config/translations';
+import {fetchVerseMultiTranslation} from '../../services/bollsApi';
+import {getLoadedVerseByCoord, packCoord} from '../../services/offlineBibleEngine';
+import {resolveTrilingualCopyCodes} from '../../utils/verseCopy';
 import {
   CARD_CJK_FONT,
   CARD_SANS_FONT,
   CARD_SERIF_FONT,
   drawStressedTextLine,
   ensureCardFontsLoaded,
-  resolveVerseCardLayout,
+  resolveMultiLangVerseCardLayout,
   type VerseCardFormat,
   type VerseCardLayoutSpec,
+  type VerseCardTextBlock,
 } from '../../utils/canvasStressText';
 import {useApp} from '../../store/AppContext';
 
@@ -71,6 +76,7 @@ const CARD_THEMES: VerseCardTheme[] = [
 interface VerseCardModalProps {
   ruText: string;
   enText: string;
+  thirdText?: string;
   refLabel: string;
   verseCoord?: {book: number; chapter: number; verse: number};
   onClose: () => void;
@@ -79,31 +85,95 @@ interface VerseCardModalProps {
 export const VerseCardModal: React.FC<VerseCardModalProps> = ({
   ruText,
   enText,
+  thirdText,
   refLabel,
   verseCoord,
   onClose,
 }) => {
-  const {settings, notify} = useApp();
+  const {settings, updateSettings, notify} = useApp();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [themeId, setThemeId] = useState<string>('sunlit-linen');
   const [format, setFormat] = useState<VerseCardFormat>('auto');
   const [includeStress, setIncludeStress] = useState<boolean>(settings.showStressMarks);
   const [copied, setCopied] = useState(false);
   const [fontsEpoch, setFontsEpoch] = useState(0);
+  const [fetchedThirdMap, setFetchedThirdMap] = useState<Record<string, string>>({});
   const [resolvedDims, setResolvedDims] = useState<{
     width: number;
     height: number;
     label: VerseCardLayoutSpec['formatLabel'];
   }>({width: 1080, height: 820, label: 'Balanced'});
 
+  const langCount = settings.cardLangCount;
   const activeTheme = CARD_THEMES.find((t) => t.id === themeId) ?? CARD_THEMES[0];
-  const displayRu = includeStress ? applyStressToSentence(ruText) : stripStress(ruText);
   const uiLang = settings.uiLang ?? 'en';
+
+  const code1 = settings.ruTranslation || 'BTI';
+  const code2 = settings.parallelTranslation || 'BSB';
+  const code3 = useMemo(() => {
+    if (settings.thirdTranslation && settings.thirdTranslation !== code1 && settings.thirdTranslation !== code2) {
+      return settings.thirdTranslation;
+    }
+    const tri = resolveTrilingualCopyCodes(code1, code2, settings.thirdTranslation);
+    return tri.find((c) => c !== code1 && c !== code2) ?? 'CUV';
+  }, [code1, code2, settings.thirdTranslation]);
+
+  const resolvedCoord = useMemo(
+    () => verseCoord ?? parseVerseRefToCoord(refLabel),
+    [verseCoord, refLabel]
+  );
+
+  // Resolve 3rd translation text cleanly from already-loaded state/offline packs, or fetch when needed
+  const directThirdText = useMemo(() => {
+    if (langCount < 3) return '';
+    if (settings.thirdTranslation === code3 && thirdText?.trim()) {
+      return thirdText;
+    }
+    if (resolvedCoord) {
+      const preloaded = getLoadedVerseByCoord(
+        packCoord(resolvedCoord.book, resolvedCoord.chapter, resolvedCoord.verse),
+        code3,
+        ''
+      );
+      if (preloaded?.ru?.trim()) return preloaded.ru;
+    }
+    return '';
+  }, [langCount, settings.thirdTranslation, code3, thirdText, resolvedCoord]);
+
+  const thirdCacheKey = resolvedCoord
+    ? `${code3}:${resolvedCoord.book}:${resolvedCoord.chapter}:${resolvedCoord.verse}`
+    : '';
+
+  useEffect(() => {
+    if (langCount < 3 || directThirdText || !resolvedCoord || !thirdCacheKey) return;
+    if (fetchedThirdMap[thirdCacheKey]) return;
+    let active = true;
+    void fetchVerseMultiTranslation(
+      resolvedCoord.book,
+      resolvedCoord.chapter,
+      resolvedCoord.verse,
+      [code3]
+    ).then((rows) => {
+      if (!active || !rows[0]?.text) return;
+      setFetchedThirdMap((prev) => ({...prev, [thirdCacheKey]: rows[0].text}));
+    });
+    return () => {
+      active = false;
+    };
+  }, [langCount, directThirdText, resolvedCoord, thirdCacheKey, code3, fetchedThirdMap]);
+
+  const activeThirdRaw = directThirdText || (thirdCacheKey ? fetchedThirdMap[thirdCacheKey] ?? '' : '');
 
   const labels =
     uiLang === 'ru'
       ? {
           title: 'Студия открытки стиха',
+          langsTitle: 'Языки на карточке',
+          langCounts: [
+            {count: 1 as const, label: '1 язык'},
+            {count: 2 as const, label: '2 языка'},
+            {count: 3 as const, label: '3 языка'},
+          ],
           formatTitle: 'Формат карточки',
           formats: [
             {id: 'auto' as const, label: 'Авто', hint: 'Под стих'},
@@ -120,6 +190,12 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
       : uiLang === 'zh'
         ? {
             title: '经文卡片工作室',
+            langsTitle: '卡片语言数量',
+            langCounts: [
+              {count: 1 as const, label: '1 种语言'},
+              {count: 2 as const, label: '2 种语言'},
+              {count: 3 as const, label: '3 种语言'},
+            ],
             formatTitle: '卡片版式',
             formats: [
               {id: 'auto' as const, label: '自动', hint: '自适应'},
@@ -135,6 +211,12 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
           }
         : {
             title: 'Verse Card Studio',
+            langsTitle: 'Languages on Card',
+            langCounts: [
+              {count: 1 as const, label: '1 Lang'},
+              {count: 2 as const, label: '2 Langs'},
+              {count: 3 as const, label: '3 Langs'},
+            ],
             formatTitle: 'Card Format',
             formats: [
               {id: 'auto' as const, label: 'Auto', hint: 'Fits verse'},
@@ -150,12 +232,11 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
           };
 
   const shareLink = useMemo(() => {
-    const resolved = verseCoord ?? parseVerseRefToCoord(refLabel);
-    if (resolved) {
-      return buildVerseDeepLink(resolved.book, resolved.chapter, resolved.verse);
+    if (resolvedCoord) {
+      return buildVerseDeepLink(resolvedCoord.book, resolvedCoord.chapter, resolvedCoord.verse);
     }
     return typeof window !== 'undefined' ? window.location.href : 'https://thewordslovo.web.app';
-  }, [verseCoord, refLabel]);
+  }, [resolvedCoord]);
 
   useEffect(() => {
     let active = true;
@@ -167,21 +248,51 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
     };
   }, []);
 
+  const cardBlocks = useMemo<VerseCardTextBlock[]>(() => {
+    const formatEntry = (raw: string, code: string, isPrimary: boolean): VerseCardTextBlock | null => {
+      const isRu = CORE_RU_CODES.has(code);
+      const processed = isRu
+        ? includeStress
+          ? applyStressToSentence(raw)
+          : stripStress(raw)
+        : raw;
+      const trimmed = processed.trim();
+      if (!trimmed) return null;
+      const text =
+        isPrimary && isRu && !(trimmed.startsWith('«') && trimmed.endsWith('»'))
+          ? `«${trimmed}»`
+          : trimmed;
+      return {
+        text,
+        isPrimary,
+        isRussian: isRu,
+        isCjk: code === 'CUV' || code === 'CNV' || /[\u4e00-\u9fff]/.test(trimmed),
+      };
+    };
+
+    const items: VerseCardTextBlock[] = [];
+    const b1 = formatEntry(ruText, code1, true);
+    if (b1) items.push(b1);
+
+    if (langCount >= 2) {
+      const b2 = formatEntry(enText, code2, false);
+      if (b2) items.push(b2);
+    }
+    if (langCount >= 3) {
+      const b3 = formatEntry(activeThirdRaw, code3, false);
+      if (b3) items.push(b3);
+    }
+    return items;
+  }, [ruText, enText, activeThirdRaw, code1, code2, code3, langCount, includeStress]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const trimmedRu = displayRu.trim();
-    const quotedRu =
-      trimmedRu.startsWith('«') && trimmedRu.endsWith('»')
-        ? trimmedRu
-        : `«${trimmedRu}»`;
-
-    const layout = resolveVerseCardLayout(ctx, {
-      ruText: quotedRu,
-      enText,
+    const layout = resolveMultiLangVerseCardLayout(ctx, {
+      blocks: cardBlocks,
       format,
     });
 
@@ -241,43 +352,38 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(refLabel.toUpperCase(), w / 2, 162);
 
-    // Russian verse body with artifact-free vector acute stress marks
-    let y = layout.ru0Baseline;
-    ctx.fillStyle = activeTheme.textMain;
-    ctx.font = `600 ${layout.ruFontSize}px ${CARD_SERIF_FONT}`;
-    for (const line of layout.ruLines) {
-      drawStressedTextLine(ctx, line, w / 2, y, layout.ruFontSize, {
-        align: 'center',
-      });
-      y += layout.ruLineHeight;
-    }
-
-    // Subtle divider + secondary verse block
-    if (layout.enLines.length > 0) {
-      const yLastRu = layout.ru0Baseline + (layout.ruLines.length - 1) * layout.ruLineHeight;
-      const divY = yLastRu + layout.gapAboveDivider;
-      ctx.strokeStyle = activeTheme.border;
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(w / 2 - 84, divY);
-      ctx.lineTo(w / 2 + 84, divY);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-
-      y = divY + layout.gapBelowDivider;
-      ctx.fillStyle = activeTheme.textSub;
-      ctx.font = layout.enIsCjk
-        ? `400 ${layout.enFontSize}px ${CARD_CJK_FONT}`
-        : `italic ${layout.enFontSize}px ${CARD_SERIF_FONT}`;
-      for (const line of layout.enLines) {
-        drawStressedTextLine(ctx, line, w / 2, y, layout.enFontSize, {
-          align: 'center',
-          italic: !layout.enIsCjk,
-        });
-        y += layout.enLineHeight;
+    // Render 1, 2, or 3 balanced verse language blocks
+    layout.blocks.forEach((block, bIdx) => {
+      if (block.dividerBeforeY !== null) {
+        const halfLen = bIdx === 1 ? 84 : 54;
+        ctx.strokeStyle = activeTheme.border;
+        ctx.globalAlpha = bIdx === 1 ? 0.55 : 0.36;
+        ctx.lineWidth = bIdx === 1 ? 2 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(w / 2 - halfLen, block.dividerBeforeY);
+        ctx.lineTo(w / 2 + halfLen, block.dividerBeforeY);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
-    }
+
+      const useItalic = bIdx > 0 && !block.isCjk;
+      ctx.fillStyle = bIdx === 0 ? activeTheme.textMain : activeTheme.textSub;
+      ctx.font =
+        bIdx === 0
+          ? `600 ${block.fontSize}px ${block.isCjk ? CARD_CJK_FONT : CARD_SERIF_FONT}`
+          : block.isCjk
+            ? `400 ${block.fontSize}px ${CARD_CJK_FONT}`
+            : `italic ${block.fontSize}px ${CARD_SERIF_FONT}`;
+
+      let y = block.baseline0;
+      for (const line of block.lines) {
+        drawStressedTextLine(ctx, line, w / 2, y, block.fontSize, {
+          align: 'center',
+          italic: useItalic,
+        });
+        y += block.lineHeight;
+      }
+    });
 
     // Footer watermark
     ctx.fillStyle = activeTheme.accent;
@@ -287,7 +393,7 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
     ctx.textBaseline = 'alphabetic';
     ctx.fillText('SLOVO · RUSSIAN THROUGH SCRIPTURE', w / 2, layout.yFooter);
     ctx.globalAlpha = 1;
-  }, [activeTheme, displayRu, enText, format, refLabel, fontsEpoch]);
+  }, [activeTheme, cardBlocks, format, refLabel, fontsEpoch]);
 
   const handleDownload = () => {
     const canvas = canvasRef.current;
@@ -363,6 +469,31 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
           </div>
 
           <div className="md:col-span-5 space-y-4">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-[var(--slovo-muted)] mb-2">
+                {labels.langsTitle}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {labels.langCounts.map((item) => {
+                  const active = item.count === langCount;
+                  return (
+                    <button
+                      key={item.count}
+                      type="button"
+                      onClick={() => updateSettings({cardLangCount: item.count})}
+                      className={`px-2 py-2 rounded-xl border text-center text-xs transition cursor-pointer ${
+                        active
+                          ? 'border-[var(--slovo-primary)] bg-[var(--slovo-primary)]/10 text-[var(--slovo-ink)] font-semibold'
+                          : 'border-[var(--slovo-border)] hover:bg-[var(--slovo-surface)] text-[var(--slovo-ink)]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div>
               <div className="text-xs font-semibold uppercase tracking-wider text-[var(--slovo-muted)] mb-2">
                 {labels.formatTitle}

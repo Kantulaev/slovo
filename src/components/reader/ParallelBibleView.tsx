@@ -2725,6 +2725,7 @@ export const ParallelBibleView: React.FC = () => {
         <VerseCardModal
           ruText={cardVerse.ruText}
           enText={cardVerse.parallelText}
+          thirdText={settings.thirdTranslation ? thirdMap[cardVerse.verse]?.text : undefined}
           refLabel={formatVerseRef(cardVerse.book, cardVerse.chapter, cardVerse.verse, 'en')}
           verseCoord={{book: cardVerse.book, chapter: cardVerse.chapter, verse: cardVerse.verse}}
           onClose={() => setCardVerse(null)}

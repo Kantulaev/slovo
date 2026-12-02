@@ -264,6 +264,8 @@ export interface AppSettings {
   mapSelectedPlaceId: string;
   mapSelectedBook: number;
 
+  cardLangCount: 1 | 2 | 3;
+
   settingsUpdatedAt: number;
 }
 

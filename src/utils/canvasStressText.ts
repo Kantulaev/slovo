@@ -41,6 +41,34 @@ export interface VerseCardLayoutSpec {
   ru0Baseline: number;
 }
 
+export interface VerseCardTextBlock {
+  text: string;
+  isPrimary?: boolean;
+  isRussian?: boolean;
+  isCjk?: boolean;
+}
+
+export interface ResolvedVerseCardBlock {
+  lines: string[];
+  fontSize: number;
+  lineHeight: number;
+  isPrimary: boolean;
+  isRussian: boolean;
+  isCjk: boolean;
+  baseline0: number;
+  dividerBeforeY: number | null;
+}
+
+export interface MultiLangVerseCardLayoutSpec {
+  width: number;
+  height: number;
+  formatLabel: 'Wide' | 'Balanced' | 'Square' | 'Portrait';
+  blocks: ResolvedVerseCardBlock[];
+  headerBottom: number;
+  footerTop: number;
+  yFooter: number;
+}
+
 /**
  * Ensures the app's editorial Cyrillic/Latin serif and sans fonts are loaded
  * before measuring or painting onto an HTML5 Canvas.
@@ -260,112 +288,154 @@ export interface TextMeasureContext {
 }
 
 /**
- * Resolves font scale, wrapped lines, vertical centering, and adaptive card height
- * based on verse length and selected format (`auto`, `square`, or `portrait`).
+ * Unified adaptive layout solver for 1, 2, or 3 parallel language blocks on the shareable Verse Card.
  */
-export function resolveVerseCardLayout(
+export function resolveMultiLangVerseCardLayout(
   ctx: TextMeasureContext,
   params: {
-    ruText: string;
-    enText: string;
+    blocks: VerseCardTextBlock[];
     format: VerseCardFormat;
   }
-): VerseCardLayoutSpec {
+): MultiLangVerseCardLayoutSpec {
   const width = 1080;
   const maxTextWidth = width - 196; // 884px inside 58px double frame
   const headerBottom = 180;
-  const cleanRuLen = stripStress(params.ruText).length;
-  const cleanEnLen = params.enText.trim().length;
-  const enIsCjk = /[\u4e00-\u9fff]/.test(params.enText);
-  const combinedLen = cleanRuLen + (enIsCjk ? cleanEnLen * 1.9 : cleanEnLen);
+  const normalized = params.blocks
+    .map((b, idx) => {
+      const trimmed = b.text.trim();
+      const isCjk = b.isCjk ?? /[\u4e00-\u9fff]/.test(trimmed);
+      const isRussian = b.isRussian ?? /[а-яА-ЯёЁ]/.test(trimmed);
+      return {
+        text: trimmed,
+        isPrimary: b.isPrimary ?? idx === 0,
+        isRussian,
+        isCjk,
+      };
+    })
+    .filter((b) => b.text.length > 0)
+    .slice(0, 3);
 
-  // Pick initial typography scale matching text density
-  let ruFontSize: number;
-  let enFontSize: number;
-  if (combinedLen <= 85) {
-    ruFontSize = params.format === 'square' ? 66 : 60;
-    enFontSize = params.format === 'square' ? 35 : 32;
-  } else if (combinedLen <= 165) {
-    ruFontSize = params.format === 'square' ? 58 : 52;
-    enFontSize = params.format === 'square' ? 33 : 30;
-  } else if (combinedLen <= 265) {
-    ruFontSize = 48;
-    enFontSize = 29;
-  } else if (combinedLen <= 400) {
-    ruFontSize = 42;
-    enFontSize = 27;
-  } else if (combinedLen <= 560) {
-    ruFontSize = 37;
-    enFontSize = 24;
+  const safeBlocks =
+    normalized.length > 0
+      ? normalized
+      : [{text: '—', isPrimary: true, isRussian: false, isCjk: false}];
+
+  const weightedCombinedLen = safeBlocks.reduce((acc, b) => {
+    const cleanLen = stripStress(b.text).length;
+    return acc + (b.isCjk ? cleanLen * 1.9 : cleanLen);
+  }, 0);
+
+  let primarySize: number;
+  let secondarySize: number;
+  if (weightedCombinedLen <= 85) {
+    primarySize = params.format === 'square' ? 66 : 60;
+    secondarySize = params.format === 'square' ? 35 : 32;
+  } else if (weightedCombinedLen <= 165) {
+    primarySize = params.format === 'square' ? 58 : 52;
+    secondarySize = params.format === 'square' ? 33 : 30;
+  } else if (weightedCombinedLen <= 265) {
+    primarySize = 48;
+    secondarySize = 29;
+  } else if (weightedCombinedLen <= 400) {
+    primarySize = 41;
+    secondarySize = 26;
+  } else if (weightedCombinedLen <= 580) {
+    primarySize = 35;
+    secondarySize = 23;
   } else {
-    ruFontSize = 33;
-    enFontSize = 22;
+    primarySize = 31;
+    secondarySize = 21;
   }
 
-  if (params.format === 'portrait' && combinedLen <= 200) {
-    ruFontSize = Math.min(68, ruFontSize + 6);
-    enFontSize = Math.min(36, enFontSize + 3);
+  if (safeBlocks.length === 1) {
+    primarySize = Math.min(68, primarySize + 4);
+  }
+  if (params.format === 'portrait' && weightedCombinedLen <= 220) {
+    primarySize = Math.min(68, primarySize + 5);
+    secondarySize = Math.min(36, secondarySize + 2);
   }
 
-  const measurePass = (ruSize: number, enSize: number) => {
-    const ruLineHeight = Math.round(ruSize * 1.42);
-    const enLineHeight = Math.round(enSize * 1.42);
-    ctx.font = `600 ${ruSize}px ${CARD_SERIF_FONT}`;
-    const ruLines = wrapCanvasTextClean(ctx, params.ruText, maxTextWidth);
+  const measurePass = (pSize: number, sSize: number) => {
+    const topOverhang = Math.round(pSize * 0.96);
+    let cursorBaseline = 0;
+    let firstGapAboveDiv = 0;
+    let firstGapBelowDiv = 0;
 
-    ctx.font = enIsCjk
-      ? `400 ${enSize}px ${CARD_CJK_FONT}`
-      : `italic ${enSize}px ${CARD_SERIF_FONT}`;
-    const enLines = params.enText.trim()
-      ? wrapCanvasTextClean(ctx, params.enText, maxTextWidth - 12)
-      : [];
+    const built = safeBlocks.map((b, idx) => {
+      const fontSize = idx === 0 ? pSize : sSize;
+      const lineHeight = Math.round(fontSize * 1.42);
+      ctx.font =
+        idx === 0
+          ? `600 ${fontSize}px ${b.isCjk ? CARD_CJK_FONT : CARD_SERIF_FONT}`
+          : b.isCjk
+            ? `400 ${fontSize}px ${CARD_CJK_FONT}`
+            : `italic ${fontSize}px ${CARD_SERIF_FONT}`;
+      const lines = wrapCanvasTextClean(
+        ctx,
+        b.text,
+        idx === 0 ? maxTextWidth : maxTextWidth - 12
+      );
 
-    const ruTopOverhang = Math.round(ruSize * 0.96);
-    const hasEn = enLines.length > 0;
-    const gapAboveDivider = hasEn ? Math.round(ruSize * 0.56) : 0;
-    const gapBelowDivider = hasEn ? Math.round(enSize * 1.24) : 0;
+      let dividerBeforeY: number | null = null;
+      if (idx > 0) {
+        const prevFontSize = idx - 1 === 0 ? pSize : sSize;
+        const gapAboveDiv = Math.round(prevFontSize * 0.56);
+        const gapBelowDiv = Math.round(fontSize * 1.24);
+        if (idx === 1) {
+          firstGapAboveDiv = gapAboveDiv;
+          firstGapBelowDiv = gapBelowDiv;
+        }
+        dividerBeforeY = cursorBaseline + gapAboveDiv;
+        cursorBaseline = dividerBeforeY + gapBelowDiv;
+      }
 
-    const bodyBelowRu0 =
-      Math.max(0, ruLines.length - 1) * ruLineHeight +
-      (hasEn
-        ? gapAboveDivider +
-          gapBelowDivider +
-          Math.max(0, enLines.length - 1) * enLineHeight +
-          Math.round(enSize * 0.30)
-        : Math.round(ruSize * 0.28));
+      const baseline0 = cursorBaseline;
+      const lastBaseline = baseline0 + Math.max(0, lines.length - 1) * lineHeight;
+      cursorBaseline = lastBaseline;
 
-    const visualBodyH = ruTopOverhang + bodyBelowRu0;
+      return {
+        lines,
+        fontSize,
+        lineHeight,
+        isPrimary: idx === 0,
+        isRussian: b.isRussian,
+        isCjk: b.isCjk,
+        baseline0,
+        dividerBeforeY,
+      };
+    });
+
+    const lastBlock = built[built.length - 1];
+    const bottomOverhang = Math.round(lastBlock.fontSize * 0.30);
+    const visualBodyH = topOverhang + cursorBaseline + bottomOverhang;
+
     return {
-      ruLineHeight,
-      enLineHeight,
-      ruLines,
-      enLines,
-      ruTopOverhang,
-      gapAboveDivider,
-      gapBelowDivider,
+      blocks: built,
+      topOverhang,
       visualBodyH,
+      firstGapAboveDiv,
+      firstGapBelowDiv,
     };
   };
 
-  let measured = measurePass(ruFontSize, enFontSize);
+  let measured = measurePass(primarySize, secondarySize);
 
   const maxAllowedHeight =
-    params.format === 'square' ? 1080 : params.format === 'portrait' ? 1350 : 1560;
+    params.format === 'square' ? 1080 : params.format === 'portrait' ? 1350 : 1640;
   const fixedFooterReserve = 104;
   const minVerticalBreath = 46;
 
-  // Overflow protection: shrink typography cleanly if text wouldn't breathe within target height
   while (
     headerBottom +
       minVerticalBreath * 2 +
       measured.visualBodyH +
       fixedFooterReserve >
       maxAllowedHeight &&
-    ruFontSize > 24
+    primarySize > 22
   ) {
-    ruFontSize = Math.max(24, ruFontSize - 2);
-    enFontSize = Math.max(17, Math.round(ruFontSize * 0.62));
-    measured = measurePass(ruFontSize, enFontSize);
+    primarySize = Math.max(22, primarySize - 2);
+    secondarySize = Math.max(16, Math.round(primarySize * 0.60));
+    measured = measurePass(primarySize, secondarySize);
   }
 
   let height: number;
@@ -376,25 +446,30 @@ export function resolveVerseCardLayout(
   } else {
     const idealBreath = Math.max(
       48,
-      Math.min(72, Math.round(measured.visualBodyH * 0.16))
+      Math.min(72, Math.round(measured.visualBodyH * 0.15))
     );
     const rawH =
       headerBottom +
       idealBreath * 2 +
       measured.visualBodyH +
       fixedFooterReserve;
-    // Clamp auto height cleanly between compact 16:9 quote card (600px) and tall manuscript (1560px)
-    height = Math.max(600, Math.min(1560, Math.round(rawH / 2) * 2));
+    height = Math.max(600, Math.min(1640, Math.round(rawH / 2) * 2));
   }
 
   const yFooter = height - 76;
   const footerTop = height - fixedFooterReserve;
   const safeH = footerTop - headerBottom;
   const visualTop = headerBottom + Math.round((safeH - measured.visualBodyH) / 2);
-  const ru0Baseline = visualTop + measured.ruTopOverhang;
+  const absBaseline0 = visualTop + measured.topOverhang;
+
+  const positionedBlocks: ResolvedVerseCardBlock[] = measured.blocks.map((b) => ({
+    ...b,
+    baseline0: b.baseline0 + absBaseline0,
+    dividerBeforeY: b.dividerBeforeY !== null ? b.dividerBeforeY + absBaseline0 : null,
+  }));
 
   const ratio = width / height;
-  const formatLabel: VerseCardLayoutSpec['formatLabel'] =
+  const formatLabel: MultiLangVerseCardLayoutSpec['formatLabel'] =
     params.format === 'square'
       ? 'Square'
       : params.format === 'portrait'
@@ -409,19 +484,53 @@ export function resolveVerseCardLayout(
     width,
     height,
     formatLabel,
-    ruFontSize,
-    ruLineHeight: measured.ruLineHeight,
-    ruLines: measured.ruLines,
-    enFontSize,
-    enLineHeight: measured.enLineHeight,
-    enLines: measured.enLines,
-    enIsCjk,
-    ruTopOverhang: measured.ruTopOverhang,
-    gapAboveDivider: measured.gapAboveDivider,
-    gapBelowDivider: measured.gapBelowDivider,
+    blocks: positionedBlocks,
     headerBottom,
     footerTop,
     yFooter,
-    ru0Baseline,
+  };
+}
+
+/**
+ * Resolves font scale, wrapped lines, vertical centering, and adaptive card height
+ * for 2-block RU + Parallel cards (delegates to unified multi-language solver).
+ */
+export function resolveVerseCardLayout(
+  ctx: TextMeasureContext,
+  params: {
+    ruText: string;
+    enText: string;
+    format: VerseCardFormat;
+  }
+): VerseCardLayoutSpec {
+  const blocks: VerseCardTextBlock[] = [{text: params.ruText, isPrimary: true, isRussian: true}];
+  if (params.enText.trim()) {
+    blocks.push({text: params.enText, isPrimary: false});
+  }
+  const res = resolveMultiLangVerseCardLayout(ctx, {blocks, format: params.format});
+  const ruBlock = res.blocks[0];
+  const enBlock = res.blocks[1];
+  const ruTopOverhang = Math.round(ruBlock.fontSize * 0.96);
+  const gapAboveDivider = enBlock ? Math.round(ruBlock.fontSize * 0.56) : 0;
+  const gapBelowDivider = enBlock ? Math.round(enBlock.fontSize * 1.24) : 0;
+
+  return {
+    width: res.width,
+    height: res.height,
+    formatLabel: res.formatLabel,
+    ruFontSize: ruBlock.fontSize,
+    ruLineHeight: ruBlock.lineHeight,
+    ruLines: ruBlock.lines,
+    enFontSize: enBlock?.fontSize ?? Math.round(ruBlock.fontSize * 0.6),
+    enLineHeight: enBlock?.lineHeight ?? Math.round(ruBlock.lineHeight * 0.6),
+    enLines: enBlock?.lines ?? [],
+    enIsCjk: enBlock?.isCjk ?? false,
+    ruTopOverhang,
+    gapAboveDivider,
+    gapBelowDivider,
+    headerBottom: res.headerBottom,
+    footerTop: res.footerTop,
+    yFooter: res.yFooter,
+    ru0Baseline: ruBlock.baseline0,
   };
 }

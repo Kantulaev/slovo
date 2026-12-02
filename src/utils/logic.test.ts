@@ -437,6 +437,7 @@ import {
   extractStressAnchors,
   splitAccentClusters,
   wrapCanvasTextClean,
+  resolveMultiLangVerseCardLayout,
   resolveVerseCardLayout,
   type TextMeasureContext,
 } from './canvasStressText';
@@ -520,6 +521,43 @@ test('Canvas stress extractor & adaptive verse card layout avoid glyph gaps and 
     longSquare.gapBelowDivider +
     (longSquare.enLines.length - 1) * longSquare.enLineHeight;
   assert.ok(lastEnBaseSq < longSquare.footerTop);
+
+  // 1-language hero card boosts primary size and uses no divider
+  const singleLang = resolveMultiLangVerseCardLayout(fakeCtx, {
+    blocks: [{text: '«Иису́с прослези́лся.»', isPrimary: true, isRussian: true}],
+    format: 'auto',
+  });
+  assert.equal(singleLang.blocks.length, 1);
+  assert.equal(singleLang.blocks[0].dividerBeforeY, null);
+  assert.ok(singleLang.blocks[0].fontSize >= 60);
+
+  // 3-language card (RU + EN + ZH) lays out 2 dividers cleanly without footer collision
+  const triLang = resolveMultiLangVerseCardLayout(fakeCtx, {
+    blocks: [
+      {
+        text: '«Ибо так возлюби́л Бог мир, что о́тдал Сы́на Своего́ Единоро́дного...»',
+        isPrimary: true,
+        isRussian: true,
+      },
+      {
+        text: 'For God so loved the world that He gave His one and only Son...',
+      },
+      {
+        text: '神爱世人，甚至将他的独生子赐给他们，叫一切信他的，不致灭亡，反得永生。',
+        isCjk: true,
+      },
+    ],
+    format: 'auto',
+  });
+  assert.equal(triLang.blocks.length, 3);
+  assert.equal(triLang.blocks[0].dividerBeforeY, null);
+  assert.ok(triLang.blocks[1].dividerBeforeY !== null);
+  assert.ok(triLang.blocks[2].dividerBeforeY !== null);
+  assert.equal(triLang.blocks[2].isCjk, true);
+  const triLastBlock = triLang.blocks[2];
+  const triLastBase =
+    triLastBlock.baseline0 + (triLastBlock.lines.length - 1) * triLastBlock.lineHeight;
+  assert.ok(triLastBase < triLang.footerTop);
 });
 
 import {pickNewerSettings, sanitizeAppSettings} from './settingsStorage';
@@ -594,9 +632,10 @@ test('Settings persistence sanitizes Bible & Map languages, fonts, and feature t
   assert.equal(picked.ruFontSize, 24);
   assert.equal(picked.mapFontSize, 18);
 
-  // Third reading language persists cleanly
-  const withThird = sanitizeAppSettings({thirdTranslation: 'CUV'});
+  // Third reading language & cardLangCount persist cleanly
+  const withThird = sanitizeAppSettings({thirdTranslation: 'CUV', cardLangCount: 3});
   assert.equal(withThird.thirdTranslation, 'CUV');
+  assert.equal(withThird.cardLangCount, 3);
 });
 
 import {
