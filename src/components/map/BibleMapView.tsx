@@ -7,15 +7,15 @@ import {
   Compass,
   ExternalLink,
   HelpCircle,
-  Layers,
   Loader2,
   MapPin,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Route,
   Search,
   Sparkles,
   Volume2,
-  X,
 } from 'lucide-react';
 import {BOOK_MAP} from '../../data/books';
 import {useApp} from '../../store/AppContext';
@@ -32,7 +32,9 @@ import {playCorrectSound, playGentleWrongSound, playTapSound} from '../../utils/
 import {fireLessonConfetti} from '../../utils/celebrationFx';
 
 type EraFilter = 'all' | 'ot' | 'patriarchs' | 'exodus' | 'jesus' | 'paul';
-type MapStyle = 'topo' | 'voyager' | 'minimal';
+
+const ESRI_TOPO_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
 
 export const BibleMapView: React.FC = () => {
   const {settings, awardXp, jumpToBibleChapter, notify} = useApp();
@@ -45,7 +47,7 @@ export const BibleMapView: React.FC = () => {
   const [era, setEra] = useState<EraFilter>('all');
   const [showJourneys, setShowJourneys] = useState(true);
   const [activeJourneyId, setActiveJourneyId] = useState<string | null>(null);
-  const [mapStyle, setMapStyle] = useState<MapStyle>('topo');
+  const [isExpanded, setIsExpanded] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<BibleMapPlace | null>(null);
   const [verseScope, setVerseScope] = useState<'all' | 'ot' | 'nt'>('all');
 
@@ -55,9 +57,9 @@ export const BibleMapView: React.FC = () => {
   const [quizStatus, setQuizStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [quizLastWrong, setQuizLastWrong] = useState<string | null>(null);
 
+  const mapWrapperRef = useRef<HTMLDivElement | null>(null);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const routesLayerRef = useRef<L.LayerGroup | null>(null);
 
@@ -82,6 +84,48 @@ export const BibleMapView: React.FC = () => {
       active = false;
     };
   }, [settings.ruTranslation, settings.parallelTranslation]);
+
+  // Listen for Esc or native browser fullscreen changes
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement && isExpanded) {
+        setIsExpanded(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isExpanded) {
+        setIsExpanded(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isExpanded]);
+
+  const toggleExpandMap = async () => {
+    playTapSound();
+    const next = !isExpanded;
+    setIsExpanded(next);
+    try {
+      if (next && mapWrapperRef.current?.requestFullscreen && !document.fullscreenElement) {
+        await mapWrapperRef.current.requestFullscreen();
+      } else if (!next && document.fullscreenElement) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // CSS fixed-inset fullscreen fallback still expands cleanly on Safari/iOS/TV
+    }
+    window.setTimeout(() => mapRef.current?.invalidateSize(), 120);
+  };
+
+  // Trigger Leaflet layout recalculation when fullscreen state toggles
+  useEffect(() => {
+    const t = window.setTimeout(() => mapRef.current?.invalidateSize(), 140);
+    return () => window.clearTimeout(t);
+  }, [isExpanded]);
 
   const placeById = useMemo(() => {
     const map = new Map<string, BibleMapPlace>();
@@ -114,18 +158,20 @@ export const BibleMapView: React.FC = () => {
     return data.journeys;
   }, [data, showJourneys, activeJourneyId, era]);
 
-  // Initialize Leaflet 2D Map once
+  // Initialize Leaflet 2D Map once with Esri Topo only
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
     const map = L.map(mapContainerRef.current, {
       center: [32.8, 35.2],
       zoom: 6,
       minZoom: 4,
-      maxZoom: 12,
+      maxZoom: 16,
       zoomControl: false,
       attributionControl: false,
     });
     L.control.zoom({position: 'bottomright'}).addTo(map);
+    L.tileLayer(ESRI_TOPO_URL, {maxZoom: 18}).addTo(map);
+
     const routesGroup = L.layerGroup().addTo(map);
     const markersGroup = L.layerGroup().addTo(map);
 
@@ -136,39 +182,12 @@ export const BibleMapView: React.FC = () => {
     return () => {
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
       markersLayerRef.current = null;
       routesLayerRef.current = null;
     };
   }, [loading]);
 
-  // Update Tile Layer (Terrain vs Clean Light/Dark Sanctuary)
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-      tileLayerRef.current = null;
-    }
-    const url =
-      mapStyle === 'topo'
-        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'
-        : mapStyle === 'voyager'
-        ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
-        : settings.theme === 'dark'
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-
-    const layer = L.tileLayer(
-      url,
-      mapStyle === 'topo'
-        ? {maxZoom: 18}
-        : {subdomains: 'abcd', maxZoom: 18}
-    ).addTo(map);
-    tileLayerRef.current = layer;
-  }, [mapStyle, settings.theme, loading]);
-
-  // Render Animated Journeys & Frequency-Scaled Interactive Markers
+  // Render Journey Polylines & Proportional Markers (scales up for Fullscreen TV Mode)
   useEffect(() => {
     const map = mapRef.current;
     const markersLayer = markersLayerRef.current;
@@ -178,7 +197,6 @@ export const BibleMapView: React.FC = () => {
     markersLayer.clearLayers();
     routesLayer.clearLayers();
 
-    // Draw Journey Polylines
     for (const j of activeJourneys) {
       const latlngs: L.LatLngExpression[] = [];
       for (const stopId of j.stops) {
@@ -188,17 +206,17 @@ export const BibleMapView: React.FC = () => {
       if (latlngs.length >= 2) {
         L.polyline(latlngs, {
           color: j.color,
-          weight: activeJourneyId === j.id ? 3.5 : 2.2,
-          opacity: activeJourneyId === j.id ? 0.9 : 0.55,
-          dashArray: '6 6',
+          weight: activeJourneyId === j.id ? 4 : 2.5,
+          opacity: activeJourneyId === j.id ? 0.92 : 0.6,
+          dashArray: '7 7',
         }).addTo(routesLayer);
       }
     }
 
-    // Draw Proportional Place Markers
     for (const p of filteredPlaces) {
       const isSelected = selectedPlace?.id === p.id && !quizActive;
-      const radius = Math.min(18, Math.max(6, 4.5 + Math.sqrt(p.total) * 0.42));
+      const baseRadius = Math.min(18, Math.max(6.5, 4.5 + Math.sqrt(p.total) * 0.42));
+      const radius = (isExpanded ? baseRadius * 1.3 : baseRadius) + (isSelected ? 3.5 : 0);
       const fillColor =
         p.nt > p.ot
           ? '#7C3AED'
@@ -207,19 +225,31 @@ export const BibleMapView: React.FC = () => {
           : '#2D6A4F';
 
       const marker = L.circleMarker([p.lat, p.lng], {
-        radius: isSelected ? radius + 3 : radius,
+        radius,
         color: isSelected ? '#F59E0B' : '#FFFFFF',
-        weight: isSelected ? 3 : 1.8,
+        weight: isSelected ? 3.5 : 2,
         fillColor,
-        fillOpacity: isSelected ? 0.96 : 0.84,
+        fillOpacity: isSelected ? 0.96 : 0.85,
       });
 
-      const title = lang === 'ru' ? p.ruStressed : lang === 'zh' ? p.zh : p.en;
+      const primaryTitle = lang === 'ru' ? p.ruStressed : lang === 'zh' ? p.zh : p.en;
       if (!quizActive) {
-        marker.bindTooltip(
-          `<div style="font-family:system-ui;font-size:12px;line-height:1.2"><strong>${title}</strong><br/><span style="opacity:.75">${p.total}×</span></div>`,
-          {direction: 'top', offset: [0, -6]}
-        );
+        const tooltipHtml = isExpanded
+          ? `<div style="font-family:system-ui,-apple-system,sans-serif;padding:4px 6px;min-width:140px;line-height:1.3">
+               <div style="font-size:17px;font-weight:800;color:#14532D">${p.ruStressed}</div>
+               <div style="font-size:13px;font-weight:600;color:#475569">${p.en} · ${p.zh}</div>
+               <div style="font-size:12px;margin-top:3px;color:#0F172A"><strong>${p.total}×</strong> (${p.ot} OT / ${p.nt} NT)</div>
+             </div>`
+          : `<div style="font-family:system-ui,-apple-system,sans-serif;font-size:13px;line-height:1.25;padding:1px 2px">
+               <strong>${primaryTitle}</strong>
+               <div style="opacity:.78;font-size:11px">${p.en !== primaryTitle ? `${p.en} · ` : ''}${p.total}×</div>
+             </div>`;
+
+        marker.bindTooltip(tooltipHtml, {
+          direction: 'top',
+          offset: [0, -8],
+          opacity: 0.97,
+        });
       }
 
       marker.on('click', () => {
@@ -235,7 +265,7 @@ export const BibleMapView: React.FC = () => {
           } else {
             playGentleWrongSound();
             setQuizStatus('wrong');
-            setQuizLastWrong(title);
+            setQuizLastWrong(primaryTitle);
           }
           return;
         }
@@ -255,6 +285,7 @@ export const BibleMapView: React.FC = () => {
     lang,
     quizActive,
     quizTarget,
+    isExpanded,
     awardXp,
     notify,
   ]);
@@ -346,9 +377,9 @@ export const BibleMapView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Header & Interactive Controls */}
-      <div className="surface-card p-4 space-y-3">
+      <div className="surface-card p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#2D6A4F] text-white flex items-center justify-center shadow-sm">
@@ -361,34 +392,15 @@ export const BibleMapView: React.FC = () => {
               <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
                 {pickL(
                   lang,
-                  `${data.places.length} Biblical sites auto-scanned across all 66 books`,
-                  `${data.places.length} библейских мест · авто-сканирование всех 66 книг`,
-                  `自动扫描全本66卷圣经 · 共 ${data.places.length} 个圣经地点`
+                  `Esri Topo · ${data.places.length} sites scanned across all 66 books`,
+                  `Esri Topo · ${data.places.length} мест · авто-сканирование 66 книг`,
+                  `Esri 地形图 · 自动扫描全本66卷 ${data.places.length} 个圣经地点`
                 )}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setMapStyle((s) => (s === 'topo' ? 'voyager' : s === 'voyager' ? 'minimal' : 'topo'));
-              }}
-              className="btn-secondary text-xs py-1.5 px-3"
-              title={pickL(lang, 'Switch map style', 'Сменить стиль карты', '切换地图样式')}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>
-                {mapStyle === 'topo'
-                  ? pickL(lang, 'Esri Topo', 'Рельеф', '地形图')
-                  : mapStyle === 'voyager'
-                  ? pickL(lang, 'Classic', 'Классика', '经典图')
-                  : pickL(lang, 'Parchment', 'Чистая', '简约图')}
-              </span>
-            </button>
-
             <button
               type="button"
               onClick={() => {
@@ -420,6 +432,16 @@ export const BibleMapView: React.FC = () => {
                   ? pickL(lang, 'Exit Quiz', 'Выйти из квиза', '退出问答')
                   : pickL(lang, 'Map Quiz', 'Квиз на карте', '地图问答')}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleExpandMap}
+              className="btn-secondary text-xs py-1.5 px-3"
+              title={pickL(lang, 'Fullscreen TV view', 'На весь экран (удобно для ТВ)', '全屏显示')}
+            >
+              {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              <span>{pickL(lang, 'Fullscreen', 'На весь экран', '全屏')}</span>
             </button>
 
             <button
@@ -568,82 +590,138 @@ export const BibleMapView: React.FC = () => {
         </div>
       )}
 
-      {/* Split Layout: 2D Interactive Leaflet Canvas + Place Dossier Panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-7 relative rounded-3xl overflow-hidden border border-[#E7DEC9] dark:border-[#2C3A32] shadow-md min-h-[380px] sm:min-h-[480px] lg:min-h-[560px]">
-          <div ref={mapContainerRef} className="w-full h-full min-h-[380px] sm:min-h-[480px] lg:min-h-[560px] z-0" />
-          <div className="absolute bottom-3 left-3 z-[400] px-2.5 py-1 rounded-lg bg-[#FFFDF8]/90 dark:bg-[#19221D]/90 border border-[#E7DEC9] dark:border-[#2C3A32] text-[11px] flex items-center gap-2.5 shadow-sm">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#2D6A4F]" /> OT
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" /> Gospels
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#7C3AED]" /> NT
-            </span>
-          </div>
+      {/* Full-Width 2D Interactive Map Canvas (+ Fullscreen TV Overlay Container) */}
+      <div
+        ref={mapWrapperRef}
+        className={
+          isExpanded
+            ? 'fixed inset-0 z-50 bg-[#0F1713] flex flex-col'
+            : 'relative rounded-3xl overflow-hidden border border-[#E7DEC9] dark:border-[#2C3A32] shadow-md h-[420px] sm:h-[520px]'
+        }
+      >
+        <div
+          ref={mapContainerRef}
+          className={isExpanded ? 'w-full flex-1 h-full z-0' : 'w-full h-full z-0'}
+        />
+
+        {/* Legend Overlay */}
+        <div className="absolute bottom-3 left-3 z-[400] px-3 py-1.5 rounded-xl bg-[#FFFDF8]/92 dark:bg-[#19221D]/92 border border-[#E7DEC9] dark:border-[#2C3A32] text-xs flex items-center gap-3 shadow-sm">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#2D6A4F]" /> OT
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" /> Gospels
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#7C3AED]" /> NT
+          </span>
         </div>
 
-        {/* Selected Place Dossier */}
-        <div className="lg:col-span-5 surface-card p-5 flex flex-col max-h-[560px]">
-          {selectedPlace ? (
-            <div className="flex flex-col h-full min-h-0 space-y-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56]">
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>{selectedPlace.region}</span>
-                  </div>
-                  <h2 className="font-serif text-2xl font-bold text-[#2D6A4F] dark:text-[#66BA93] mt-0.5">
-                    {selectedPlace.ruStressed}
-                  </h2>
-                  <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                    {selectedPlace.en} · {selectedPlace.zh}
-                  </p>
-                </div>
+        {/* Fullscreen Expand / Collapse Toggle Button on Map */}
+        <button
+          type="button"
+          onClick={toggleExpandMap}
+          aria-label={isExpanded ? 'Exit fullscreen' : 'Expand map fullscreen'}
+          className="absolute top-3 right-3 z-[400] px-3 py-2 rounded-xl bg-[#FFFDF8]/95 dark:bg-[#19221D]/95 border border-[#E7DEC9] dark:border-[#2C3A32] shadow-md hover:scale-105 transition inline-flex items-center gap-2 text-xs font-bold text-[#222B24] dark:text-[#F4EFE6] cursor-pointer"
+        >
+          {isExpanded ? (
+            <>
+              <Minimize2 className="w-4 h-4 text-[#C7791C]" />
+              <span>{pickL(lang, 'Collapse', 'Свернуть', '退出全屏')}</span>
+            </>
+          ) : (
+            <>
+              <Maximize2 className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93]" />
+              <span className="hidden sm:inline">
+                {pickL(lang, 'Expand Map', 'На весь экран', '全屏')}
+              </span>
+            </>
+          )}
+        </button>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTapSound();
-                      speakRussian(selectedPlace.ru, {
-                        rate: settings.ttsRate,
-                        voiceName: settings.ttsVoiceName,
-                      });
-                    }}
-                    aria-label="Speak place name"
-                    className="p-2 rounded-xl bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] hover:opacity-85 cursor-pointer"
-                  >
-                    <Volume2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPlace(null)}
-                    aria-label="Close panel"
-                    className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] lg:hidden cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+        {/* TV Fullscreen Spotlight Card for Selected Pin */}
+        {isExpanded && selectedPlace && (
+          <div className="absolute top-3 left-3 z-[400] max-w-sm rounded-2xl bg-[#FFFDF8]/95 dark:bg-[#19221D]/95 border border-[#E7DEC9] dark:border-[#2C3A32] shadow-xl p-4 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56]">
+                {selectedPlace.region} · {selectedPlace.total}×
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  speakRussian(selectedPlace.ru, {
+                    rate: settings.ttsRate,
+                    voiceName: settings.ttsVoiceName,
+                  });
+                }}
+                className="p-1.5 rounded-lg bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+              >
+                <Volume2 className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="font-serif text-2xl font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+              {selectedPlace.ruStressed}
+            </div>
+            <div className="text-xs font-medium text-[#6B766C] dark:text-[#98A69C]">
+              {selectedPlace.en} · {selectedPlace.zh}
+            </div>
+            <p className="text-xs text-[#3F4A41] dark:text-[#D1DACF] leading-snug">
+              {pickL(lang, selectedPlace.descEn, selectedPlace.descRu, selectedPlace.descZh)}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Full-Width Place Dossier & Spacious Key Verses Section Below the Map */}
+      {selectedPlace && (
+        <section className="surface-card p-5 sm:p-6 space-y-5">
+          {/* Place Header + Corpus Breakdown */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-7 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56]">
+                <MapPin className="w-4 h-4" />
+                <span>{selectedPlace.region}</span>
               </div>
-
-              <p className="text-xs sm:text-sm text-[#3F4A41] dark:text-[#D1DACF] leading-relaxed">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+                  {selectedPlace.ruStressed}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    speakRussian(selectedPlace.ru, {
+                      rate: settings.ttsRate,
+                      voiceName: settings.ttsVoiceName,
+                    });
+                  }}
+                  className="btn-secondary text-xs py-1.5 px-3"
+                >
+                  <Volume2 className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93]" />
+                  <span>{pickL(lang, 'Pronounce', 'Произнести', '发音')}</span>
+                </button>
+              </div>
+              <p className="text-xs font-medium text-[#6B766C] dark:text-[#98A69C]">
+                {selectedPlace.en} · {selectedPlace.zh}
+              </p>
+              <p className="text-sm text-[#3F4A41] dark:text-[#D1DACF] leading-relaxed">
                 {pickL(lang, selectedPlace.descEn, selectedPlace.descRu, selectedPlace.descZh)}
               </p>
+            </div>
 
+            <div className="lg:col-span-5 space-y-3">
               {/* Auto-Scanned Corpus Mentions Bar */}
-              <div className="p-3 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-2">
+              <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-2">
                 <div className="flex items-center justify-between text-xs font-semibold">
                   <span>
-                    {pickL(lang, 'Bible Mentions', 'Упоминания в Библии', '圣经提及次数')}
+                    {pickL(lang, 'Bible Mentions (66 Books)', 'Упоминания в Библии', '圣经提及次数')}
                   </span>
-                  <span className="font-mono text-[#2D6A4F] dark:text-[#66BA93]">
+                  <span className="font-mono text-sm font-bold text-[#2D6A4F] dark:text-[#66BA93]">
                     {selectedPlace.total}×
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-[#EAE1CE] dark:bg-[#25302A] overflow-hidden flex">
+                <div className="h-2.5 rounded-full bg-[#EAE1CE] dark:bg-[#25302A] overflow-hidden flex">
                   <div
                     className="bg-[#2D6A4F]"
                     style={{
@@ -657,17 +735,17 @@ export const BibleMapView: React.FC = () => {
                     }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-[#6B766C] dark:text-[#98A69C]">
+                <div className="flex items-center justify-between text-xs text-[#6B766C] dark:text-[#98A69C]">
                   <span>
-                    {pickL(lang, 'OT', 'ВЗ', '旧约')}: {selectedPlace.ot}
+                    {pickL(lang, 'OT', 'ВЗ', '旧约')}: <strong>{selectedPlace.ot}</strong>
                   </span>
                   <span>
-                    {pickL(lang, 'NT', 'НЗ', '新约')}: {selectedPlace.nt}
+                    {pickL(lang, 'NT', 'НЗ', '新约')}: <strong>{selectedPlace.nt}</strong>
                   </span>
                 </div>
               </div>
 
-              {/* Top Mentioned Books */}
+              {/* Clickable Top Books */}
               {selectedPlace.topBooks.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {selectedPlace.topBooks.map((tb) => {
@@ -680,7 +758,7 @@ export const BibleMapView: React.FC = () => {
                           playTapSound();
                           jumpToBibleChapter(tb.b, 1, 1);
                         }}
-                        className="px-2 py-1 rounded-lg text-[11px] font-medium bg-[#F3ECD9]/75 dark:bg-[#202B25] hover:border-[#2D6A4F] border border-transparent cursor-pointer"
+                        className="px-2.5 py-1 rounded-xl text-xs font-medium bg-[#F3ECD9]/80 dark:bg-[#202B25] hover:border-[#2D6A4F] border border-transparent cursor-pointer"
                       >
                         {(lang === 'ru' ? bm?.nameRu : bm?.nameEn) ?? `Book ${tb.b}`} ·{' '}
                         <strong>{tb.cnt}</strong>
@@ -689,98 +767,110 @@ export const BibleMapView: React.FC = () => {
                   })}
                 </div>
               )}
+            </div>
+          </div>
 
-              {/* Verse Samples List */}
-              <div className="flex items-center justify-between pt-1 border-t border-[#E7DEC9] dark:border-[#2C3A32]">
-                <span className="text-xs font-semibold flex items-center gap-1.5 text-[#2D6A4F] dark:text-[#66BA93]">
-                  <BookOpen className="w-3.5 h-3.5" />
-                  {pickL(lang, 'Key Verses', 'Стихи Писания', '精选经文')}
+          {/* Spacious Multi-Column Key Verses Grid */}
+          <div className="pt-4 border-t border-[#E7DEC9] dark:border-[#2C3A32] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+                <BookOpen className="w-4 h-4" />
+                <span>
+                  {pickL(
+                    lang,
+                    `Key Verses Featuring ${selectedPlace.en}`,
+                    `Стихи Писания о месте: ${selectedPlace.ruStressed}`,
+                    `相关经文：${selectedPlace.zh}`
+                  )}
                 </span>
-                <div className="flex items-center gap-1">
-                  {(['all', 'ot', 'nt'] as const).map((sc) => (
-                    <button
-                      key={sc}
-                      type="button"
-                      onClick={() => setVerseScope(sc)}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase cursor-pointer ${
-                        verseScope === sc
-                          ? 'bg-[#2D6A4F] text-white'
-                          : 'text-[#6B766C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
-                      }`}
-                    >
-                      {sc === 'all'
-                        ? pickL(lang, 'All', 'Все', '全部')
-                        : sc === 'ot'
-                        ? pickL(lang, 'OT', 'ВЗ', '旧约')
-                        : pickL(lang, 'NT', 'НЗ', '新约')}
-                    </button>
-                  ))}
-                </div>
               </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
-                {hydratedSamples.map((vs) => (
-                  <div
-                    key={`${vs.book}-${vs.chapter}-${vs.verse}`}
-                    className="p-3 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1.5"
+              <div className="flex items-center gap-1.5">
+                {(['all', 'ot', 'nt'] as const).map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    onClick={() => setVerseScope(sc)}
+                    className={`px-3 py-1 rounded-xl text-xs font-bold uppercase cursor-pointer transition ${
+                      verseScope === sc
+                        ? 'bg-[#2D6A4F] text-white'
+                        : 'bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C]'
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono font-bold text-[#C7791C] dark:text-[#E7AD56]">
-                        {vs.refLabel}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playTapSound();
-                            speakRussian(vs.ru, {
-                              rate: settings.ttsRate,
-                              voiceName: settings.ttsVoiceName,
-                            });
-                          }}
-                          aria-label="Speak verse"
-                          className="p-1 rounded-lg hover:bg-[#EAE1CE] dark:hover:bg-[#222C26] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playTapSound();
-                            jumpToBibleChapter(vs.book, vs.chapter, vs.verse);
-                          }}
-                          aria-label="Open in Bible Reader"
-                          className="p-1 rounded-lg hover:bg-[#EAE1CE] dark:hover:bg-[#222C26] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                    <p className="font-serif text-sm text-[#222B24] dark:text-[#F4EFE6] leading-snug">
-                      «{vs.ru}»
-                    </p>
-                    {vs.en && (
-                      <p className="text-[11px] italic text-[#6B766C] dark:text-[#98A69C]">{vs.en}</p>
-                    )}
-                  </div>
+                    {sc === 'all'
+                      ? pickL(lang, 'All', 'Все', '全部')
+                      : sc === 'ot'
+                      ? pickL(lang, 'OT', 'ВЗ', '旧约')
+                      : pickL(lang, 'NT', 'НЗ', '新约')}
+                  </button>
                 ))}
               </div>
             </div>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-center gap-2 text-[#6B766C]">
-              <MapPin className="w-7 h-7 opacity-60" />
-              <p className="text-sm">
+
+            {hydratedSamples.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {hydratedSamples.map((vs) => (
+                  <article
+                    key={`${vs.book}-${vs.chapter}-${vs.verse}`}
+                    className="p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-mono font-bold text-[#C7791C] dark:text-[#E7AD56]">
+                          {vs.refLabel}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              speakRussian(vs.ru, {
+                                rate: settings.ttsRate,
+                                voiceName: settings.ttsVoiceName,
+                              });
+                            }}
+                            aria-label="Speak verse"
+                            className="p-1.5 rounded-lg hover:bg-[#EAE1CE] dark:hover:bg-[#222C26] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+                          >
+                            <Volume2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              jumpToBibleChapter(vs.book, vs.chapter, vs.verse);
+                            }}
+                            aria-label="Open in Bible Reader"
+                            className="p-1.5 rounded-lg hover:bg-[#EAE1CE] dark:hover:bg-[#222C26] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                      <p className="font-serif text-sm sm:text-base text-[#222B24] dark:text-[#F4EFE6] leading-relaxed">
+                        «{vs.ru}»
+                      </p>
+                    </div>
+                    {vs.en && (
+                      <p className="text-xs italic text-[#6B766C] dark:text-[#98A69C] pt-1 border-t border-[#EFE7D4] dark:border-[#222C26]">
+                        {vs.en}
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#6B766C] dark:text-[#98A69C] py-2">
                 {pickL(
                   lang,
-                  'Select any site on the 2D map to inspect Bible mentions & verses.',
-                  'Выберите любую точку на 2D-карте, чтобы увидеть статистику и стихи.',
-                  '点击地图上的任意地点，查看圣经经文与统计。'
+                  'No verses in this testament filter — switch to All.',
+                  'В выбранном завете примеров нет — переключитесь на «Все».',
+                  '当前筛选下暂无经文 — 请切换到“全部”。'
                 )}
               </p>
-            </div>
-          )}
-        </div>
-      </div>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 };
