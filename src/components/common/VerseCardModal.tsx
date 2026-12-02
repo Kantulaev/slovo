@@ -104,7 +104,10 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
     label: VerseCardLayoutSpec['formatLabel'];
   }>({width: 1080, height: 820, label: 'Balanced'});
 
-  const langCount = settings.cardLangCount;
+  const showLang1 = settings.cardShowLang1;
+  const showLang2 = settings.cardShowLang2;
+  const showLang3 = settings.cardShowLang3;
+  const checkedCount = (showLang1 ? 1 : 0) + (showLang2 ? 1 : 0) + (showLang3 ? 1 : 0);
   const activeTheme = CARD_THEMES.find((t) => t.id === themeId) ?? CARD_THEMES[0];
   const uiLang = settings.uiLang ?? 'en';
 
@@ -125,7 +128,7 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
 
   // Resolve 3rd translation text cleanly from already-loaded state/offline packs, or fetch when needed
   const directThirdText = useMemo(() => {
-    if (langCount < 3) return '';
+    if (!showLang3) return '';
     if (settings.thirdTranslation === code3 && thirdText?.trim()) {
       return thirdText;
     }
@@ -138,14 +141,14 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
       if (preloaded?.ru?.trim()) return preloaded.ru;
     }
     return '';
-  }, [langCount, settings.thirdTranslation, code3, thirdText, resolvedCoord]);
+  }, [showLang3, settings.thirdTranslation, code3, thirdText, resolvedCoord]);
 
   const thirdCacheKey = resolvedCoord
     ? `${code3}:${resolvedCoord.book}:${resolvedCoord.chapter}:${resolvedCoord.verse}`
     : '';
 
   useEffect(() => {
-    if (langCount < 3 || directThirdText || !resolvedCoord || !thirdCacheKey) return;
+    if (!showLang3 || directThirdText || !resolvedCoord || !thirdCacheKey) return;
     if (fetchedThirdMap[thirdCacheKey]) return;
     let active = true;
     void fetchVerseMultiTranslation(
@@ -160,7 +163,7 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
     return () => {
       active = false;
     };
-  }, [langCount, directThirdText, resolvedCoord, thirdCacheKey, code3, fetchedThirdMap]);
+  }, [showLang3, directThirdText, resolvedCoord, thirdCacheKey, code3, fetchedThirdMap]);
 
   const activeThirdRaw = directThirdText || (thirdCacheKey ? fetchedThirdMap[thirdCacheKey] ?? '' : '');
 
@@ -249,15 +252,21 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
   }, []);
 
   const cardBlocks = useMemo<VerseCardTextBlock[]>(() => {
-    const formatEntry = (raw: string, code: string, isPrimary: boolean): VerseCardTextBlock | null => {
-      const isRu = CORE_RU_CODES.has(code);
+    const selected: Array<{raw: string; code: string}> = [];
+    if (showLang1 && ruText.trim()) selected.push({raw: ruText, code: code1});
+    if (showLang2 && enText.trim()) selected.push({raw: enText, code: code2});
+    if (showLang3 && activeThirdRaw.trim()) selected.push({raw: activeThirdRaw, code: code3});
+    if (selected.length === 0 && ruText.trim()) selected.push({raw: ruText, code: code1});
+
+    return selected.map((item, idx) => {
+      const isPrimary = idx === 0;
+      const isRu = CORE_RU_CODES.has(item.code);
       const processed = isRu
         ? includeStress
-          ? applyStressToSentence(raw)
-          : stripStress(raw)
-        : raw;
+          ? applyStressToSentence(item.raw)
+          : stripStress(item.raw)
+        : item.raw;
       const trimmed = processed.trim();
-      if (!trimmed) return null;
       const text =
         isPrimary && isRu && !(trimmed.startsWith('«') && trimmed.endsWith('»'))
           ? `«${trimmed}»`
@@ -266,24 +275,10 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
         text,
         isPrimary,
         isRussian: isRu,
-        isCjk: code === 'CUV' || code === 'CNV' || /[\u4e00-\u9fff]/.test(trimmed),
+        isCjk: item.code === 'CUV' || item.code === 'CNV' || /[\u4e00-\u9fff]/.test(trimmed),
       };
-    };
-
-    const items: VerseCardTextBlock[] = [];
-    const b1 = formatEntry(ruText, code1, true);
-    if (b1) items.push(b1);
-
-    if (langCount >= 2) {
-      const b2 = formatEntry(enText, code2, false);
-      if (b2) items.push(b2);
-    }
-    if (langCount >= 3) {
-      const b3 = formatEntry(activeThirdRaw, code3, false);
-      if (b3) items.push(b3);
-    }
-    return items;
-  }, [ruText, enText, activeThirdRaw, code1, code2, code3, langCount, includeStress]);
+    });
+  }, [ruText, enText, activeThirdRaw, code1, code2, code3, showLang1, showLang2, showLang3, includeStress]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -474,21 +469,32 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
                 {labels.langsTitle}
               </div>
               <div className="grid grid-cols-3 gap-1.5">
-                {labels.langCounts.map((item) => {
-                  const active = item.count === langCount;
+                {[
+                  {key: 'cardShowLang1' as const, num: 1, code: code1, checked: showLang1},
+                  {key: 'cardShowLang2' as const, num: 2, code: code2, checked: showLang2},
+                  {key: 'cardShowLang3' as const, num: 3, code: code3, checked: showLang3},
+                ].map((item) => {
+                  const lockedLast = item.checked && checkedCount <= 1;
                   return (
-                    <button
-                      key={item.count}
-                      type="button"
-                      onClick={() => updateSettings({cardLangCount: item.count})}
-                      className={`px-2 py-2 rounded-xl border text-center text-xs transition cursor-pointer ${
-                        active
+                    <label
+                      key={item.key}
+                      className={`flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl border text-xs transition ${
+                        lockedLast ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'
+                      } ${
+                        item.checked
                           ? 'border-[var(--slovo-primary)] bg-[var(--slovo-primary)]/10 text-[var(--slovo-ink)] font-semibold'
-                          : 'border-[var(--slovo-border)] hover:bg-[var(--slovo-surface)] text-[var(--slovo-ink)]'
+                          : 'border-[var(--slovo-border)] hover:bg-[var(--slovo-surface)] text-[var(--slovo-muted)]'
                       }`}
                     >
-                      {item.label}
-                    </button>
+                      <input
+                        type="checkbox"
+                        checked={item.checked}
+                        disabled={lockedLast}
+                        onChange={(e) => updateSettings({[item.key]: e.target.checked})}
+                        className="w-3.5 h-3.5 accent-[var(--slovo-primary)] shrink-0"
+                      />
+                      <span className="font-mono">{item.num} · {item.code}</span>
+                    </label>
                   );
                 })}
               </div>

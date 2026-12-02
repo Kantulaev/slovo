@@ -632,10 +632,17 @@ test('Settings persistence sanitizes Bible & Map languages, fonts, and feature t
   assert.equal(picked.ruFontSize, 24);
   assert.equal(picked.mapFontSize, 18);
 
-  // Third reading language & cardLangCount persist cleanly
-  const withThird = sanitizeAppSettings({thirdTranslation: 'CUV', cardLangCount: 3});
+  // Third reading language & card language checkboxes persist cleanly
+  const withThird = sanitizeAppSettings({
+    thirdTranslation: 'CUV',
+    cardShowLang1: false,
+    cardShowLang2: true,
+    cardShowLang3: true,
+  });
   assert.equal(withThird.thirdTranslation, 'CUV');
-  assert.equal(withThird.cardLangCount, 3);
+  assert.equal(withThird.cardShowLang1, false);
+  assert.equal(withThird.cardShowLang2, true);
+  assert.equal(withThird.cardShowLang3, true);
 });
 
 import {

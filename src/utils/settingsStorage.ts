@@ -76,6 +76,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mapSelectedBook: 0,
 
   cardLangCount: 2,
+  cardShowLang1: true,
+  cardShowLang2: true,
+  cardShowLang3: false,
 
   settingsUpdatedAt: 0,
 };
@@ -181,6 +184,14 @@ export function sanitizeAppSettings(
       ? raw.cardLangCount
       : DEFAULT_SETTINGS.cardLangCount;
 
+  const cardShowLang1 =
+    typeof raw.cardShowLang1 === 'boolean' ? raw.cardShowLang1 : true;
+  const cardShowLang2 =
+    typeof raw.cardShowLang2 === 'boolean' ? raw.cardShowLang2 : cardLangCount >= 2;
+  const cardShowLang3 =
+    typeof raw.cardShowLang3 === 'boolean' ? raw.cardShowLang3 : cardLangCount >= 3;
+  const anyCardLang = cardShowLang1 || cardShowLang2 || cardShowLang3;
+
   return {
     theme: raw.theme === 'dark' ? 'dark' : 'light',
     uiLang: validUiLang,
@@ -270,6 +281,9 @@ export function sanitizeAppSettings(
     mapSelectedBook: Math.round(clampNum(raw.mapSelectedBook, 0, 66, 0)),
 
     cardLangCount,
+    cardShowLang1: anyCardLang ? cardShowLang1 : true,
+    cardShowLang2,
+    cardShowLang3,
 
     settingsUpdatedAt: Math.max(
       0,

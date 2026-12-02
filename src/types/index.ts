@@ -265,6 +265,9 @@ export interface AppSettings {
   mapSelectedBook: number;
 
   cardLangCount: 1 | 2 | 3;
+  cardShowLang1: boolean;
+  cardShowLang2: boolean;
+  cardShowLang3: boolean;
 
   settingsUpdatedAt: number;
 }
