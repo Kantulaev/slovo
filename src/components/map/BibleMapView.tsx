@@ -85,12 +85,13 @@ export const BibleMapView: React.FC = () => {
     };
   }, [settings.ruTranslation, settings.parallelTranslation]);
 
-  // Listen for Esc or native browser fullscreen changes
+  // Listen for Esc or native browser fullscreen changes & keep Leaflet viewport synced
   useEffect(() => {
     const onFsChange = () => {
       if (!document.fullscreenElement && isExpanded) {
         setIsExpanded(false);
       }
+      window.setTimeout(() => mapRef.current?.invalidateSize(), 60);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isExpanded) {
@@ -104,6 +105,17 @@ export const BibleMapView: React.FC = () => {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [isExpanded]);
+
+  // Observe container resize so Leaflet never renders blank/black after fullscreen transitions
+  useEffect(() => {
+    const el = mapContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      mapRef.current?.invalidateSize();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [loading]);
 
   const toggleExpandMap = async () => {
     playTapSound();
@@ -595,13 +607,13 @@ export const BibleMapView: React.FC = () => {
         ref={mapWrapperRef}
         className={
           isExpanded
-            ? 'fixed inset-0 z-50 bg-[#0F1713] flex flex-col'
+            ? 'fixed inset-0 z-50 w-screen h-screen bg-[#E8EFEA] dark:bg-[#19221D]'
             : 'relative rounded-3xl overflow-hidden border border-[#E7DEC9] dark:border-[#2C3A32] shadow-md h-[420px] sm:h-[520px]'
         }
       >
         <div
           ref={mapContainerRef}
-          className={isExpanded ? 'w-full flex-1 h-full z-0' : 'w-full h-full z-0'}
+          className={isExpanded ? 'w-screen h-screen z-0' : 'w-full h-full z-0'}
         />
 
         {/* Legend Overlay */}
