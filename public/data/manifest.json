@@ -1,0 +1,50 @@
+{
+  "version": "87930e70889b",
+  "generatedAt": 1796197678,
+  "files": {
+    "bibles/BSB.json.gz": {
+      "hash": "bd46a73dcd",
+      "kb": 1288.1
+    },
+    "bibles/BTI.json.gz": {
+      "hash": "fbae0d1293",
+      "kb": 1889.7
+    },
+    "bibles/CNV.json.gz": {
+      "hash": "4348c51095",
+      "kb": 1303.5
+    },
+    "bibles/CUV.json.gz": {
+      "hash": "6c7d4e0130",
+      "kb": 1265.2
+    },
+    "bibles/NRT.json.gz": {
+      "hash": "52415edf7b",
+      "kb": 1678.7
+    },
+    "bibles/SBLGNT.json.gz": {
+      "hash": "dbb482af75",
+      "kb": 843.1
+    },
+    "bibles/SYNOD.json.gz": {
+      "hash": "04a41b26f9",
+      "kb": 1945.1
+    },
+    "bibles/WLCa.json.gz": {
+      "hash": "44687f2b26",
+      "kb": 1940.0
+    },
+    "ru-nlp-index.json.gz": {
+      "hash": "403181b7b7",
+      "kb": 364.3
+    },
+    "ru-study-pack.json.gz": {
+      "hash": "b2800bb1d7",
+      "kb": 127.6
+    },
+    "strongs-index.json.gz": {
+      "hash": "c921f88ae7",
+      "kb": 949.1
+    }
+  }
+}

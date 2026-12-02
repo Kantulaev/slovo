@@ -14,7 +14,8 @@ import {
   findSynonymsAntonyms,
 } from '../../utils/russianPhonetics';
 import {fetchDictionaryDefinition} from '../../services/bollsApi';
-import {getRuAutoStrongs} from '../../services/ruNlpEngine';
+import {getCrossTestamentCoords, getRuAutoStrongs} from '../../services/ruNlpEngine';
+import {getLoadedVerseByCoord} from '../../services/offlineBibleEngine';
 import {fetchGeminiWordInsight, GeminiWordInsight, speakRussian} from '../../services/speechService';
 import {findCrossVerseExamples} from '../../utils/studyEnhancements';
 import {useApp} from '../../store/AppContext';
@@ -24,6 +25,8 @@ import {LexiconEntryCard} from '../reader/LexiconEntryCard';
 interface Props {
   token: ParsedWordToken;
   bookId?: number;
+  chapterNumber?: number;
+  verseNumber?: number;
   verseRef: string;
   verseRuText: string;
   parallelHint: string;
@@ -33,6 +36,8 @@ interface Props {
 export const WordInspectorSheet: React.FC<Props> = ({
   token,
   bookId,
+  chapterNumber,
+  verseNumber,
   verseRef,
   verseRuText,
   parallelHint,
@@ -47,6 +52,13 @@ export const WordInspectorSheet: React.FC<Props> = ({
 
   const effectiveStrongs =
     token.strongs || (bookId ? getRuAutoStrongs(token.clean, bookId) : undefined);
+
+  const semanticParallels =
+    bookId && chapterNumber && verseNumber
+      ? getCrossTestamentCoords(bookId, chapterNumber, verseNumber)
+          .map((coord) => getLoadedVerseByCoord(coord, settings.ruTranslation, settings.parallelTranslation))
+          .filter((x): x is {refEn: string; ru: string; en: string} => x !== null)
+      : [];
 
   const stressed = stressWordInSentence(token.clean, verseRuText);
   const translit = transliterateRussian(token.clean);
@@ -409,6 +421,29 @@ export const WordInspectorSheet: React.FC<Props> = ({
                   </div>
                   <p className="font-serif text-sm text-[#222B24] dark:text-[#F4EFE6]">«{ex.ru}»</p>
                   <p className="text-xs italic text-[#6B766C] dark:text-[#98A69C]">{ex.en}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Semantic Cross-Testament Parallels (TF-IDF OT <-> NT) */}
+        {semanticParallels.length > 0 && (
+          <div className="space-y-2 pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32]">
+            <div className="text-xs font-semibold text-[#9A5E14] dark:text-[#F2C16B]">
+              {isRuUi ? 'Смысловые параллели (ВЗ ↔ НЗ)' : 'Semantic Parallels (OT ↔ NT)'}
+            </div>
+            <div className="space-y-2">
+              {semanticParallels.map((par) => (
+                <div
+                  key={par.refEn}
+                  className="p-3 rounded-2xl bg-[#FFFDF8] dark:bg-[#17201B] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1"
+                >
+                  <div className="text-[11px] font-mono font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+                    {par.refEn}
+                  </div>
+                  <p className="font-serif text-sm text-[#222B24] dark:text-[#F4EFE6]">«{par.ru}»</p>
+                  {par.en && <p className="text-xs italic text-[#6B766C] dark:text-[#98A69C]">{par.en}</p>}
                 </div>
               ))}
             </div>

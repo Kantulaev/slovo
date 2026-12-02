@@ -1,4 +1,5 @@
 import {stripStress} from '../utils/russianLinguistics';
+import {getCorpusHomographs} from '../services/ruNlpEngine';
 
 export interface HomographChallenge {
   id: string;
@@ -660,4 +661,31 @@ export function gradeAudioClozeAnswer(userInput: string, expectedRaw: string): A
     feedbackEn: `Close! Listen again — the verse word is «${expectedRaw}».`,
     feedbackRu: `Почти! Послушайте ещё раз — в стихе слово «${expectedRaw}».`,
   };
+}
+
+/** Merges curated homographs with 70+ RUAccent corpus homographs mined across BTI */
+export function getExpandedHomographChallenges(): HomographChallenge[] {
+  const auto = getCorpusHomographs();
+  if (auto.length === 0) return HOMOGRAPH_CHALLENGES;
+  const seen = new Set(HOMOGRAPH_CHALLENGES.map((h) => `${h.baseWord}:${h.targetStressed}`));
+  const merged = [...HOMOGRAPH_CHALLENGES];
+  for (let i = 0; i < auto.length; i++) {
+    const a = auto[i];
+    const key = `${a.base}:${a.target}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push({
+      id: `auto-hom-${i}`,
+      baseWord: a.base,
+      targetStressed: a.target,
+      contrastStressed: a.contrast,
+      sentenceRu: a.ru,
+      targetMeaningEn: `Context stress: ${a.target}`,
+      targetMeaningRu: `В контексте: ${a.target}`,
+      contrastMeaningEn: `Alternate stress: ${a.contrast}`,
+      contrastMeaningRu: `Другое ударение: ${a.contrast}`,
+      verseHint: a.ref,
+    });
+  }
+  return merged;
 }

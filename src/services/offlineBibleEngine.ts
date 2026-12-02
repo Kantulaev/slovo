@@ -2,7 +2,7 @@ import {gunzipSync, strFromU8} from 'fflate';
 import {BOOK_MAP} from '../data/books';
 import {SEED_MAP} from '../data/seedVerses';
 import {parseBollsVerseHtml} from '../utils/htmlParser';
-import {preloadRuNlpIndex} from './ruNlpEngine';
+import {preloadRuNlpIndex, preloadRuStudyPack} from './ruNlpEngine';
 
 export const BUNDLED_BIBLE_CODES = new Set(['BTI', 'SYNOD', 'NRT', 'BSB', 'CUV', 'CNV', 'WLCa', 'SBLGNT']);
 
@@ -88,11 +88,53 @@ const loadedBibles = new Map<string, LoadedBibleIndex>();
 const inflightBibleLoads = new Map<string, Promise<LoadedBibleIndex | null>>();
 let strongsIndexCache: Map<string, number[]> | null = null;
 let inflightStrongsLoad: Promise<Map<string, number[]> | null> | null = null;
+let manifestHashes: Record<string, string> | null = null;
+let inflightManifestSync: Promise<void> | null = null;
+
+/** Checks `/data/manifest.json` (`no-store`) and appends `?v=<hash>` to prevent stale SW/HTTP Bible cache */
+export function syncDataManifestVersion(): Promise<void> {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return Promise.resolve();
+  if (inflightManifestSync) return inflightManifestSync;
+
+  inflightManifestSync = (async () => {
+    try {
+      const res = await fetch('/data/manifest.json', {cache: 'no-store'});
+      if (!res.ok) return;
+      const manifest = (await res.json()) as {
+        version?: string;
+        files?: Record<string, {hash?: string}>;
+      };
+      if (manifest.files) {
+        const nextHashes: Record<string, string> = {};
+        for (const [k, meta] of Object.entries(manifest.files)) {
+          if (meta?.hash) nextHashes[`/data/${k}`] = meta.hash;
+        }
+        manifestHashes = nextHashes;
+      }
+      if (manifest.version) {
+        const prev = localStorage.getItem('slovo_data_manifest_v');
+        if (prev && prev !== manifest.version) {
+          loadedBibles.clear();
+          strongsIndexCache = null;
+        }
+        localStorage.setItem('slovo_data_manifest_v', manifest.version);
+      }
+    } catch {
+      // Offline / no manifest yet
+    } finally {
+      inflightManifestSync = null;
+    }
+  })();
+
+  return inflightManifestSync;
+}
 
 async function fetchGzipJson<T>(url: string): Promise<T | null> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
   try {
-    const res = await fetch(url);
+    const hash = manifestHashes?.[url];
+    const reqUrl = hash ? `${url}?v=${encodeURIComponent(hash)}` : url;
+    const res = await fetch(reqUrl);
     if (!res.ok) return null;
     const buf = new Uint8Array(await res.arrayBuffer());
     let jsonText: string;
@@ -237,13 +279,15 @@ export function warmupOfflineBibleEngine(
   parallelTranslation: string
 ): void {
   if (typeof window === 'undefined') return;
-  const run = () => {
+  const run = async () => {
+    await syncDataManifestVersion();
     void loadOfflineBible(ruTranslation);
     if (parallelTranslation && parallelTranslation !== ruTranslation) {
       void loadOfflineBible(parallelTranslation);
     }
     void loadStrongsIndex();
-    void preloadRuNlpIndex();
+    void preloadRuNlpIndex(manifestHashes?.['/data/ru-nlp-index.json.gz']);
+    void preloadRuStudyPack(manifestHashes?.['/data/ru-study-pack.json.gz']);
   };
   const win = window as unknown as {requestIdleCallback?: (cb: () => void, opts?: {timeout: number}) => void};
   if (typeof win.requestIdleCallback === 'function') {
@@ -632,6 +676,27 @@ export async function searchNativeStrongsConcordance(params: {
   }
 
   return null;
+}
+
+export function getLoadedVerseByCoord(
+  coord: number,
+  ruTranslation = 'BTI',
+  parTranslation = 'BSB'
+): {refEn: string; ru: string; en: string} | null {
+  const ruIdx = loadedBibles.get(ruTranslation) ?? loadedBibles.get('BTI') ?? loadedBibles.get('SYNOD');
+  if (!ruIdx) return null;
+  const rowIdx = ruIdx.coordMap.get(coord);
+  if (rowIdx === undefined) return null;
+  const entry = ruIdx.verses[rowIdx];
+  const bookMeta = BOOK_MAP.get(entry.b);
+  const refEn = `${bookMeta?.nameEn ?? `Book ${entry.b}`} ${entry.c}:${entry.v}`;
+  const parIdx = loadedBibles.get(parTranslation) ?? loadedBibles.get('BSB');
+  let en = '';
+  if (parIdx) {
+    const pIdx = parIdx.coordMap.get(coord);
+    if (pIdx !== undefined) en = parIdx.verses[pIdx].plain;
+  }
+  return {refEn, ru: entry.plain, en};
 }
 
 /** O(1) instant lookup of a verse cross-reference list using already-loaded offline Bible (or SEED fallback) */

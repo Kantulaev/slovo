@@ -2436,6 +2436,8 @@ export const ParallelBibleView: React.FC = () => {
         <WordInspectorSheet
           token={inspected.token}
           bookId={inspected.verse.book}
+          chapterNumber={inspected.verse.chapter}
+          verseNumber={inspected.verse.verse}
           verseRef={formatVerseRef(inspected.verse.book, inspected.verse.chapter, inspected.verse.verse, 'en')}
           verseRuText={inspected.verse.ruText}
           parallelHint={inspected.verse.parallelText}

@@ -14,7 +14,7 @@ import {
 import {BibleVerseItem} from '../../types';
 import {
   gradeAudioClozeAnswer,
-  HOMOGRAPH_CHALLENGES,
+  getExpandedHomographChallenges,
   STRONGS_ROOT_QUIZ_ITEMS,
   VERB_ASPECT_CHALLENGES,
 } from '../../data/advancedGamesData';
@@ -565,7 +565,7 @@ function buildBlitzDeck(): QuickQuestion[] {
       options: shuffle([p.en, ...distractors]),
     });
   }
-  for (const h of shuffle(HOMOGRAPH_CHALLENGES)) {
+  for (const h of shuffle(getExpandedHomographChallenges())) {
     qs.push({
       prompt: h.sentenceRu.replace(h.targetStressed, h.baseWord.toUpperCase()),
       sub: `Stress for: ${h.targetMeaningEn}`,
@@ -702,7 +702,7 @@ export const Blitz60Game: React.FC<AdvancedGameProps> = ({speak, onComplete}) =>
 // ==================== 15. SURVIVAL MODE (3 ЖИЗНИ · Бесконечный вызов) ====================
 function buildSurvivalDeck(): QuickQuestion[] {
   const list: QuickQuestion[] = [];
-  for (const h of shuffle(HOMOGRAPH_CHALLENGES)) {
+  for (const h of shuffle(getExpandedHomographChallenges())) {
     list.push({
       prompt: h.sentenceRu.replace(h.targetStressed, h.baseWord.toUpperCase()),
       sub: `Homograph Stress · ${h.targetMeaningEn}`,

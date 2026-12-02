@@ -28,13 +28,17 @@ import {
 import type {UserProfile} from '../types';
 import {
   setRuNlpIndexData,
+  setRuStudyPackData,
   getRuMorph,
   getRuContextualSynonyms,
   getRuAutoStrongs,
   getChapterCefrLevel,
+  getCrossTestamentCoords,
   RuNlpIndexPayload,
+  RuStudyPackPayload,
 } from '../services/ruNlpEngine';
 import {getExpandedSlavonicEntries, findSynonymsAntonyms} from './russianPhonetics';
+import {getExpandedHomographChallenges} from '../data/advancedGamesData';
 
 test('Bolls HTML parser extracts Strong numbers and detects RTL scripts', () => {
   const html = 'В <i>начале</i><S>H7225</S> сотворил<S>H1254</S> Бог<sup>1</sup> небо.';
@@ -537,6 +541,23 @@ test('Russian NLP corpus index: pymorphy3 morph, SVD synonyms, Slavonic bridge, 
   const slavList = getExpandedSlavonicEntries();
   assert.ok(slavList.length >= 60, `Expected 60+ expanded Slavonic entries, got ${slavList.length}`);
   assert.ok(['A2', 'B1', 'B2', 'C1'].includes(getChapterCefrLevel(43, 1) ?? ''));
+
+  // 5. Corpus Study Pack (Homographs, Morph Cloze, Manna, OT<->NT Cross-Refs) & Manifest
+  const studyGzPath = path.resolve(process.cwd(), 'public/data/ru-study-pack.json.gz');
+  const manifestPath = path.resolve(process.cwd(), 'public/data/manifest.json');
+  assert.ok(fs.existsSync(studyGzPath) && fs.existsSync(manifestPath));
+  const studyPayload = JSON.parse(zlib.gunzipSync(fs.readFileSync(studyGzPath)).toString('utf8')) as RuStudyPackPayload;
+  setRuStudyPackData(studyPayload);
+
+  const homos = getExpandedHomographChallenges();
+  assert.ok(homos.length >= 40, `Expected 40+ expanded homographs, got ${homos.length}`);
+  assert.ok(studyPayload.cloze.length >= 50 && studyPayload.cloze[0].opts.length === 4);
+  assert.ok(studyPayload.manna.length >= 50);
+  const rom117Xrefs = getCrossTestamentCoords(45, 1, 17);
+  assert.ok(rom117Xrefs.includes(35002004), 'Expected Rom 1:17 to semantically match Hab 2:4 (35002004)');
+
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.ok(typeof manifest.version === 'string' && manifest.files['bibles/BTI.json.gz']);
 });
 
 

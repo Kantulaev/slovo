@@ -127,46 +127,118 @@ const FEAT_RU: Record<string, string> = {
   '3per': '3-е лицо',
 };
 
+export interface CorpusHomographRaw {
+  base: string;
+  target: string;
+  contrast: string;
+  ru: string;
+  en: string;
+  ref: string;
+}
+
+export interface CorpusClozeRaw {
+  ref: string;
+  blankRu: string;
+  ans: string;
+  opts: string[];
+  en: string;
+  pos: string;
+  feats: string;
+  theme: string;
+}
+
+export interface CorpusMannaRaw {
+  ref: string;
+  b: number;
+  c: number;
+  v: number;
+  ru: string;
+  en: string;
+  zh: string;
+  theme: string;
+}
+
+export interface RuStudyPackPayload {
+  v: number;
+  audit: {
+    homographs: number;
+    cloze: number;
+    manna: number;
+    xrefs: number;
+  };
+  homographs: CorpusHomographRaw[];
+  cloze: CorpusClozeRaw[];
+  manna: CorpusMannaRaw[];
+  xrefs: Record<string, number[]>;
+}
+
 let nlpCache: RuNlpIndexPayload | null = null;
 let inflightLoad: Promise<RuNlpIndexPayload | null> | null = null;
+let studyPackCache: RuStudyPackPayload | null = null;
+let inflightStudyPackLoad: Promise<RuStudyPackPayload | null> | null = null;
 
 export function setRuNlpIndexData(payload: RuNlpIndexPayload): void {
   nlpCache = payload;
 }
 
-export async function preloadRuNlpIndex(): Promise<RuNlpIndexPayload | null> {
+export function setRuStudyPackData(payload: RuStudyPackPayload): void {
+  studyPackCache = payload;
+}
+
+async function fetchGzJsonAsset<T>(url: string, versionHash?: string): Promise<T | null> {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
+  try {
+    const reqUrl = versionHash ? `${url}?v=${encodeURIComponent(versionHash)}` : url;
+    const res = await fetch(reqUrl);
+    if (!res.ok) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    let jsonText: string;
+    if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
+      if (typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('gzip');
+        const stream = new Blob([buf]).stream().pipeThrough(ds);
+        jsonText = await new Response(stream).text();
+      } else {
+        jsonText = strFromU8(gunzipSync(buf));
+      }
+    } else {
+      jsonText = new TextDecoder('utf-8').decode(buf);
+    }
+    return JSON.parse(jsonText) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function preloadRuNlpIndex(versionHash?: string): Promise<RuNlpIndexPayload | null> {
   if (nlpCache) return nlpCache;
   if (inflightLoad) return inflightLoad;
 
-  inflightLoad = (async (): Promise<RuNlpIndexPayload | null> => {
-    if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
-    try {
-      const res = await fetch('/data/ru-nlp-index.json.gz');
-      if (!res.ok) return null;
-      const buf = new Uint8Array(await res.arrayBuffer());
-      let jsonText: string;
-      if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
-        if (typeof DecompressionStream !== 'undefined') {
-          const ds = new DecompressionStream('gzip');
-          const stream = new Blob([buf]).stream().pipeThrough(ds);
-          jsonText = await new Response(stream).text();
-        } else {
-          jsonText = strFromU8(gunzipSync(buf));
-        }
-      } else {
-        jsonText = new TextDecoder('utf-8').decode(buf);
-      }
-      const parsed = JSON.parse(jsonText) as RuNlpIndexPayload;
-      nlpCache = parsed;
-      return parsed;
-    } catch {
-      return null;
-    } finally {
+  inflightLoad = fetchGzJsonAsset<RuNlpIndexPayload>('/data/ru-nlp-index.json.gz', versionHash).then(
+    (parsed) => {
+      if (parsed) nlpCache = parsed;
       inflightLoad = null;
+      return parsed;
     }
-  })();
+  );
 
   return inflightLoad;
+}
+
+export async function preloadRuStudyPack(versionHash?: string): Promise<RuStudyPackPayload | null> {
+  if (studyPackCache) return studyPackCache;
+  if (inflightStudyPackLoad) return inflightStudyPackLoad;
+
+  inflightStudyPackLoad = fetchGzJsonAsset<RuStudyPackPayload>(
+    '/data/ru-study-pack.json.gz',
+    versionHash
+  ).then((parsed) => {
+    if (parsed) studyPackCache = parsed;
+    inflightStudyPackLoad = null;
+    return parsed;
+  });
+
+  return inflightStudyPackLoad;
 }
 
 function normalizeRuLookupKey(word: string): string {
@@ -246,4 +318,26 @@ export function isRuNlpLoaded(): boolean {
 
 export function getRuNlpAudit() {
   return nlpCache?.audit ?? null;
+}
+
+export function getCorpusHomographs(): CorpusHomographRaw[] {
+  return studyPackCache?.homographs ?? [];
+}
+
+export function getCorpusClozeDrills(): CorpusClozeRaw[] {
+  return studyPackCache?.cloze ?? [];
+}
+
+export function getCorpusMannaPool(): CorpusMannaRaw[] {
+  return studyPackCache?.manna ?? [];
+}
+
+export function getCrossTestamentCoords(
+  book: number,
+  chapter: number,
+  verse: number
+): number[] {
+  if (!studyPackCache) return [];
+  const coord = book * 1_000_000 + chapter * 1_000 + verse;
+  return studyPackCache.xrefs[String(coord)] ?? [];
 }
