@@ -36,6 +36,8 @@ REQUIRED_ASSET_FILES = {
     "bibles/SYNOD.json.gz",
     "bibles/WLCa.json.gz",
     "bible-map-index.json.gz",
+    "pinyin-CNV.json.gz",
+    "pinyin-CUV.json.gz",
     "ru-adaptive-course.json.gz",
     "ru-nlp-index.json.gz",
     "ru-study-pack.json.gz",
@@ -79,6 +81,10 @@ def validate_auxiliary_asset(code: str, data: Any, rel: str, errors: List[str]) 
     elif code == "strongs-index":
         if not isinstance(data, dict) or len(data) < 10000:
             errors.append(f"{rel}: unexpected Strong's dictionary size ({len(data) if isinstance(data, dict) else 0})")
+    elif code in ("pinyin-CUV", "pinyin-CNV"):
+        verses = data.get("verses", {}) if isinstance(data, dict) else {}
+        if len(verses) < 30000:
+            errors.append(f"{rel}: expected >= 30000 pinyin verses, got {len(verses)}")
 
 
 def main() -> None:

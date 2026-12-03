@@ -352,6 +352,27 @@ export const SettingsView: React.FC = () => {
             className="w-5 h-5 accent-[#2D6A4F] cursor-pointer"
           />
         </label>
+
+        <label className="flex items-center justify-between pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] cursor-pointer">
+          <div>
+            <div className="font-semibold text-sm">
+              {L('Show Chinese Pinyin Above Hanzi', 'Пиньинь над китайским текстом', '在汉字上方显示拼音')}
+            </div>
+            <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+              {L(
+                'Tone-marked context Pinyin for CUV & CNV (included when copying)',
+                'Контекстный пиньинь со значками тонов для CUV и CNV (копируется вместе с текстом)',
+                '为和合本与新译本显示带声调拼音（复制经文时同步保留）'
+              )}
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.showChinesePinyin}
+            onChange={(e) => updateSettings({showChinesePinyin: e.target.checked})}
+            className="w-5 h-5 accent-[#2D6A4F] cursor-pointer"
+          />
+        </label>
       </section>
 
       {/* Google — Russian Voice (Clean & Minimal) */}

@@ -227,6 +227,7 @@ export interface AppSettings {
   readerMode: 'columns' | 'stacked';
   showStressMarks: boolean;
   showPhonetics: boolean;
+  showChinesePinyin: boolean;
   soundEffects: boolean;
   ambientSound: AmbientSoundType;
   ambientVolume: number;

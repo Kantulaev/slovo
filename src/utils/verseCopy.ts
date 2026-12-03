@@ -1,4 +1,10 @@
 import {formatVerseRef, getBookLangForTranslation} from '../data/books';
+import {
+  buildChineseRubyHtml,
+  formatChineseWithPinyinForCopy,
+  getVersePinyinString,
+  isChineseTranslationCode,
+} from './chinesePinyin';
 
 /**
  * Resolves the 3 language translations (Russian, English, Chinese) to copy together,
@@ -33,23 +39,65 @@ export interface TrilingualVerseEntry {
 
 /**
  * Formats a verse across languages, placing the localized book name and chapter:verse
- * right before each language's verse text.
+ * right before each language's verse text. When `includeChinesePinyin` is enabled,
+ * Chinese CUV/CNV verses include their context-aware tone-marked Pinyin together with Hanzi.
  */
 export function formatMultiLangVerseCopy(params: {
   book: number;
   chapter: number;
   verse: number;
   entries: TrilingualVerseEntry[];
+  includeChinesePinyin?: boolean;
 }): string {
-  const {book, chapter, verse, entries} = params;
+  const {book, chapter, verse, entries, includeChinesePinyin = false} = params;
   return entries
     .map((entry) => {
       const cleanText = entry.text.trim();
       if (!cleanText) return '';
       const langKey = getBookLangForTranslation(entry.code);
       const ref = formatVerseRef(book, chapter, verse, langKey);
+      if (includeChinesePinyin && isChineseTranslationCode(entry.code)) {
+        const pyStr = getVersePinyinString(entry.code, book, chapter, verse);
+        if (pyStr) {
+          return `${ref}:\n${formatChineseWithPinyinForCopy(cleanText, pyStr)}`;
+        }
+      }
       return `${ref} — ${cleanText}`;
     })
     .filter(Boolean)
     .join('\n\n');
+}
+
+/**
+ * Formats rich HTML with semantic `<ruby>` tags above Chinese characters when copying with Pinyin.
+ */
+export function formatMultiLangVerseCopyHtml(params: {
+  book: number;
+  chapter: number;
+  verse: number;
+  entries: TrilingualVerseEntry[];
+  includeChinesePinyin?: boolean;
+}): string {
+  const {book, chapter, verse, entries, includeChinesePinyin = false} = params;
+  const esc = (s: string) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  return entries
+    .map((entry) => {
+      const cleanText = entry.text.trim();
+      if (!cleanText) return '';
+      const langKey = getBookLangForTranslation(entry.code);
+      const ref = formatVerseRef(book, chapter, verse, langKey);
+      if (includeChinesePinyin && isChineseTranslationCode(entry.code)) {
+        const pyStr = getVersePinyinString(entry.code, book, chapter, verse);
+        if (pyStr) {
+          return `<p><strong>${esc(ref)}</strong> — ${buildChineseRubyHtml(cleanText, pyStr)}</p>`;
+        }
+      }
+      return `<p><strong>${esc(ref)}</strong> — ${esc(cleanText)}</p>`;
+    })
+    .filter(Boolean)
+    .join('');
 }

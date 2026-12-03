@@ -57,6 +57,7 @@ import {
 import {
   buildStressInsensitiveHighlightRegex,
   getLoadedVerseByCoord,
+  getManifestFileHash,
   packCoord,
   warmupOfflineBibleEngine,
 } from '../../services/offlineBibleEngine';
@@ -75,7 +76,15 @@ import {
   splitSyllablesWithStress,
 } from '../../utils/russianPhonetics';
 import {detectTextDirection, parseBollsVerseHtml} from '../../utils/htmlParser';
-import {formatMultiLangVerseCopy, resolveTrilingualCopyCodes} from '../../utils/verseCopy';
+import {
+  formatMultiLangVerseCopy,
+  formatMultiLangVerseCopyHtml,
+  resolveTrilingualCopyCodes,
+} from '../../utils/verseCopy';
+import {
+  isChineseTranslationCode,
+  preloadChinesePinyin,
+} from '../../utils/chinesePinyin';
 import {BibleVerseItem, BollsTranslationMeta, HighlightColor, ParsedWordToken} from '../../types';
 import {useApp} from '../../store/AppContext';
 import {WordInspectorSheet} from '../common/WordInspectorSheet';
@@ -83,6 +92,7 @@ import {PronunciationModal} from '../common/PronunciationModal';
 import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
 import {VerseCardModal} from '../common/VerseCardModal';
 import {OfflineManagerModal} from './OfflineManagerModal';
+import {ChineseRubyText} from './ChineseRubyText';
 import {SlavonicBridgeModal} from './SlavonicBridgeModal';
 import {ChapterRetellingModal} from './ChapterRetellingModal';
 import {ScholarTab, ScholarWorkbench} from './ScholarWorkbench';
@@ -197,6 +207,7 @@ export const ParallelBibleView: React.FC = () => {
   const [translations, setTranslations] = useState<BollsTranslationMeta[]>(FALLBACK_TRANSLATIONS);
   const [copiedVerseNum, setCopiedVerseNum] = useState<number | null>(null);
   const [highlightedJumpVerse, setHighlightedJumpVerse] = useState<number | null>(null);
+  const [pinyinVersion, setPinyinVersion] = useState(0);
 
   const [showTypography, setShowTypography] = useState(false);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
@@ -484,6 +495,25 @@ export const ParallelBibleView: React.FC = () => {
       stopSpeech();
     };
   }, []);
+
+  // Preload context-aware Chinese Pinyin dictionary whenever CUV/CNV is active and enabled
+  useEffect(() => {
+    if (!settings.showChinesePinyin) return;
+    const needed: Array<'CUV' | 'CNV'> = [];
+    for (const c of [settings.parallelTranslation, settings.thirdTranslation]) {
+      if (isChineseTranslationCode(c) && !needed.includes(c)) needed.push(c);
+    }
+    if (needed.length === 0) return;
+    let active = true;
+    void Promise.all(
+      needed.map((c) => preloadChinesePinyin(c, getManifestFileHash(`/data/pinyin-${c}.json.gz`)))
+    ).then(() => {
+      if (active) setPinyinVersion((v) => v + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, [settings.showChinesePinyin, settings.parallelTranslation, settings.thirdTranslation]);
 
   useEffect(() => {
     let alive = true;
@@ -840,6 +870,15 @@ export const ParallelBibleView: React.FC = () => {
       }
     }
 
+    if (settings.showChinesePinyin) {
+      const zhCodes = targetCodes.filter((c) => isChineseTranslationCode(c));
+      if (zhCodes.length > 0) {
+        await Promise.all(
+          zhCodes.map((c) => preloadChinesePinyin(c, getManifestFileHash(`/data/pinyin-${c}.json.gz`)))
+        );
+      }
+    }
+
     const entries = targetCodes
       .map((code) => ({code, text: resolvedMap.get(code) ?? ''}))
       .filter((item) => item.text.trim().length > 0);
@@ -849,11 +888,32 @@ export const ParallelBibleView: React.FC = () => {
       chapter: v.chapter,
       verse: v.verse,
       entries,
+      includeChinesePinyin: settings.showChinesePinyin,
     });
 
     if (!payload) return;
     try {
-      await navigator.clipboard.writeText(payload);
+      if (
+        settings.showChinesePinyin &&
+        typeof ClipboardItem !== 'undefined' &&
+        typeof navigator.clipboard?.write === 'function'
+      ) {
+        const htmlPayload = formatMultiLangVerseCopyHtml({
+          book: v.book,
+          chapter: v.chapter,
+          verse: v.verse,
+          entries,
+          includeChinesePinyin: true,
+        });
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': new Blob([payload], {type: 'text/plain'}),
+            'text/html': new Blob([htmlPayload], {type: 'text/html'}),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(payload);
+      }
       setCopiedVerseNum(v.verse);
       notify(
         pickL(
@@ -1212,6 +1272,31 @@ export const ParallelBibleView: React.FC = () => {
             >
               <Languages className="w-4 h-4" />
             </button>
+
+            {(isChineseTranslationCode(settings.parallelTranslation) ||
+              isChineseTranslationCode(settings.thirdTranslation)) && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({showChinesePinyin: !settings.showChinesePinyin});
+                }}
+                title={
+                  isRuUi
+                    ? `Пиньинь над китайским текстом: ${settings.showChinesePinyin ? 'Вкл' : 'Выкл'}`
+                    : `Chinese Pinyin: ${settings.showChinesePinyin ? 'On' : 'Off'}`
+                }
+                aria-label="Toggle Chinese Pinyin"
+                aria-pressed={settings.showChinesePinyin}
+                className={`px-2 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  settings.showChinesePinyin
+                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
+                    : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
+                }`}
+              >
+                拼
+              </button>
+            )}
 
             <button
               type="button"
@@ -1646,7 +1731,19 @@ export const ParallelBibleView: React.FC = () => {
               className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]"
               style={{fontFamily: getFontCssFamily(settings.parallelFontFamily, 'serif')}}
             >
-              {randomVerse.parallelText}
+              {isChineseTranslationCode(settings.parallelTranslation) ? (
+                <ChineseRubyText
+                  text={randomVerse.parallelText}
+                  code={settings.parallelTranslation}
+                  book={randomVerse.book}
+                  chapter={randomVerse.chapter}
+                  verse={randomVerse.verse}
+                  showPinyin={settings.showChinesePinyin}
+                  pinyinVersion={pinyinVersion}
+                />
+              ) : (
+                randomVerse.parallelText
+              )}
             </p>
           )}
           {randomVerseExtra.map((ex) => (
@@ -1658,11 +1755,25 @@ export const ParallelBibleView: React.FC = () => {
               <span className="font-mono text-[10px] font-bold mr-2 text-[#9A5E14] dark:text-[#E7AD56]">
                 {ex.code}
               </span>
-              {ALLOWED_RU_CODES.has(ex.code)
-                ? settings.showStressMarks
-                  ? applyStressToSentence(ex.text)
-                  : stripStress(ex.text)
-                : ex.text}
+              {ALLOWED_RU_CODES.has(ex.code) ? (
+                settings.showStressMarks ? (
+                  applyStressToSentence(ex.text)
+                ) : (
+                  stripStress(ex.text)
+                )
+              ) : isChineseTranslationCode(ex.code) ? (
+                <ChineseRubyText
+                  text={ex.text}
+                  code={ex.code}
+                  book={randomVerse.book}
+                  chapter={randomVerse.chapter}
+                  verse={randomVerse.verse}
+                  showPinyin={settings.showChinesePinyin}
+                  pinyinVersion={pinyinVersion}
+                />
+              ) : (
+                ex.text
+              )}
             </p>
           ))}
           <div className="flex flex-wrap gap-2">
@@ -2216,10 +2327,44 @@ export const ParallelBibleView: React.FC = () => {
                             ),
                           }}
                         >
-                          <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#8A7D65] dark:text-[#8E9B92]">
-                            {settings.parallelTranslation}
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono font-bold uppercase tracking-wider text-[#8A7D65] dark:text-[#8E9B92]">
+                            <span>{settings.parallelTranslation}</span>
+                            {isChineseTranslationCode(settings.parallelTranslation) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playTapSound();
+                                  updateSettings({showChinesePinyin: !settings.showChinesePinyin});
+                                }}
+                                className={`font-sans normal-case text-[10px] px-1.5 py-0.5 rounded border cursor-pointer ${
+                                  settings.showChinesePinyin
+                                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
+                                    : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#7A857C]'
+                                }`}
+                              >
+                                {isRuUi ? 'Пиньинь' : 'Pinyin'}
+                              </button>
+                            )}
                           </div>
-                          <div>{v.parallelText || '—'}</div>
+                          <div>
+                            {v.parallelText ? (
+                              isChineseTranslationCode(settings.parallelTranslation) ? (
+                                <ChineseRubyText
+                                  text={v.parallelText}
+                                  code={settings.parallelTranslation}
+                                  book={v.book}
+                                  chapter={v.chapter}
+                                  verse={v.verse}
+                                  showPinyin={settings.showChinesePinyin}
+                                  pinyinVersion={pinyinVersion}
+                                />
+                              ) : (
+                                v.parallelText
+                              )
+                            ) : (
+                              '—'
+                            )}
+                          </div>
                         </div>
                       )}
 
@@ -2245,8 +2390,24 @@ export const ParallelBibleView: React.FC = () => {
                             ),
                           }}
                         >
-                          <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93]">
-                            {settings.thirdTranslation}
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93]">
+                            <span>{settings.thirdTranslation}</span>
+                            {isChineseTranslationCode(settings.thirdTranslation) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playTapSound();
+                                  updateSettings({showChinesePinyin: !settings.showChinesePinyin});
+                                }}
+                                className={`font-sans normal-case text-[10px] px-1.5 py-0.5 rounded border cursor-pointer ${
+                                  settings.showChinesePinyin
+                                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
+                                    : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#7A857C]'
+                                }`}
+                              >
+                                {isRuUi ? 'Пиньинь' : 'Pinyin'}
+                              </button>
+                            )}
                           </div>
                           <div>
                             {thirdData?.text
@@ -2254,7 +2415,19 @@ export const ParallelBibleView: React.FC = () => {
                                 ? settings.showStressMarks
                                   ? applyStressToSentence(thirdData.text)
                                   : stripStress(thirdData.text)
-                                : thirdData.text
+                                : isChineseTranslationCode(settings.thirdTranslation)
+                                  ? (
+                                    <ChineseRubyText
+                                      text={thirdData.text}
+                                      code={settings.thirdTranslation}
+                                      book={v.book}
+                                      chapter={v.chapter}
+                                      verse={v.verse}
+                                      showPinyin={settings.showChinesePinyin}
+                                      pinyinVersion={pinyinVersion}
+                                    />
+                                  )
+                                  : thirdData.text
                               : '—'}
                           </div>
                         </div>

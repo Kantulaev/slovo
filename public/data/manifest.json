@@ -1,6 +1,6 @@
 {
-  "version": "cf1ee70a9148",
-  "generatedAt": 1796283728,
+  "version": "b4d2c7bd66db",
+  "generatedAt": 1796313332,
   "files": {
     "bible-map-index.json.gz": {
       "hash": "3a7294b4d1",
@@ -37,6 +37,14 @@
     "bibles/WLCa.json.gz": {
       "hash": "44687f2b26",
       "kb": 1940.0
+    },
+    "pinyin-CNV.json.gz": {
+      "hash": "c0fed83b63",
+      "kb": 1264.7
+    },
+    "pinyin-CUV.json.gz": {
+      "hash": "b784fd8040",
+      "kb": 1186.8
     },
     "ru-adaptive-course.json.gz": {
       "hash": "e3686a993e",

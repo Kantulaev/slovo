@@ -274,3 +274,25 @@
   background: rgba(138, 121, 95, 0.35);
   border-radius: 999px;
 }
+
+.slovo-ruby {
+  ruby-position: over;
+  ruby-align: center;
+  margin-inline: 0.04em;
+}
+
+.slovo-rt {
+  font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+  font-size: 0.54em;
+  line-height: 1.15;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: #2D6A4F;
+  opacity: 0.92;
+  user-select: text;
+}
+
+.dark .slovo-rt {
+  color: #7ADBB0;
+}
+

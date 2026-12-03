@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   readerMode: 'columns',
   showStressMarks: true,
   showPhonetics: false,
+  showChinesePinyin: true,
   soundEffects: true,
   ambientSound: 'off',
   ambientVolume: 0.35,
@@ -226,6 +227,10 @@ export function sanitizeAppSettings(
     showStressMarks,
     showPhonetics:
       typeof raw.showPhonetics === 'boolean' ? raw.showPhonetics : DEFAULT_SETTINGS.showPhonetics,
+    showChinesePinyin:
+      typeof raw.showChinesePinyin === 'boolean'
+        ? raw.showChinesePinyin
+        : DEFAULT_SETTINGS.showChinesePinyin,
     soundEffects:
       typeof raw.soundEffects === 'boolean' ? raw.soundEffects : DEFAULT_SETTINGS.soundEffects,
     ambientSound:

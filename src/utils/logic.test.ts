@@ -685,6 +685,82 @@ test('Trilingual verse copy prefixes localized book names and deep links resolve
   assert.deepEqual(parseVerseRefToCoord('约翰福音 3:16'), {book: 43, chapter: 3, verse: 16});
 });
 
+test('Context-aware Chinese Pinyin corpus covers all 66 books of CUV & CNV with tone marks and copies cleanly', async () => {
+  const fs = await import('node:fs');
+  const zlib = await import('node:zlib');
+  const path = await import('node:path');
+  const {
+    setChinesePinyinData,
+    segmentChineseWithPinyin,
+    formatChineseWithPinyinForCopy,
+    buildChineseRubyHtml,
+  } = await import('./chinesePinyin');
+
+  for (const code of ['CUV', 'CNV'] as const) {
+    const gzPath = path.resolve(process.cwd(), `public/data/pinyin-${code}.json.gz`);
+    assert.ok(fs.existsSync(gzPath), `Expected public/data/pinyin-${code}.json.gz to exist`);
+    const payload = JSON.parse(zlib.gunzipSync(fs.readFileSync(gzPath)).toString('utf8')) as {
+      v: number;
+      code: string;
+      verses: Record<string, string>;
+    };
+    const count = Object.keys(payload.verses).length;
+    assert.ok(count >= 31000, `Expected >= 31000 ${code} verses with pinyin, got ${count}`);
+    setChinesePinyinData(code, payload.verses);
+
+    // Zero numeric tones anywhere in key verses & Gen 1:1 / John 3:3
+    const gen11 = payload.verses['1001001'];
+    assert.equal(gen11, 'qǐ chū shén chuàng zào tiān dì');
+    const ps231 = payload.verses['19023001'];
+    assert.ok(ps231.includes('yǎ wěi'), `Expected Яхве/雅伟 -> yǎ wěi in ${code} Ps 23:1, got ${ps231}`);
+    const jn33 = payload.verses['43003003'];
+    assert.ok(jn33.includes('chóng shēng'), `Expected 重生 -> chóng shēng in ${code} John 3:3, got ${jn33}`);
+    assert.ok(!/[1-5]/.test(jn33), 'Pinyin must use tone marks, never tone digits');
+  }
+
+  // Verify CUV John 3:3 contextual adverbial particle 实实在在地 -> shí shí zài zài de
+  const cuvJn33 = (await import('./chinesePinyin')).getVersePinyinString('CUV', 43, 3, 3);
+  assert.ok(cuvJn33 && cuvJn33.includes('shí shí zài zài de'));
+
+  // Verify ruby alignment & copy formats
+  const segs = segmentChineseWithPinyin('起初，神创造天地。', 'qǐ chū shén chuàng zào tiān dì');
+  assert.equal(segs.filter((s) => s.isHanzi).length, 7);
+  assert.equal(segs[0].pinyin, 'qǐ');
+  assert.equal(segs[2].isHanzi, false);
+
+  const plainCopy = formatChineseWithPinyinForCopy('起初，神创造天地。', 'qǐ chū shén chuàng zào tiān dì');
+  const [pyLine, hzLine] = plainCopy.split('\n');
+  assert.ok(pyLine.includes('qǐ') && pyLine.includes('chuàng') && pyLine.includes('tiān'));
+  assert.equal(hzLine.replace(/\s+/g, ''), '起初，神创造天地。');
+  assert.ok(!plainCopy.includes('(') && !plainCopy.includes(')'), 'Must not put Pinyin in side parentheses');
+
+  const htmlCopy = buildChineseRubyHtml('起初', 'qǐ chū');
+  assert.ok(htmlCopy.includes('<ruby ') && htmlCopy.includes('>起<rt ') && htmlCopy.includes('qǐ</rt></ruby>'));
+  assert.ok(!htmlCopy.includes('<rp>'), 'Must not emit <rp> parentheses');
+
+  const multiWithPinyin = formatMultiLangVerseCopy({
+    book: 1,
+    chapter: 1,
+    verse: 1,
+    entries: [{code: 'CUV', text: '起初，神创造天地。'}],
+    includeChinesePinyin: true,
+  });
+  assert.ok(multiWithPinyin.startsWith('创世记 1:1:\n'));
+  const lines = multiWithPinyin.split('\n');
+  assert.equal(lines.length, 3);
+  assert.ok(lines[1].includes('qǐ') && lines[2].includes('起'));
+
+  const multiWithoutPinyin = formatMultiLangVerseCopy({
+    book: 1,
+    chapter: 1,
+    verse: 1,
+    entries: [{code: 'CUV', text: '起初，神创造天地。'}],
+    includeChinesePinyin: false,
+  });
+  assert.equal(multiWithoutPinyin, '创世记 1:1 — 起初，神创造天地。');
+});
+
+
 
 
 
