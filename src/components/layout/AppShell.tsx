@@ -131,11 +131,11 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               )}
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className={`flex items-center gap-1 shrink-0 ${sidebarMode === 'rail' ? 'w-full justify-center' : ''}`}>
               <button
                 type="button"
                 onClick={() => updateSidebarMode(sidebarMode === 'expanded' ? 'rail' : 'expanded')}
-                className="p-1.5 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] transition-colors cursor-pointer"
                 title={
                   sidebarMode === 'expanded'
                     ? pickL(settings.uiLang, 'Collapse to icons', 'Свернуть в иконки', '收起为图标')
@@ -152,11 +152,11 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               <button
                 type="button"
                 onClick={() => updateSidebarMode('hidden')}
-                className="p-1.5 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] transition-colors cursor-pointer"
                 title={pickL(settings.uiLang, 'Hide sidebar', 'Скрыть левую панель', '隐藏侧栏')}
                 aria-label="Hide sidebar"
               >
-                <EyeOff className="w-3.5 h-3.5" />
+                <EyeOff className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -188,6 +188,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                     />
                   )}
                   <Icon className="w-5 h-5 shrink-0 relative z-10" />
+                  {sidebarMode === 'expanded' && <span className="relative z-10">{label}</span>}
                 </button>
               );
             })}
