@@ -35,6 +35,7 @@ import {playCorrectSound, playGentleWrongSound, playStepSound, playTapSound} fro
 import {fireBreakthroughSpark, fireLessonConfetti} from '../../utils/celebrationFx';
 import {useApp} from '../../store/AppContext';
 import {AnimatedMascot, MascotMood} from '../avatar/AnimatedMascot';
+import {COMPANIONS_3D} from '../../data/companionsCatalog';
 import {WordInspectorSheet} from '../common/WordInspectorSheet';
 import {PronunciationModal} from '../common/PronunciationModal';
 import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
@@ -103,11 +104,10 @@ export const LessonPlayer: React.FC<Props> = ({
     [node.id, node.level]
   );
 
-  const activeCompanion = {
-    nameEn: 'David',
-    greetingEn: 'Peace be with you! Let us study the Word together.',
-    greetingRu: 'Мир тебе! Давай изучать Слово вместе.',
-  };
+  const activeCompanion = useMemo(
+    () => COMPANIONS_3D.find((c) => c.id === settings.selectedCompanion3D) ?? COMPANIONS_3D[0],
+    [settings.selectedCompanion3D]
+  );
   const liveMascotMood: MascotMood = speakingKey ? 'speaking' : companionMood;
 
   const rounds = useMemo(() => getNodeRounds(node), [node]);

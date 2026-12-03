@@ -101,14 +101,22 @@ function getClientIp(req: express.Request): string {
 async function createServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   const httpServer = http.createServer(app);
 
-  // Baseline security headers (iframe-compatible for preview & PWA)
-  app.use((_req, res, next) => {
+  // Baseline security headers (iframe-compatible for AI Studio preview & PWA)
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: ws:; media-src 'self' data: blob:; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; object-src 'none';"
+    );
+    if (req.path.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
     next();
   });
 

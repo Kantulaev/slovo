@@ -34,11 +34,23 @@ service cloud.firestore {
     function isValidAvatarMap(av) {
       return av is map
         && av.keys().hasAll(['character', 'robe', 'frame', 'accessory'])
-        && av.keys().hasOnly(['character', 'robe', 'frame', 'accessory'])
+        && av.keys().hasOnly([
+          'character', 'robe', 'frame', 'accessory',
+          'style', 'seed', 'bgColor', 'skinColor', 'hairColor',
+          'aura', 'pet', 'titleId'
+        ])
         && av.character is string && av.character.size() <= 40
         && av.robe is string && av.robe.size() <= 40
         && av.frame is string && av.frame.size() <= 40
-        && av.accessory is string && av.accessory.size() <= 40;
+        && av.accessory is string && av.accessory.size() <= 40
+        && (!('style' in av) || (av.style is string && av.style.size() <= 24))
+        && (!('seed' in av) || (av.seed is string && av.seed.size() <= 48))
+        && (!('bgColor' in av) || (av.bgColor is string && av.bgColor.size() <= 9))
+        && (!('skinColor' in av) || (av.skinColor is string && av.skinColor.size() <= 9))
+        && (!('hairColor' in av) || (av.hairColor is string && av.hairColor.size() <= 9))
+        && (!('aura' in av) || (av.aura is string && av.aura.size() <= 40))
+        && (!('pet' in av) || (av.pet is string && av.pet.size() <= 40))
+        && (!('titleId' in av) || (av.titleId is string && av.titleId.size() <= 40));
     }
 
     function isOptStr(v, maxLen) {
@@ -149,7 +161,7 @@ service cloud.firestore {
 
     function isValidUserPrivate(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'graceShields', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'dailyMixCompletedDate', 'gameStats', 'mistakes', 'srsCards', 'lastReadRef', 'settings', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'friendCode', 'xp', 'todayXp', 'todayDate', 'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'talents', 'avatar', 'unlockedAvatarItems', 'completedRounds', 'claimedChests', 'activeDates', 'shieldedDates', 'dailyMixCompletedDate', 'gameStats', 'mistakes', 'srsCards', 'lastReadRef', 'settings', 'updatedAt'])
         && data.uid is string && data.uid == userId && data.uid == request.auth.uid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
@@ -160,6 +172,7 @@ service cloud.firestore {
         && data.streak is int && data.streak >= 0 && data.streak <= 10000
         && data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 10000
         && data.graceShields is int && data.graceShields >= 0 && data.graceShields <= 10
+        && (!('talents' in data) || (data.talents is int && data.talents >= 0 && data.talents <= 1000000))
         && isValidAvatarMap(data.avatar)
         && data.unlockedAvatarItems is list && data.unlockedAvatarItems.size() <= 60
         && (data.unlockedAvatarItems.size() == 0 || data.unlockedAvatarItems[0] is string)
@@ -220,7 +233,7 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName', 'email', 'friendCode', 'xp', 'todayXp', 'todayDate',
-          'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'avatar',
+          'streak', 'bestStreak', 'lastActiveDate', 'graceShields', 'talents', 'avatar',
           'unlockedAvatarItems', 'completedRounds', 'claimedChests',
           'activeDates', 'shieldedDates', 'dailyMixCompletedDate',
           'gameStats', 'mistakes', 'srsCards', 'lastReadRef', 'settings', 'updatedAt'

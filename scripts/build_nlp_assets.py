@@ -16,25 +16,29 @@ a single compact `public/data/ru-nlp-index.json.gz` (~0ms runtime overhead):
 
 from __future__ import annotations
 
-import gzip
 import json
 import math
 import re
 from collections import Counter, defaultdict
-from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Set, Tuple
 
 import numpy as np
 import pymorphy3
 
-ROOT = Path(__file__).resolve().parent.parent
-BIBLES_DIR = ROOT / "public" / "data" / "bibles"
-OUT_PATH = ROOT / "public" / "data" / "ru-nlp-index.json.gz"
+from lib.bible_io import (
+    ACUTE,
+    BOOK_SHORT_EN,
+    DATA_DIR,
+    ROOT,
+    RU_WORD_RE,
+    STRIP_HTML_RE,
+    load_bible,
+    map_synod_psalm_to_mt,
+    write_gz_json,
+)
 
-ACUTE = "\u0301"
-RU_WORD_RE = re.compile(r"[а-яёА-ЯЁ\u0301]+")
+OUT_PATH = DATA_DIR / "ru-nlp-index.json.gz"
 STRONGS_TAG_RE = re.compile(r"<S>([HG]?\d+)</S>", re.IGNORECASE)
-STRIP_HTML_RE = re.compile(r"<[^>]+>")
 
 STOP_LEMMAS: Set[str] = {
     "и", "в", "на", "не", "он", "они", "она", "оно", "мы", "вы", "ты", "я",
@@ -79,25 +83,6 @@ POS_MAP = {
     "INTJ": "X",
 }
 
-BOOK_SHORT_EN: Dict[int, str] = {
-    1: "Gen", 2: "Exod", 3: "Lev", 4: "Num", 5: "Deut", 6: "Josh", 7: "Judg",
-    8: "Ruth", 9: "1Sam", 10: "2Sam", 11: "1Kgs", 12: "2Kgs", 13: "1Chr", 14: "2Chr",
-    15: "Ezra", 16: "Neh", 17: "Esth", 18: "Job", 19: "Ps", 20: "Prov", 21: "Eccl",
-    22: "Song", 23: "Isa", 24: "Jer", 25: "Lam", 26: "Ezek", 27: "Dan", 28: "Hos",
-    29: "Joel", 30: "Amos", 31: "Obad", 32: "Jonah", 33: "Mic", 34: "Nah",
-    35: "Hab", 36: "Zeph", 37: "Hag", 38: "Zech", 39: "Mal",
-    40: "Matt", 41: "Mark", 42: "Luke", 43: "John", 44: "Acts", 45: "Rom",
-    46: "1Cor", 47: "2Cor", 48: "Gal", 49: "Eph", 50: "Phil", 51: "Col",
-    52: "1Thess", 53: "2Thess", 54: "1Tim", 55: "2Tim", 56: "Titus", 57: "Phlm",
-    58: "Heb", 59: "Jas", 60: "1Pet", 61: "2Pet", 62: "1John", 63: "2John",
-    64: "3John", 65: "Jude", 66: "Rev",
-}
-
-
-def clean_ru_text(raw: str) -> str:
-    return STRIP_HTML_RE.sub(" ", raw.replace(ACUTE, ""))
-
-
 def extract_ru_words(raw: str) -> List[Tuple[str, str]]:
     """Return list of (stressed_raw, clean_lower) tuples."""
     out: List[Tuple[str, str]] = []
@@ -108,32 +93,6 @@ def extract_ru_words(raw: str) -> List[Tuple[str, str]]:
         if len(clean) >= 1 and re.fullmatch(r"[а-яё]+", clean):
             out.append((tok, clean))
     return out
-
-
-def map_synod_psalm_to_mt(ch: int, vs: int) -> Tuple[int, int]:
-    """Approximate Septuagint/Synodal -> Masoretic Psalm mapping."""
-    if 1 <= ch <= 8 or ch == 150 or ch >= 148:
-        return ch, vs
-    if ch == 9:
-        return (10, max(1, vs - 21)) if vs > 21 else (9, vs)
-    if 10 <= ch <= 112:
-        return ch + 1, vs
-    if ch == 113:
-        return (115, max(1, vs - 8)) if vs > 8 else (114, vs)
-    if ch == 114:
-        return 116, vs
-    if ch == 115:
-        return 116, vs + 9
-    if 116 <= ch <= 145:
-        return ch + 1, vs
-    if ch == 146 or ch == 147:
-        return 147, vs
-    return ch, vs
-
-
-def load_bible(code: str) -> List[Tuple[int, int, int, str]]:
-    with gzip.open(BIBLES_DIR / f"{code}.json.gz", "rb") as f:
-        return json.load(f)
 
 
 def compact_feats(parse) -> str:
@@ -676,12 +635,9 @@ def main() -> None:
         "cefr": cefr_map,
     }
 
-    raw_bytes = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    with gzip.open(OUT_PATH, "wb", compresslevel=9) as f:
-        f.write(raw_bytes)
-
+    raw_len = write_gz_json(OUT_PATH, payload)
     gz_size = OUT_PATH.stat().st_size / 1024
-    print(f"Wrote {OUT_PATH.relative_to(ROOT)} ({gz_size:.1f} KB gz, {len(raw_bytes) / (1024*1024):.2f} MB raw)")
+    print(f"Wrote {OUT_PATH.relative_to(ROOT)} ({gz_size:.1f} KB gz, {raw_len / (1024*1024):.2f} MB raw)")
     print("Audit summary:", json.dumps(audit, ensure_ascii=False))
 
 

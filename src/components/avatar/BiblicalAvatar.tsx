@@ -26,9 +26,18 @@ const DICEBEAR_STYLE_MAP: Record<Exclude<AvatarStyleId, 'classic'>, unknown> = {
   pixelArt,
 };
 
-function stripHash(hex?: string): string | undefined {
+const SAFE_HEX6_RE = /^[0-9A-Fa-f]{6}$/;
+
+function sanitizeHex6(hex?: string): string | undefined {
   if (!hex) return undefined;
-  return hex.replace('#', '');
+  const cleaned = hex.replace('#', '').trim();
+  return SAFE_HEX6_RE.test(cleaned) ? cleaned : undefined;
+}
+
+function sanitizeAvatarSeed(seed?: string): string {
+  if (!seed) return 'slovo-pilgrim';
+  const cleaned = seed.replace(/[^a-zA-Z0-9_\u0400-\u04FF-]/g, '').slice(0, 48);
+  return cleaned || 'slovo-pilgrim';
 }
 
 export const BiblicalAvatar: React.FC<Props> = ({config, size = 72, className = ''}) => {
@@ -48,20 +57,20 @@ export const BiblicalAvatar: React.FC<Props> = ({config, size = 72, className = 
     if (!styleObj) return null;
 
     const options: Record<string, unknown> = {
-      seed: `${config.seed || 'slovo-pilgrim'}-${config.character}`,
+      seed: `${sanitizeAvatarSeed(config.seed)}-${config.character}`,
       size: 120,
       radius: 50,
     };
 
-    const bgHex = stripHash(config.bgColor);
+    const bgHex = sanitizeHex6(config.bgColor);
     if (bgHex) {
       options.backgroundColor = [bgHex];
     } else {
-      options.backgroundColor = [stripHash(robeItem.colorPrimary) || 'E9F5EE'];
+      options.backgroundColor = [sanitizeHex6(robeItem.colorPrimary) || 'E9F5EE'];
     }
-    const skinHex = stripHash(config.skinColor);
+    const skinHex = sanitizeHex6(config.skinColor);
     if (skinHex) options.skinColor = [skinHex];
-    const hairHex = stripHash(config.hairColor);
+    const hairHex = sanitizeHex6(config.hairColor);
     if (hairHex) options.hairColor = [hairHex];
 
     try {

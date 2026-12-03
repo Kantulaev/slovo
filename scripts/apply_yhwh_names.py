@@ -10,39 +10,16 @@ Replaces the Divine Name consistently across all offline Bible packs and study d
 
 from __future__ import annotations
 
-import gzip
 import json
 import re
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-BIBLES_DIR = ROOT / "public" / "data" / "bibles"
-ACUTE = "\u0301"
+from lib.bible_io import ACUTE, ROOT, load_bible, save_bible
 
 # Explicit capitalization required (`Г`), preventing false hits on lowercase plural `господа мои / себе господа`
-RU_LORD_NOUN_RE = re.compile(
-    r"\b(Г[оО]\u0301?[сС][пП][оО]\u0301?[дД](?:[ьЬ]|[аА]\u0301?|[уУ]\u0301?|[оО]\u0301?[мМ]|[еЕ]\u0301?|[иИ]\u0301?))\b"
-)
-RU_LORD_ADJ_RE = re.compile(
-    r"\b(Г[оО]\u0301?[сС][пП][оО]\u0301?[дД](?:[еЕ]\u0301?[нН][ьЬ]|[нН][яЯ]\u0301?(?:[яЯ])?|[нН][еЕ]\u0301?(?:[еЕ])?|[нН][иИ]\u0301?(?:[иИ])?|[нН][еЕ][гГ][оО]|[нН][еЕ][мМ][уУ]|[нН][иИ][мМ]|[нН][еЕ][мМ]|[нН][еЕ][йЙ]|[нН][юЮ][юЮ]|[нН][юЮ]|[нН][иИ][хХ]|[нН][иИ][мМ][иИ]|[нН][еЕ][юЮ]))\b"
-)
 RU_ANY_YHWH_CAND_RE = re.compile(
     r"\b(Г[оО]\u0301?[сС][пП][оО]\u0301?[дД](?:[ьЬ]|[аА]\u0301?|[уУ]\u0301?|[оО]\u0301?[мМ]|[еЕ]\u0301?|[иИ]\u0301?|[еЕ]\u0301?[нН][ьЬ]|[нН][яЯ]\u0301?(?:[яЯ])?|[нН][еЕ]\u0301?(?:[еЕ])?|[нН][иИ]\u0301?(?:[иИ])?|[нН][еЕ][гГ][оО]|[нН][еЕ][мМ][уУ]|[нН][иИ][мМ]|[нН][еЕ][мМ]|[нН][еЕ][йЙ]|[нН][юЮ][юЮ]|[нН][юЮ]|[нН][иИ][хХ]|[нН][иИ][мМ][иИ]|[нН][еЕ][юЮ]))\b"
 )
 RU_IEGOVA_RE = re.compile(r"\bИ[еЕ]\u0301?[гГ][оО]\u0301?[вВ](?:[аА]\u0301?|[ыЫ]|[еЕ]|[уУ]|[оО][йЙ]|[оО][юЮ])(?:-([А-ЯЁа-яё\u0301-]+))?")
-
-
-def load_bible(name: str) -> list[list]:
-    path = BIBLES_DIR / f"{name}.json.gz"
-    return json.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
-
-
-def save_bible(name: str, rows: list[list]) -> None:
-    path = BIBLES_DIR / f"{name}.json.gz"
-    raw = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    gz = gzip.compress(raw, compresslevel=9)
-    path.write_bytes(gz)
-    print(f"Saved {name}.json.gz: {len(rows)} verses, {len(gz) / 1024:.1f} KB gz")
 
 
 def wlca_slots(raw: str) -> tuple[int, int, list[str], bool]:
@@ -158,28 +135,6 @@ def get_aligned_masoretic_coords(b: int, c: int, v: int, c_max_map: dict[tuple[i
             if prev_last:
                 coords.append((b, c - 1, prev_last))
     return coords
-
-
-def make_yahve(sample: str) -> str:
-    if sample.isupper() and len(sample) > 1:
-        # Match regular Russian title-case `Я́хве` for clean readability across BTI too (or `Я́ХВЕ`? Wait: BTI used SMALL CAPS for LORD, user specifically wrote `Яхве`)
-        return f"Я{ACUTE}хве"
-    return f"Я{ACUTE}хве"
-
-
-def cleanup_pre_nominal_yahve(text: str) -> str:
-    """
-    Smooths rare pre-nominal possessive adjective rewrites where `Господн*` stood before an agreeing noun:
-    e.g., `вождь Яхве воинства` -> `вождь воинства Яхве`, `Яхве земля` -> `Яхве принадлежит земля` in Ps 23:1/Ex 9:29.
-    """
-    # Predicative "Господня земля" / "Господня и что..." -> "Я́хве — земля́" / "Я́хве принадлежи́т земля́"
-    text = re.sub(
-        r"\b(Я\u0301?хве)\s+(земл[яи]\u0301?)",
-        rf"\1 принадлежи{ACUTE}т \2",
-        text,
-    )
-    # "в/на/о/по Я́хве <agreeing noun>" (marked temporarily by placeholder `__YHWH_ADJ__`)
-    return text
 
 
 def replace_word_preserving_context(text: str, yhwh_n: int, adonai_n: int, slots: list[str], has_composite: bool, is_bti: bool) -> str:

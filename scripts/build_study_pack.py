@@ -20,15 +20,17 @@ from __future__ import annotations
 import random
 import re
 from collections import Counter, defaultdict
-from pathlib import Path
 from typing import Dict, List, Tuple
 
 import numpy as np
 from lib.bible_io import (
+    ACUTE,
     BIBLES_DIR,
     BOOK_SHORT_EN,
     DATA_DIR,
     ROOT,
+    RU_WORD_RE as RU_TOKEN_RE,
+    STRIP_HTML_RE,
     load_gz_json as load_gz,
     pack_coord,
     write_gz_json,
@@ -36,10 +38,6 @@ from lib.bible_io import (
 
 NLP_PATH = DATA_DIR / "ru-nlp-index.json.gz"
 OUT_PATH = DATA_DIR / "ru-study-pack.json.gz"
-
-ACUTE = "\u0301"
-RU_TOKEN_RE = re.compile(r"[а-яёА-ЯЁ\u0301]+")
-STRIP_HTML_RE = re.compile(r"<[^>]+>")
 
 THEME_KEYWORDS: Dict[str, set] = {
     "light": {"свет", "тьма", "сияние", "светить", "светильник", "солнце"},

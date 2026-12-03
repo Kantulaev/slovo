@@ -123,23 +123,65 @@
 }
 
 .surface-card {
-  @apply bg-[#FFFDF8] dark:bg-[#1A201D] border border-[#EAE1CE] dark:border-[#2C3630] rounded-2xl shadow-[0_2px_12px_rgba(92,74,45,0.045)] dark:shadow-[0_2px_14px_rgba(0,0,0,0.22)] transition-[background-color,border-color,box-shadow] duration-200;
+  @apply bg-[#FFFDF8] dark:bg-[#1A201D] border border-[#EAE1CE] dark:border-[#2C3630] rounded-2xl shadow-[0_2px_12px_rgba(92,74,45,0.045)] dark:shadow-[0_2px_14px_rgba(0,0,0,0.22)];
+  transition:
+    background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hover-lift {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .hover-lift:hover {
+    transform: translate3d(0, -2px, 0);
+  }
 }
 
 .btn-primary {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#2D6A4F] hover:bg-[#245740] dark:bg-[#388663] dark:hover:bg-[#2F7354] border-b-[3px] border-[#1D4835] dark:border-[#21523C] active:border-b-0 active:translate-y-[2px] text-[#FFFDF8] font-semibold px-4 py-2.5 text-sm shadow-[0_2px_8px_rgba(45,106,79,0.18)] transition-[background-color,transform,box-shadow] duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#2D6A4F] hover:bg-[#245740] dark:bg-[#388663] dark:hover:bg-[#2F7354] border-b-[3px] border-[#1D4835] dark:border-[#21523C] active:border-b-0 active:translate-y-[2px] text-[#FFFDF8] font-semibold px-4 py-2.5 text-sm shadow-[0_2px_8px_rgba(45,106,79,0.18)] disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .btn-gold {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#D98A2B] hover:bg-[#C27820] dark:bg-[#E7A645] dark:hover:bg-[#D59332] border-b-[3px] border-[#9E5F15] dark:border-[#A8721D] active:border-b-0 active:translate-y-[2px] text-white dark:text-[#1D1508] font-semibold px-4 py-2.5 text-sm shadow-[0_2px_8px_rgba(217,138,43,0.22)] transition-[background-color,transform,box-shadow] duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#D98A2B] hover:bg-[#C27820] dark:bg-[#E7A645] dark:hover:bg-[#D59332] border-b-[3px] border-[#9E5F15] dark:border-[#A8721D] active:border-b-0 active:translate-y-[2px] text-white dark:text-[#1D1508] font-semibold px-4 py-2.5 text-sm shadow-[0_2px_8px_rgba(217,138,43,0.22)] disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#F3ECE0] hover:bg-[#EAE0CE] dark:bg-[#232B27] dark:hover:bg-[#2D3832] border border-[#E4D9C4] dark:border-[#34403A] active:scale-[0.98] text-[#2B2620] dark:text-[#F3EFE6] font-medium px-4 py-2.5 text-sm transition-[background-color,border-color,transform] duration-150 disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#F3ECE0] hover:bg-[#EAE0CE] dark:bg-[#232B27] dark:hover:bg-[#2D3832] border border-[#E4D9C4] dark:border-[#34403A] active:scale-[0.98] text-[#2B2620] dark:text-[#F3EFE6] font-medium px-4 py-2.5 text-sm disabled:opacity-45 disabled:pointer-events-none cursor-pointer;
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .btn-ghost {
-  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl hover:bg-[#F3ECE0]/80 dark:hover:bg-[#232B27] text-[#5C5449] dark:text-[#B4ACA0] font-medium px-3 py-2 text-sm transition-colors duration-150 cursor-pointer;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl hover:bg-[#F3ECE0]/80 dark:hover:bg-[#232B27] active:scale-[0.98] text-[#5C5449] dark:text-[#B4ACA0] font-medium px-3 py-2 text-sm cursor-pointer;
+  transition:
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Hide scrollbars on horizontal pill/tab strips while preserving touch scroll on iOS/iPadOS */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 @keyframes gentle-bob {
@@ -154,6 +196,31 @@
 .animate-gentle-bob {
   animation: gentle-bob 2.2s ease-in-out infinite;
   will-change: transform;
+}
+
+@keyframes frontier-halo {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.16);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.16);
+    opacity: 0;
+  }
+}
+
+.frontier-pulse::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 2.5px solid var(--slovo-primary);
+  pointer-events: none;
+  animation: frontier-halo 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @keyframes parchment-shimmer {
@@ -191,7 +258,8 @@
     scroll-behavior: auto;
   }
   .animate-gentle-bob,
-  .skeleton-shimmer {
+  .skeleton-shimmer,
+  .frontier-pulse::before {
     animation: none;
     will-change: auto;
   }

@@ -99,12 +99,6 @@ import {
 } from '../../utils/scholarUtils';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 
-const PARALLEL_FONT_CLASSES: Record<string, string> = {
-  serif: 'font-serif',
-  sans: 'font-sans',
-  cjk: 'font-[var(--font-cjk)] tracking-wide',
-};
-
 const HIGHLIGHT_STYLES: Record<HighlightColor, {label: string; cardBg: string; dot: string}> = {
   gold: {
     label: 'Promise',

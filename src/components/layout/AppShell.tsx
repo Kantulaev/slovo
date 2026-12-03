@@ -22,7 +22,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   EyeOff,
-  Sparkles,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {AppTab, CEFRLevel} from '../../types';
@@ -281,14 +280,29 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+      <div className="flex-1 flex flex-col min-w-0 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
         {/* Clean Single-Row Top Bar */}
         <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-2.5 sm:px-4 lg:px-8 min-h-14 flex items-center justify-between gap-1.5 sm:gap-4">
           <div className="flex items-center gap-1.5 sm:gap-2 lg:hidden min-w-0 shrink-0">
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
-              <BookHeart className="w-4 h-4" />
-            </div>
-            <span className="font-serif font-bold text-sm sm:text-base whitespace-nowrap shrink-0">SLOVO</span>
+            <button
+              type="button"
+              onClick={() => switchTab('course')}
+              className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0 cursor-pointer"
+              aria-label="SLOVO Home"
+            >
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
+                <BookHeart className="w-4 h-4" />
+              </div>
+              <span className="font-serif font-bold text-sm sm:text-base whitespace-nowrap shrink-0">SLOVO</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('profile')}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#EFE7D4]/80 dark:bg-[#222C26] text-[10px] font-bold text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+              title={`${profile.displayName} · Lvl ${level}`}
+            >
+              <span>{pickL(settings.uiLang, 'Lvl', 'Ур.', '级')} {level}</span>
+            </button>
           </div>
 
           <div className="hidden lg:flex items-center gap-2.5 text-xs text-[#6B766C] dark:text-[#98A69C] whitespace-nowrap">
@@ -383,6 +397,22 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               <span>{profile.talents ?? 0}</span>
             </div>
 
+            {!isInstalled && (isInstallable || isIOS) && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  if (isInstallable) install();
+                  else setShowIOSGuide(true);
+                }}
+                className="lg:hidden p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#2D6A4F] dark:text-[#66BA93] transition cursor-pointer"
+                aria-label={t('nav.installApp')}
+                title={t('nav.installApp')}
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -462,13 +492,13 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 lg:px-8 py-6">{children}</main>
+        <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-4 lg:px-8 py-4 sm:py-6">{children}</main>
       </div>
 
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 min-h-[58px] bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-1 pt-1 flex items-center justify-around gap-0.5"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 min-h-[60px] bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-1 pt-1 flex items-center justify-around gap-0.5"
       >
         {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {
           const active = activeTab === id;
@@ -478,7 +508,9 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               key={id}
               type="button"
               onClick={() => switchTab(id)}
-              className={`relative flex-1 min-w-0 flex flex-col items-center justify-center px-0.5 min-h-[44px] py-1 rounded-xl text-[9.5px] sm:text-[11px] font-semibold transition cursor-pointer ${
+              title={label}
+              aria-label={label}
+              className={`relative flex-1 min-w-0 flex flex-col items-center justify-center px-1 min-h-[46px] py-1 rounded-xl text-[10px] sm:text-[11px] font-semibold transition cursor-pointer ${
                 active ? 'text-[#2D6A4F] dark:text-[#66BA93]' : 'text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
@@ -486,10 +518,11 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 <motion.span
                   layoutId="mobile-nav-indicator"
                   transition={{type: 'spring', stiffness: 450, damping: 32}}
-                  className="absolute -top-1 w-6 h-0.5 rounded-full bg-[#2D6A4F] dark:bg-[#66BA93]"
+                  className="absolute -top-1 w-7 h-0.5 rounded-full bg-[#2D6A4F] dark:bg-[#66BA93]"
                 />
               )}
               <Icon className="w-4 h-4 sm:w-5 sm:h-5 mb-0.5 shrink-0" />
+              <span className="truncate max-w-full leading-tight">{label}</span>
             </button>
           );
         })}
@@ -507,24 +540,36 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       )}
 
       {/* iOS PWA Install Modal */}
-      {showIOSGuide && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setShowIOSGuide(false)}
-        >
-          <div className="w-full max-w-sm surface-card p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-serif text-lg font-bold">Install on iPhone or iPad</h3>
-            <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed">
-              1. Tap the <strong>Share</strong> button in Safari.
-              <br />
-              2. Choose <strong>Add to Home Screen</strong>.
-            </p>
-            <button type="button" onClick={() => setShowIOSGuide(false)} className="btn-primary w-full">
-              Got It
-            </button>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {showIOSGuide && (
+          <motion.div
+            initial={{opacity: 0}}
+            animate={{opacity: 1}}
+            exit={{opacity: 0}}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+            onClick={() => setShowIOSGuide(false)}
+          >
+            <motion.div
+              initial={{opacity: 0, scale: 0.95, y: 10}}
+              animate={{opacity: 1, scale: 1, y: 0}}
+              exit={{opacity: 0, scale: 0.95, y: 8}}
+              transition={{type: 'spring', stiffness: 380, damping: 28}}
+              className="w-full max-w-sm surface-card p-6 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="font-serif text-lg font-bold">Install on iPhone or iPad</h3>
+              <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed">
+                1. Tap the <strong>Share</strong> button in Safari.
+                <br />
+                2. Choose <strong>Add to Home Screen</strong>.
+              </p>
+              <button type="button" onClick={() => setShowIOSGuide(false)} className="btn-primary w-full">
+                Got It
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Floating Toasts */}
       <div className="fixed bottom-20 lg:bottom-6 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">

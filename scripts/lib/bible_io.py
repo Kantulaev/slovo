@@ -1,15 +1,21 @@
-"""Shared paths, gzip I/O helpers, book metadata, and Septuagint<->Masoretic verse alignment."""
+"""Shared paths, atomic gzip I/O helpers, regexes, book metadata, and Septuagint<->Masoretic verse alignment."""
 
 from __future__ import annotations
 
 import gzip
 import json
+import os
+import re
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, List, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = ROOT / "public" / "data"
 BIBLES_DIR = DATA_DIR / "bibles"
+
+ACUTE = "\u0301"
+RU_WORD_RE = re.compile(r"[а-яёА-ЯЁ\u0301]+")
+STRIP_HTML_RE = re.compile(r"<[^>]+>")
 
 BOOK_SHORT_EN: Dict[int, str] = {
     1: "Gen", 2: "Exod", 3: "Lev", 4: "Num", 5: "Deut", 6: "Josh", 7: "Judg",
@@ -27,19 +33,41 @@ BOOK_SHORT_EN: Dict[int, str] = {
 
 
 def load_gz_json(path: Path) -> Any:
-    with gzip.open(path, "rb") as f:
-        return json.load(f)
+    """Decompress and parse a `.json.gz` file in memory."""
+    return json.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
 
 
 def write_gz_json(path: Path, payload: Any) -> int:
+    """Atomically write a compressed JSON payload to `.json.gz` and return raw UTF-8 byte count."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    with gzip.open(path, "wb", compresslevel=9) as f:
-        f.write(raw)
+    compressed = gzip.compress(raw, compresslevel=9)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_bytes(compressed)
+    os.replace(tmp_path, path)
     return len(raw)
+
+
+def load_bible(name: str) -> List[List[Any]]:
+    """Load a compressed Bible (`public/data/bibles/<name>.json.gz`)."""
+    return load_gz_json(BIBLES_DIR / f"{name}.json.gz")
+
+
+def save_bible(name: str, rows: List[List[Any]]) -> None:
+    """Atomically save a compressed Bible (`public/data/bibles/<name>.json.gz`)."""
+    path = BIBLES_DIR / f"{name}.json.gz"
+    write_gz_json(path, rows)
+    print(f"Saved {name}.json.gz: {len(rows)} verses, {path.stat().st_size / 1024:.1f} KB gz")
 
 
 def pack_coord(book: int, chapter: int, verse: int) -> int:
     return book * 1_000_000 + chapter * 1_000 + verse
+
+
+def unpack_coord(coord: int) -> Tuple[int, int, int]:
+    book = coord // 1_000_000
+    rem = coord % 1_000_000
+    return book, rem // 1_000, rem % 1_000
 
 
 def map_synod_psalm_to_mt(ch: int, vs: int) -> Tuple[int, int]:

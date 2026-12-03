@@ -5,19 +5,22 @@ import {useApp} from './store/AppContext';
 import {AppShell} from './components/layout/AppShell';
 import {ErrorBoundary} from './components/common/ErrorBoundary';
 import {CoursePathView} from './components/course/CoursePathView';
-import {ParallelBibleView} from './components/reader/ParallelBibleView';
 import {AppTab} from './types';
 
-// Secondary views with resilient lazy loading
-const BibleMapView = lazy(() =>
-  import('./components/map/BibleMapView').then((m) => ({default: m.BibleMapView}))
-);
-const GameHubView = lazy(() =>
-  import('./components/games/GameHubView').then((m) => ({default: m.GameHubView}))
-);
-const ProfileView = lazy(() =>
-  import('./components/profile/ProfileView').then((m) => ({default: m.ProfileView}))
-);
+// Secondary views with resilient lazy loading & idle pre-warming
+const loadParallelBibleView = () =>
+  import('./components/reader/ParallelBibleView').then((m) => ({default: m.ParallelBibleView}));
+const loadBibleMapView = () =>
+  import('./components/map/BibleMapView').then((m) => ({default: m.BibleMapView}));
+const loadGameHubView = () =>
+  import('./components/games/GameHubView').then((m) => ({default: m.GameHubView}));
+const loadProfileView = () =>
+  import('./components/profile/ProfileView').then((m) => ({default: m.ProfileView}));
+
+const ParallelBibleView = lazy(loadParallelBibleView);
+const BibleMapView = lazy(loadBibleMapView);
+const GameHubView = lazy(loadGameHubView);
+const ProfileView = lazy(loadProfileView);
 
 const TabFallback: React.FC = () => (
   <div className="space-y-4 py-4">
@@ -31,10 +34,29 @@ const TabFallback: React.FC = () => (
 );
 
 export default function App() {
-  const {ready, activeTab, setActiveTab, joinReadingCircle, jumpToBibleChapter, readerTarget} =
+  const {ready, activeTab, setActiveTab, joinReadingCircle, jumpToBibleChapter, readerTarget, settings} =
     useApp();
   const prevTabRef = useRef<AppTab>(activeTab);
   const suppressNextScrollTopRef = useRef(false);
+
+  // Keep <html lang="..."> and document.title dynamically synced for accessibility & SEO
+  useEffect(() => {
+    const lang = settings.uiLang || 'ru';
+    document.documentElement.lang = lang;
+    const baseTitle = 'СЛОВО — Русский язык через Библию';
+    const sectionTitles: Record<AppTab, {ru: string; en: string; zh: string}> = {
+      course: {ru: 'Путь обучения A0–C1', en: 'Learn Path A0–C1', zh: '学习路径 A0–C1'},
+      reader: {ru: 'Параллельная Библия', en: 'Parallel Bible Reader', zh: '双语平行圣经'},
+      map: {ru: 'Библейский Атлас 2D', en: 'Interactive Bible Atlas', zh: '圣经历史地图'},
+      games: {ru: 'Игры разума', en: 'Brain Gym Mini-Games', zh: '圣经俄语小游戏'},
+      profile: {ru: 'Профиль и достижения', en: 'Profile & Mastery', zh: '个人档案与成就'},
+      friends: {ru: 'Сообщество и кружки', en: 'Fellowship & Circles', zh: '同伴与读书会'},
+      updates: {ru: 'Летопись обновлений', en: 'Updates Chronicle', zh: '更新日志'},
+      settings: {ru: 'Настройки и офлайн', en: 'Settings & Offline', zh: '设置与离线包'},
+    };
+    const sub = sectionTitles[activeTab]?.[lang] ?? sectionTitles.course.ru;
+    document.title = activeTab === 'course' ? baseTitle : `${sub} · ${baseTitle}`;
+  }, [activeTab, settings.uiLang]);
 
   // Optional ?tab=course|reader|map|games|updates|friends|profile|settings, ?book=&chapter=&verse=, and ?circle=CODE deep-link support
   useEffect(() => {
@@ -96,6 +118,18 @@ export default function App() {
     window.scrollTo({top: 0, behavior: 'smooth'});
   }, [activeTab, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Pre-warm ParallelBibleView and secondary tab chunks during browser idle time for 0ms tab transitions
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => {
+      void loadParallelBibleView();
+      void loadGameHubView();
+      void loadBibleMapView();
+      void loadProfileView();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
+
   if (!ready) {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
@@ -112,22 +146,22 @@ export default function App() {
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeTab}
-          initial={{opacity: 0, y: 6}}
-          animate={{opacity: 1, y: 0}}
-          exit={{opacity: 0, y: -4}}
-          transition={{duration: 0.16, ease: 'easeOut'}}
+          initial={{opacity: 0, y: 8, scale: 0.995}}
+          animate={{opacity: 1, y: 0, scale: 1}}
+          exit={{opacity: 0, y: -4, scale: 0.995}}
+          transition={{duration: 0.2, ease: [0.22, 1, 0.36, 1]}}
         >
           {activeTab === 'course' && (
             <ErrorBoundary name="Learn Path">
               <CoursePathView />
             </ErrorBoundary>
           )}
-          {activeTab === 'reader' && (
-            <ErrorBoundary name="Bible Reader">
-              <ParallelBibleView />
-            </ErrorBoundary>
-          )}
           <Suspense fallback={<TabFallback />}>
+            {activeTab === 'reader' && (
+              <ErrorBoundary name="Bible Reader">
+                <ParallelBibleView />
+              </ErrorBoundary>
+            )}
             {activeTab === 'map' && (
               <ErrorBoundary name="Bible Map">
                 <BibleMapView />

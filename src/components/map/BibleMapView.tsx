@@ -41,6 +41,15 @@ type EraFilter = 'all' | 'ot' | 'patriarchs' | 'exodus' | 'jesus' | 'paul';
 const ESRI_TOPO_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export const BibleMapView: React.FC = () => {
   const {settings, updateSettings, awardXp, jumpToBibleChapter, notify} = useApp();
   const lang = settings.uiLang;
@@ -337,15 +346,19 @@ export const BibleMapView: React.FC = () => {
 
       const primaryTitle = lang === 'ru' ? p.ruStressed : lang === 'zh' ? p.zh : p.en;
       if (!quizActive) {
+        const safeRu = escapeHtml(p.ruStressed);
+        const safeEn = escapeHtml(p.en);
+        const safeZh = escapeHtml(p.zh);
+        const safePrimary = escapeHtml(primaryTitle);
         const tooltipHtml = isExpanded
           ? `<div style="font-family:system-ui,-apple-system,sans-serif;padding:4px 6px;min-width:140px;line-height:1.3">
-               <div style="font-size:17px;font-weight:800;color:#14532D">${p.ruStressed}</div>
-               <div style="font-size:13px;font-weight:600;color:#475569">${p.en} · ${p.zh}</div>
+               <div style="font-size:17px;font-weight:800;color:#14532D">${safeRu}</div>
+               <div style="font-size:13px;font-weight:600;color:#475569">${safeEn} · ${safeZh}</div>
                <div style="font-size:12px;margin-top:3px;color:#0F172A"><strong>${p.total}×</strong> (${p.ot} OT / ${p.nt} NT)</div>
              </div>`
           : `<div style="font-family:system-ui,-apple-system,sans-serif;font-size:13px;line-height:1.25;padding:1px 2px">
-               <strong>${primaryTitle}</strong>
-               <div style="opacity:.78;font-size:11px">${p.en !== primaryTitle ? `${p.en} · ` : ''}${p.total}×</div>
+               <strong>${safePrimary}</strong>
+               <div style="opacity:.78;font-size:11px">${p.en !== primaryTitle ? `${safeEn} · ` : ''}${p.total}×</div>
              </div>`;
 
         marker.bindTooltip(tooltipHtml, {
@@ -432,25 +445,23 @@ export const BibleMapView: React.FC = () => {
 
   useEffect(() => {
     if (!journeyPlaying || !activeJourney || activeJourneyStops.length === 0) return;
-    const timer = window.setInterval(() => {
-      setJourneyStepIdx((cur) => {
-        const next = cur + 1;
-        if (next >= activeJourneyStops.length) {
-          setJourneyPlaying(false);
-          return cur;
-        }
-        const stop = activeJourneyStops[next];
-        updateSettings({
-          mapSelectedPlaceId: stop.id,
-          mapSelectedBook: 0,
-          mapVerseScope: 'all',
-        });
-        mapRef.current?.flyTo([stop.lat, stop.lng], 7, {duration: 0.85});
-        return next;
+    const timer = window.setTimeout(() => {
+      const next = journeyStepIdx + 1;
+      if (next >= activeJourneyStops.length) {
+        setJourneyPlaying(false);
+        return;
+      }
+      const stop = activeJourneyStops[next];
+      setJourneyStepIdx(next);
+      updateSettings({
+        mapSelectedPlaceId: stop.id,
+        mapSelectedBook: 0,
+        mapVerseScope: 'all',
       });
+      mapRef.current?.flyTo([stop.lat, stop.lng], 7, {duration: 0.85});
     }, 3600);
-    return () => window.clearInterval(timer);
-  }, [journeyPlaying, activeJourney, activeJourneyStops, updateSettings]);
+    return () => window.clearTimeout(timer);
+  }, [journeyPlaying, journeyStepIdx, activeJourney, activeJourneyStops, updateSettings]);
 
   const flyToJourney = (j: BibleMapJourney) => {
     playTapSound();

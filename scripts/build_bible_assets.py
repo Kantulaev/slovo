@@ -20,9 +20,7 @@ Uses:
 
 from __future__ import annotations
 
-import gzip
 import json
-import os
 import re
 import time
 import urllib.request
@@ -32,16 +30,15 @@ from pathlib import Path
 from ruaccent import RUAccent
 from ruaccent.text_preprocessor import TextPreprocessor
 
-ROOT = Path(__file__).resolve().parent.parent
-CACHE_DIR = ROOT / "scripts" / ".cache"
-OUT_BIBLES_DIR = ROOT / "public" / "data" / "bibles"
-OUT_STRONGS_PATH = ROOT / "public" / "data" / "strongs-index.json.gz"
+from lib.bible_io import ACUTE, BIBLES_DIR as OUT_BIBLES_DIR, DATA_DIR, ROOT, pack_coord, write_gz_json as atomic_write_gz_json
 
-ACUTE = "\u0301"
+CACHE_DIR = ROOT / "scripts" / ".cache"
+OUT_STRONGS_PATH = DATA_DIR / "strongs-index.json.gz"
+
 VOWELS = set("аеёиоуыэюя")
 TOKEN_RE = re.compile(r"(<[^>]+>|[а-яА-ЯёЁ]+(?:-[а-яА-ЯёЁ]+)*)")
 
-TRANSLATIONS = ["BTI", "SYNOD", "NRT", "BSB", "CUV", "WLCa", "SBLGNT"]
+TRANSLATIONS = ["BTI", "SYNOD", "NRT", "BSB", "WLCa", "SBLGNT"]
 RUSSIAN_TRANSLATIONS = ["BTI", "SYNOD", "NRT"]
 
 # Verified Biblical proper names & orthoepic forms (lemma base forms + invariants).
@@ -797,7 +794,7 @@ def build_strongs_index(wlca_rows: list[dict], sblgnt_rows: list[dict]) -> dict[
             b = int(row.get("book", 1))
             c = int(row.get("chapter", 1))
             v = int(row.get("verse", 1))
-            coord = b * 1_000_000 + c * 1_000 + v
+            coord = pack_coord(b, c, v)
             text = row.get("text", "") or ""
             for m in re.finditer(r"<S>\s*([HG]?\d{1,5})\s*</S>", text, re.IGNORECASE):
                 raw = m.group(1).strip().upper()
@@ -812,11 +809,9 @@ def build_strongs_index(wlca_rows: list[dict], sblgnt_rows: list[dict]) -> dict[
 
 
 def write_gz_json(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    compressed = gzip.compress(raw, compresslevel=9)
-    path.write_bytes(compressed)
-    print(f"Wrote {path.relative_to(ROOT)} ({len(compressed) / 1024:.1f} KB gz, {len(raw) / 1024 / 1024:.2f} MB raw)")
+    raw_len = atomic_write_gz_json(path, data)
+    gz_len = path.stat().st_size
+    print(f"Wrote {path.relative_to(ROOT)} ({gz_len / 1024:.1f} KB gz, {raw_len / 1024 / 1024:.2f} MB raw)")
 
 
 def main():

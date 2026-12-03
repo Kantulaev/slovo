@@ -1,9 +1,11 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {motion} from 'framer-motion';
 import {
   BookOpen,
   Compass,
   Gamepad2,
   GraduationCap,
+  MapPin,
   Moon,
   Search,
   Settings,
@@ -82,9 +84,10 @@ export const QuickJumpModal: React.FC<Props> = ({onClose, onOpenGuidebook}) => {
     }
 
     // Navigation items
-    const navs: Array<{tab: 'course' | 'reader' | 'games' | 'friends' | 'profile' | 'settings'; title: string; sub: string; icon: React.FC<{className?: string}>}> = [
+    const navs: Array<{tab: 'course' | 'reader' | 'map' | 'games' | 'friends' | 'profile' | 'settings'; title: string; sub: string; icon: React.FC<{className?: string}>}> = [
       {tab: 'course', title: 'Learn · Course Path', sub: 'Structured CEFR A0–C1 trail & lessons', icon: Compass},
       {tab: 'reader', title: 'Parallel Bible Reader', sub: 'Read Russian Scripture side-by-side', icon: BookOpen},
+      {tab: 'map', title: 'Interactive Bible Atlas (2D Map)', sub: '56 Biblical places, animated journeys & map quiz', icon: MapPin},
       {tab: 'games', title: 'Mini-Games & Daily Mix', sub: '12 interactive Russian Scripture games', icon: Gamepad2},
       {tab: 'friends', title: 'Fellowship & Reading Circles', sub: 'Small study groups & friend leaderboard', icon: Users},
       {tab: 'profile', title: 'Learner Profile & Avatar', sub: 'Level, streaks, avatar studio & share card', icon: User},
@@ -218,15 +221,20 @@ export const QuickJumpModal: React.FC<Props> = ({onClose, onOpenGuidebook}) => {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] bg-black/50 backdrop-blur-xs p-4"
+    <motion.div
+      initial={{opacity: 0}}
+      animate={{opacity: 1}}
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[8vh] sm:pt-[10vh] bg-black/50 backdrop-blur-xs p-3 sm:p-4"
       onClick={onClose}
       onKeyDown={handleKeyDown}
     >
-      <div
+      <motion.div
         role="dialog"
         aria-modal="true"
         aria-label="Quick Jump Command Palette"
+        initial={{opacity: 0, scale: 0.96, y: -10}}
+        animate={{opacity: 1, scale: 1, y: 0}}
+        transition={{type: 'spring', stiffness: 400, damping: 28}}
         className="w-full max-w-xl surface-card overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -237,7 +245,7 @@ export const QuickJumpModal: React.FC<Props> = ({onClose, onOpenGuidebook}) => {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to verse (e.g. John 3, Psalm 23), Guidebook, or setting..."
+            placeholder="Jump to verse (e.g. John 3, Psalm 23), Map, Guidebook, or setting..."
             className="flex-1 bg-transparent text-sm focus:outline-none placeholder:text-[#8A948C]"
           />
           <button
@@ -298,7 +306,7 @@ export const QuickJumpModal: React.FC<Props> = ({onClose, onOpenGuidebook}) => {
           <span>Use ↑ ↓ arrows and Enter to jump</span>
           <span className="font-mono">Esc to close</span>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };

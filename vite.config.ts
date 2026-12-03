@@ -115,6 +115,8 @@ export default defineConfig(() => {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
             if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'vendor-firebase';
+            if (id.includes('/leaflet/')) return 'vendor-map';
+            if (id.includes('/@dicebear/')) return 'vendor-avatar';
             if (id.includes('/framer-motion/')) return 'vendor-motion';
             if (id.includes('/dexie/') || id.includes('/fflate/')) return 'vendor-offline';
             if (id.includes('/lucide-react/')) return 'vendor-icons';

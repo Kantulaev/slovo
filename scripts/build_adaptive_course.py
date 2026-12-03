@@ -19,12 +19,9 @@ import re
 from collections import Counter
 from typing import Dict, List, Set, Tuple
 
-from lib.bible_io import BIBLES_DIR, DATA_DIR, load_gz_json, write_gz_json
+from lib.bible_io import ACUTE, BIBLES_DIR, DATA_DIR, RU_WORD_RE, STRIP_HTML_RE, load_gz_json, write_gz_json
 
 OUT_PATH = DATA_DIR / "ru-adaptive-course.json.gz"
-ACUTE = "\u0301"
-RU_WORD_RE = re.compile(r"[а-яёА-ЯЁ\u0301]+")
-STRIP_HTML_RE = re.compile(r"<[^>]+>")
 
 EVERYDAY_CORE: Set[str] = {
     "я", "ты", "он", "она", "оно", "мы", "вы", "они", "мой", "твой", "наш", "ваш", "свой",
@@ -184,7 +181,6 @@ def main() -> None:
         })
 
     used_coords: Set[Tuple[int, int, int]] = set()
-    used_node_prefixes: Counter[str] = Counter()
     nodes_out: Dict[str, List[List[int]]] = {}
     meta_out: Dict[str, Dict] = {}
 

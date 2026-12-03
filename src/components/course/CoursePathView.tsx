@@ -1,5 +1,4 @@
-import React, {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
-import {ErrorBoundary} from '../common/ErrorBoundary';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {AnimatePresence, motion} from 'framer-motion';
 import {
   Anchor,
@@ -51,7 +50,6 @@ import {COMPANIONS_3D} from '../../data/companionsCatalog';
 import {LessonPlayer} from './LessonPlayer';
 import {MistakeBankView} from './MistakeBankView';
 import {SrsReviewView} from './SrsReviewView';
-import {GamificationPanel} from '../gamification/GamificationPanel';
 import {PlacementModal} from './PlacementModal';
 import {CyrillicSoundLab} from './CyrillicSoundLab';
 import {RootTreeExplorer} from './RootTreeExplorer';
@@ -144,7 +142,6 @@ export const CoursePathView: React.FC = () => {
   const [showRootTree, setShowRootTree] = useState(false);
   const [showJourneys, setShowJourneys] = useState(false);
   const [guidebookLevel, setGuidebookLevel] = useState<CEFRLevel | null>(null);
-  const [showSanctuaryDrawer, setShowSanctuaryDrawer] = useState(false);
   const [syncHintDismissed, setSyncHintDismissed] = useState(false);
   const frontierNodeRef = useRef<HTMLDivElement | null>(null);
   const didInitialAutoFocus = useRef(false);
@@ -291,22 +288,6 @@ export const CoursePathView: React.FC = () => {
                 <Compass className="w-4 h-4" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setShowSanctuaryDrawer((v) => !v);
-              }}
-              title={showSanctuaryDrawer ? 'Hide 3D' : t('course.sanctuary3d')}
-              aria-label={t('course.sanctuary3d')}
-              className={`p-2 rounded-xl border transition cursor-pointer ${
-                showSanctuaryDrawer
-                  ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#D98A2B] text-[#D98A2B]'
-                  : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#D98A2B] hover:border-[#D98A2B]'
-              }`}
-            >
-              <Sparkles className="w-4 h-4" />
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -593,13 +574,16 @@ export const CoursePathView: React.FC = () => {
                               type="button"
                               whileHover={{scale: 1.07}}
                               whileTap={{scale: 0.94}}
+                              transition={{type: 'spring', stiffness: 420, damping: 24}}
                               onClick={() => {
                                 playTapSound();
                                 setOpenNodeId((prev) => (prev === node.id ? null : node.id));
                               }}
                               aria-expanded={isOpen}
                               aria-label={`${node.titleEn} — ${doneSet.size} of ${node.lessonsCount} lessons completed`}
-                              className="relative w-24 h-24 flex items-center justify-center cursor-pointer focus:outline-none group"
+                              className={`relative w-24 h-24 flex items-center justify-center cursor-pointer focus:outline-none group ${
+                                isFrontier && !allDone ? 'frontier-pulse' : ''
+                              }`}
                             >
                               <svg
                                 className="absolute inset-0 w-24 h-24 -rotate-90"
@@ -649,6 +633,7 @@ export const CoursePathView: React.FC = () => {
                               type="button"
                               whileHover={{scale: 1.08}}
                               whileTap={{scale: 0.94}}
+                              transition={{type: 'spring', stiffness: 420, damping: 24}}
                               onClick={() => {
                                 if (allDone && !chestClaimed) {
                                   claimNodeChest(node.id, node.rewardType, node.rewardId);
@@ -690,10 +675,10 @@ export const CoursePathView: React.FC = () => {
                         <AnimatePresence>
                           {isOpen && (
                             <motion.div
-                              initial={{opacity: 0, y: -10, scale: 0.97}}
+                              initial={{opacity: 0, y: -10, scale: 0.96}}
                               animate={{opacity: 1, y: 0, scale: 1}}
-                              exit={{opacity: 0, y: -8, scale: 0.97}}
-                              transition={{duration: 0.2}}
+                              exit={{opacity: 0, y: -8, scale: 0.96}}
+                              transition={{type: 'spring', stiffness: 380, damping: 28}}
                               className="relative z-20 mt-4 w-full max-w-lg surface-card p-5 space-y-4 border-2"
                               style={{borderColor: allDone ? '#D98A2B' : meta.accent}}
                             >

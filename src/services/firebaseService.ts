@@ -243,6 +243,37 @@ export async function syncStateToFirestore(params: {
     .replace(/[^A-Z0-9-]/g, '')
     .slice(0, 32);
 
+  const safeAvatar: Record<string, string> = {
+    character: (profile.avatar.character || 'char_pilgrim').slice(0, 40),
+    robe: (profile.avatar.robe || 'robe_sage').slice(0, 40),
+    frame: (profile.avatar.frame || 'frame_wood').slice(0, 40),
+    accessory: (profile.avatar.accessory || 'acc_none').slice(0, 40),
+  };
+  if (typeof profile.avatar.style === 'string' && profile.avatar.style.length <= 24) {
+    safeAvatar.style = profile.avatar.style;
+  }
+  if (typeof profile.avatar.seed === 'string' && profile.avatar.seed.length <= 48) {
+    safeAvatar.seed = profile.avatar.seed;
+  }
+  if (typeof profile.avatar.bgColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(profile.avatar.bgColor)) {
+    safeAvatar.bgColor = profile.avatar.bgColor;
+  }
+  if (typeof profile.avatar.skinColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(profile.avatar.skinColor)) {
+    safeAvatar.skinColor = profile.avatar.skinColor;
+  }
+  if (typeof profile.avatar.hairColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(profile.avatar.hairColor)) {
+    safeAvatar.hairColor = profile.avatar.hairColor;
+  }
+  if (typeof profile.avatar.aura === 'string' && profile.avatar.aura.length <= 40) {
+    safeAvatar.aura = profile.avatar.aura;
+  }
+  if (typeof profile.avatar.pet === 'string' && profile.avatar.pet.length <= 40) {
+    safeAvatar.pet = profile.avatar.pet;
+  }
+  if (typeof profile.avatar.titleId === 'string' && profile.avatar.titleId.length <= 40) {
+    safeAvatar.titleId = profile.avatar.titleId;
+  }
+
   const privatePayload: Record<string, unknown> = {
     uid,
     displayName: safeDisplayName,
@@ -254,12 +285,8 @@ export async function syncStateToFirestore(params: {
     bestStreak: Math.max(0, Math.min(10000, Math.floor(profile.bestStreak))),
     lastActiveDate: profile.lastActiveDate ? profile.lastActiveDate.slice(0, 16) : null,
     graceShields: Math.max(0, Math.min(10, Math.floor(profile.graceShields))),
-    avatar: {
-      character: profile.avatar.character.slice(0, 40),
-      robe: profile.avatar.robe.slice(0, 40),
-      frame: profile.avatar.frame.slice(0, 40),
-      accessory: profile.avatar.accessory.slice(0, 40),
-    },
+    talents: Math.max(0, Math.min(1000000, Math.floor(profile.talents ?? 0))),
+    avatar: safeAvatar,
     unlockedAvatarItems: profile.unlockedAvatarItems.slice(0, 60),
     completedRounds: profile.completedRounds,
     claimedChests: profile.claimedChests.slice(0, 60),
@@ -344,6 +371,7 @@ export async function loadStateFromFirestore(uid: string): Promise<{
         bestStreak: d.bestStreak ?? 0,
         lastActiveDate: d.lastActiveDate ?? null,
         graceShields: d.graceShields ?? 2,
+        talents: typeof d.talents === 'number' ? d.talents : undefined,
         avatar: d.avatar,
         unlockedAvatarItems: d.unlockedAvatarItems ?? [],
         completedRounds: d.completedRounds ?? {},

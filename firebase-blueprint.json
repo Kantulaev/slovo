@@ -15,6 +15,7 @@
         "streak": { "type": "integer" },
         "bestStreak": { "type": "integer" },
         "graceShields": { "type": "integer" },
+        "talents": { "type": "integer" },
         "avatar": { "type": "object" },
         "unlockedAvatarItems": { "type": "array" },
         "completedRounds": { "type": "object" },

@@ -16,13 +16,11 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Tuple
 
-from lib.bible_io import BIBLES_DIR, BOOK_SHORT_EN, DATA_DIR, load_gz_json, write_gz_json
+from lib.bible_io import ACUTE, BIBLES_DIR, BOOK_SHORT_EN, DATA_DIR, STRIP_HTML_RE, load_gz_json, pack_coord, write_gz_json
 
 OUT_PATH = DATA_DIR / "bible-map-index.json.gz"
-ACUTE = "\u0301"
-STRIP_HTML_RE = re.compile(r"<[^>]+>")
 
 
 # Each entry defines geographic coordinates, 3-language metadata, era tags, and
@@ -450,7 +448,7 @@ def main() -> None:
             step_nt = max(1, len(nt_list) // 16)
             samples = ot_list[::step_ot][:24] + nt_list[::step_nt][:16]
 
-        packed_all = [x[0] * 1_000_000 + x[1] * 1_000 + x[2] for x in all_coords]
+        packed_all = [pack_coord(x[0], x[1], x[2]) for x in all_coords]
         top_books = [
             {
                 "b": bk,
