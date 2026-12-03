@@ -12,6 +12,7 @@ import {
   HelpCircle,
   Languages,
   Layers,
+  Lightbulb,
   Mic,
   PenTool,
   Play,
@@ -65,6 +66,7 @@ const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
   Clock,
   HelpCircle,
   Compass,
+  Lightbulb,
 };
 
 function pickSampleVerses(count = 12): BibleVerseItem[] {
@@ -193,8 +195,8 @@ export const GameHubView: React.FC = () => {
     const meta = GAMES_CATALOG.find((g) => g.id === activeGame)!;
     setLastResult({
       gameId: activeGame,
-      title: meta.titleEn,
-      brainRegion: meta.brainRegionEn,
+      title: isRu ? meta.titleRu : meta.titleEn,
+      brainRegion: isRu ? meta.skillRu : meta.brainRegionEn,
       score: outcome.score,
       accuracyPct,
       stars,
@@ -217,7 +219,7 @@ export const GameHubView: React.FC = () => {
             }}
             className="btn-ghost text-sm"
           >
-            <ArrowLeft className="w-4 h-4" /> Back to Brain Gym
+            <ArrowLeft className="w-4 h-4" /> {isRu ? 'Назад в Тренажёр мозга' : 'Back to Brain Gym'}
           </button>
 
           <div className="flex items-center gap-3 text-xs font-semibold">
@@ -229,7 +231,7 @@ export const GameHubView: React.FC = () => {
                 Daily Mix · {mixStep + 1} / {mixQueue.length}
               </span>
             ) : (
-              <span style={{color: activeMeta.accent}}>{activeMeta.brainDomainEn}</span>
+              <span style={{color: activeMeta.accent}}>{isRu ? activeMeta.skillRu : activeMeta.brainDomainEn}</span>
             )}
           </div>
         </div>
@@ -338,7 +340,10 @@ export const GameHubView: React.FC = () => {
             {dailyMixIds
               .map((id) => {
                 const g = GAMES_CATALOG.find((item) => item.id === id);
-                return g ? `${g.titleEn} (${g.brainDomainEn.split('&')[0].trim()})` : id;
+                if (!g) return id;
+                return isRu
+                  ? `${g.titleRu} (${g.skillRu})`
+                  : `${g.titleEn} (${g.brainDomainEn.split('&')[0].trim()})`;
               })
               .join('  →  ')}
           </p>

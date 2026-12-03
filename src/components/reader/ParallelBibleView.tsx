@@ -937,7 +937,7 @@ export const ParallelBibleView: React.FC = () => {
     settings.readerMode !== 'columns' || activeColsCount <= 1
       ? 'space-y-2.5'
       : activeColsCount >= 4
-        ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4'
+        ? 'grid grid-cols-1 xl:grid-cols-4 gap-4'
         : activeColsCount === 3
           ? 'grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5'
           : 'grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6';
@@ -2155,7 +2155,9 @@ export const ParallelBibleView: React.FC = () => {
                         <div
                           className={`space-y-1.5 min-w-0 text-[#3C463E] dark:text-[#CAD4CD] ${
                             settings.readerMode === 'columns'
-                              ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
+                              ? activeColsCount >= 4
+                                ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] xl:pt-0 xl:border-t-0 xl:border-l xl:border-[#EFE7D4] dark:xl:border-[#25312A] xl:pl-4'
+                                : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
                               : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029]'
                           }`}
                         >
@@ -2196,9 +2198,11 @@ export const ParallelBibleView: React.FC = () => {
                           dir={v.parallelDir ?? 'ltr'}
                           className={`space-y-1 min-w-0 text-[#4F5B52] dark:text-[#B8C4BB] ${
                             settings.readerMode === 'columns'
-                              ? activeColsCount >= 3
-                                ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
-                                : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] md:pt-0 md:border-t-0 md:border-l md:border-[#EFE7D4] dark:md:border-[#25312A] md:pl-5'
+                              ? activeColsCount >= 4
+                                ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] xl:pt-0 xl:border-t-0 xl:border-l xl:border-[#EFE7D4] dark:xl:border-[#25312A] xl:pl-4'
+                                : activeColsCount === 3
+                                  ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
+                                  : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] md:pt-0 md:border-t-0 md:border-l md:border-[#EFE7D4] dark:md:border-[#25312A] md:pl-5'
                               : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029]'
                           }`}
                           style={{
@@ -2225,7 +2229,9 @@ export const ParallelBibleView: React.FC = () => {
                           dir={thirdData?.dir ?? 'ltr'}
                           className={`space-y-1 min-w-0 text-[#4F5B52] dark:text-[#B8C4BB] ${
                             settings.readerMode === 'columns'
-                              ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
+                              ? activeColsCount >= 4
+                                ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] xl:pt-0 xl:border-t-0 xl:border-l xl:border-[#EFE7D4] dark:xl:border-[#25312A] xl:pl-4'
+                                : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
                               : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029]'
                           }`}
                           style={{
