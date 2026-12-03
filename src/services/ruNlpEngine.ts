@@ -184,12 +184,39 @@ export interface RuAdaptiveCoursePayload {
   meta?: Record<string, AdaptiveNodeMeta>;
 }
 
+export interface StrongsAtlasRoot {
+  id: string;
+  strongs: string;
+  language: 'Hebrew' | 'Greek';
+  original: string;
+  translit: string;
+  correctRu: string;
+  insightRu: string;
+  insightEn: string;
+  verseRef: string;
+  verses: Array<[number, number, number]>;
+  totalUses: number;
+  theme: string;
+}
+
+export interface StrongsAtlasPayload {
+  v: number;
+  audit: {
+    totalRoots: number;
+    hebrewRoots: number;
+    greekRoots: number;
+  };
+  roots: StrongsAtlasRoot[];
+}
+
 let nlpCache: RuNlpIndexPayload | null = null;
 let inflightLoad: Promise<RuNlpIndexPayload | null> | null = null;
 let studyPackCache: RuStudyPackPayload | null = null;
 let inflightStudyPackLoad: Promise<RuStudyPackPayload | null> | null = null;
 let adaptiveCourseCache: RuAdaptiveCoursePayload | null = null;
 let inflightAdaptiveCourseLoad: Promise<RuAdaptiveCoursePayload | null> | null = null;
+let strongsAtlasCache: StrongsAtlasPayload | null = null;
+let inflightStrongsAtlasLoad: Promise<StrongsAtlasPayload | null> | null = null;
 
 export function setRuNlpIndexData(payload: RuNlpIndexPayload): void {
   nlpCache = payload;
@@ -201,6 +228,10 @@ export function setRuStudyPackData(payload: RuStudyPackPayload): void {
 
 export function setRuAdaptiveCourseData(payload: RuAdaptiveCoursePayload): void {
   adaptiveCourseCache = payload;
+}
+
+export function setStrongsAtlasData(payload: StrongsAtlasPayload): void {
+  strongsAtlasCache = payload;
 }
 
 async function fetchGzJsonAsset<T>(url: string, versionHash?: string): Promise<T | null> {
@@ -383,3 +414,24 @@ export function getCrossTestamentCoords(
   const coord = book * 1_000_000 + chapter * 1_000 + verse;
   return studyPackCache.xrefs[String(coord)] ?? [];
 }
+
+export async function preloadStrongsAtlas(versionHash?: string): Promise<StrongsAtlasPayload | null> {
+  if (strongsAtlasCache) return strongsAtlasCache;
+  if (inflightStrongsAtlasLoad) return inflightStrongsAtlasLoad;
+
+  inflightStrongsAtlasLoad = fetchGzJsonAsset<StrongsAtlasPayload>(
+    '/data/strongs-atlas.json.gz',
+    versionHash
+  ).then((parsed) => {
+    if (parsed) strongsAtlasCache = parsed;
+    inflightStrongsAtlasLoad = null;
+    return parsed;
+  });
+
+  return inflightStrongsAtlasLoad;
+}
+
+export function getStrongsAtlasRoots(): StrongsAtlasRoot[] {
+  return strongsAtlasCache?.roots ?? [];
+}
+

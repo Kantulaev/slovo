@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {Check, Download, Share2, Sparkles, X} from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {getLevelInfo} from '../../data/progression';
@@ -165,9 +166,9 @@ export const AchievementCardModal: React.FC<Props> = ({onClose}) => {
     }
   };
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 w-screen h-[100dvh] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -210,4 +211,6 @@ export const AchievementCardModal: React.FC<Props> = ({onClose}) => {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 };

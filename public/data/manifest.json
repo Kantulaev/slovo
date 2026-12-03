@@ -1,6 +1,6 @@
 {
-  "version": "b4ff9a75d5d8",
-  "generatedAt": 1796282590,
+  "version": "cf1ee70a9148",
+  "generatedAt": 1796283728,
   "files": {
     "bible-map-index.json.gz": {
       "hash": "3a7294b4d1",
@@ -49,6 +49,10 @@
     "ru-study-pack.json.gz": {
       "hash": "d8779cf706",
       "kb": 127.6
+    },
+    "strongs-atlas.json.gz": {
+      "hash": "4e1d43aab9",
+      "kb": 23.7
     },
     "strongs-index.json.gz": {
       "hash": "c921f88ae7",

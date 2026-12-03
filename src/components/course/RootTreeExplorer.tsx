@@ -1,6 +1,8 @@
 import React, {useMemo, useState} from 'react';
-import {BookmarkPlus, Check, Sprout, Volume2, X} from 'lucide-react';
+import {createPortal} from 'react-dom';
+import {ArrowUpRight, BookmarkPlus, Check, Sprout, Volume2, X} from 'lucide-react';
 import {LIVING_ROOT_FAMILIES} from '../../data/studyData';
+import {parseVerseRefToCoord} from '../../data/books';
 import {getRuAutoRoots} from '../../services/ruNlpEngine';
 import {useApp} from '../../store/AppContext';
 import {speakRussian} from '../../services/speechService';
@@ -21,7 +23,7 @@ const POS_NAME_EN: Record<string, string> = {
 };
 
 export const RootTreeExplorer: React.FC<RootTreeExplorerProps> = ({onClose, embedded = false}) => {
-  const {srsCards, addOrUpdateSrsCard} = useApp();
+  const {srsCards, addOrUpdateSrsCard, jumpToBibleChapter} = useApp();
 
   const families = useMemo(() => {
     const autoRoots = getRuAutoRoots();
@@ -124,8 +126,26 @@ export const RootTreeExplorer: React.FC<RootTreeExplorerProps> = ({onClose, embe
                     {transliterateRussian(w.ru)}
                   </div>
                   <div className="text-sm text-[var(--slovo-ink)] mt-1">{w.glossEn}</div>
-                  <div className="text-xs text-[var(--slovo-muted)] mt-1">
-                    {w.posEn} · {w.verseRef}
+                  <div className="text-xs text-[var(--slovo-muted)] mt-1 flex items-center gap-1.5 flex-wrap">
+                    <span>{w.posEn}</span>
+                    <span>·</span>
+                    {(() => {
+                      const coord = parseVerseRefToCoord(w.verseRef);
+                      if (!coord) return <span>{w.verseRef}</span>;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose?.();
+                            jumpToBibleChapter(coord.book, coord.chapter, coord.verse);
+                          }}
+                          className="inline-flex items-center gap-0.5 font-semibold text-[var(--slovo-primary)] hover:underline cursor-pointer"
+                        >
+                          <span>{w.verseRef}</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
                 <div className="flex flex-col gap-1.5 shrink-0">
@@ -172,14 +192,19 @@ export const RootTreeExplorer: React.FC<RootTreeExplorerProps> = ({onClose, embe
 
   if (embedded) return content;
 
-  return (
+  const modalOverlay = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+      className="fixed inset-0 z-50 w-screen h-[100dvh] flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Living Roots Lexicon"
     >
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-3xl">
         {content}
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalOverlay, document.body) : modalOverlay;
 };

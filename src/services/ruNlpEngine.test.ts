@@ -22,6 +22,7 @@ import {getExpandedSlavonicEntries, findSynonymsAntonyms} from '../utils/russian
 import {resolveStrongsRootForWord} from '../utils/scholarUtils';
 import {getExpandedHomographChallenges} from '../data/advancedGamesData';
 import {BibleMapPayload, setBibleMapData} from './bibleMapEngine';
+import {parseVerseRefToCoord} from '../data/books';
 
 test('Russian NLP corpus index: pymorphy3 morph, SVD synonyms, Slavonic bridge, Strongs IBM1 alignment, CEFR', () => {
   const nlpGzPath = path.resolve(process.cwd(), 'public/data/ru-nlp-index.json.gz');
@@ -103,4 +104,23 @@ test('Russian NLP corpus index: pymorphy3 morph, SVD synonyms, Slavonic bridge, 
   assert.ok(egy && egy.total > 400);
   assert.ok(eph && eph.nt > 10 && eph.quiz !== null);
   assert.ok(gaza && gaza.total >= 15);
+
+  // 8. Full-Bible Strong's Root Atlas & exact verse parser
+  const atlasGzPath = path.resolve(process.cwd(), 'public/data/strongs-atlas.json.gz');
+  assert.ok(fs.existsSync(atlasGzPath));
+  const atlasPayload = JSON.parse(zlib.gunzipSync(fs.readFileSync(atlasGzPath)).toString('utf8')) as {
+    totalRoots: number;
+    roots: Array<{strongs: string; language: string; verses: Array<[number, number, number]>; totalUses: number}>;
+  };
+  assert.ok(atlasPayload.roots.length >= 180, `Expected 180+ atlas roots, got ${atlasPayload.roots.length}`);
+  const hebrewRoots = atlasPayload.roots.filter((r) => r.language === 'Hebrew').length;
+  const greekRoots = atlasPayload.roots.filter((r) => r.language === 'Greek').length;
+  assert.ok(hebrewRoots >= 70 && greekRoots >= 70);
+  assert.ok(
+    atlasPayload.roots.every((r) => r.verses.length >= 1 && r.totalUses > 0),
+    'Every Strongs Atlas root must contain at least 1 exact [book,chapter,verse] coordinate'
+  );
+  assert.deepEqual(parseVerseRefToCoord('Num 6:24'), {book: 4, chapter: 6, verse: 24});
+  assert.deepEqual(parseVerseRefToCoord('Матфея 13:31–32'), {book: 40, chapter: 13, verse: 31});
+  assert.deepEqual(parseVerseRefToCoord('1 Thess 5:18'), {book: 52, chapter: 5, verse: 18});
 });

@@ -1,5 +1,7 @@
 import React, {useMemo, useState} from 'react';
-import {AlertTriangle, ArrowRight, BookOpen, Search, Volume2, X} from 'lucide-react';
+import {createPortal} from 'react-dom';
+import {AlertTriangle, ArrowRight, ArrowUpRight, BookOpen, Search, Volume2, X} from 'lucide-react';
+import {formatVerseRef, parseVerseRefToCoord} from '../../data/books';
 import {getExpandedSlavonicEntries} from '../../utils/russianPhonetics';
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
@@ -10,7 +12,7 @@ interface Props {
 }
 
 export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
-  const {settings} = useApp();
+  const {settings, jumpToBibleChapter} = useApp();
   const isRu = settings.uiLang === 'ru';
   const [filter, setFilter] = useState<'all' | 'traps' | 'poetic'>('all');
   const [query, setQuery] = useState('');
@@ -31,9 +33,9 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
     });
   }, [allEntries, filter, query]);
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 w-screen h-[100dvh] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -143,8 +145,27 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
                 </button>
               </div>
 
-              <div className="text-xs font-semibold text-[#3F4A41] dark:text-[#D1DACF]">
-                {item.enMeaning} · <span className="text-[#7A857C] font-normal">{item.verseRef}</span>
+              <div className="text-xs font-semibold text-[#3F4A41] dark:text-[#D1DACF] flex items-center gap-1.5 flex-wrap">
+                <span>{item.enMeaning}</span>
+                <span>·</span>
+                {(() => {
+                  const coord = parseVerseRefToCoord(item.verseRef);
+                  if (!coord) return <span className="text-[#7A857C] font-normal">{item.verseRef}</span>;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        onClose();
+                        jumpToBibleChapter(coord.book, coord.chapter, coord.verse);
+                      }}
+                      className="inline-flex items-center gap-0.5 text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer"
+                    >
+                      <span>{formatVerseRef(coord.book, coord.chapter, coord.verse, isRu ? 'ru' : 'en')}</span>
+                      <ArrowUpRight className="w-3 h-3" />
+                    </button>
+                  );
+                })()}
               </div>
 
               {item.isFalseFriend && (item.trapNoteEn || item.trapNoteRu) && (
@@ -170,4 +191,6 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 };

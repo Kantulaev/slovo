@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {ArrowLeft, CheckCircle2, Download, Eye, Layers, Printer, Volume2} from 'lucide-react';
 import {useApp} from '../../store/AppContext';
+import {parseVerseRefToCoord} from '../../data/books';
 import {getDueCards, SrsQuality} from '../../utils/srsAlgorithm';
 import {applyStressToSentence, transliterateRussian} from '../../utils/russianLinguistics';
 import {buildAnkiTsv} from '../../utils/russianGrammar';
@@ -12,7 +13,7 @@ interface Props {
 }
 
 export const SrsReviewView: React.FC<Props> = ({onBack}) => {
-  const {srsCards, settings, reviewSrsCard, notify} = useApp();
+  const {srsCards, settings, reviewSrsCard, jumpToBibleChapter, notify} = useApp();
   const [revealed, setRevealed] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
 
@@ -101,9 +102,29 @@ export const SrsReviewView: React.FC<Props> = ({onBack}) => {
       ) : (
         <div className="surface-card p-6 sm:p-8 space-y-6">
           <div className="flex items-center justify-between text-xs text-[#6B6153] dark:text-[#A9A093]">
-            <span className="font-semibold text-[#2D6A4F] dark:text-[#63C598]">
-              {current.type === 'word' ? 'Word' : 'Verse'}
-              {current.contextRef ? ` · ${current.contextRef}` : ''}
+            <span className="font-semibold text-[#2D6A4F] dark:text-[#63C598] flex items-center gap-1 flex-wrap">
+              <span>{current.type === 'word' ? 'Word' : 'Verse'}</span>
+              {current.contextRef && (
+                <>
+                  <span>·</span>
+                  {(() => {
+                    const coord = parseVerseRefToCoord(current.contextRef);
+                    if (!coord) return <span>{current.contextRef}</span>;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTapSound();
+                          jumpToBibleChapter(coord.book, coord.chapter, coord.verse);
+                        }}
+                        className="underline decoration-dotted hover:decoration-solid cursor-pointer"
+                      >
+                        {current.contextRef}
+                      </button>
+                    );
+                  })()}
+                </>
+              )}
               {current.strongs ? ` · ${current.strongs}` : ''}
             </span>
             <span className="tabular-nums">

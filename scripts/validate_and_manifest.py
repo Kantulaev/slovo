@@ -39,6 +39,7 @@ REQUIRED_ASSET_FILES = {
     "ru-adaptive-course.json.gz",
     "ru-nlp-index.json.gz",
     "ru-study-pack.json.gz",
+    "strongs-atlas.json.gz",
     "strongs-index.json.gz",
 }
 
@@ -72,6 +73,9 @@ def validate_auxiliary_asset(code: str, data: Any, rel: str, errors: List[str]) 
             errors.append(f"{rel}: missing places/journeys in bible-map-index")
         elif len(data.get("places", [])) < 45:
             errors.append(f"{rel}: expected >= 45 places, got {len(data.get('places', []))}")
+    elif code == "strongs-atlas":
+        if not isinstance(data, dict) or len(data.get("roots", [])) < 100:
+            errors.append(f"{rel}: expected >= 100 Strong's atlas roots, got {len(data.get('roots', [])) if isinstance(data, dict) else 0}")
     elif code == "strongs-index":
         if not isinstance(data, dict) or len(data) < 10000:
             errors.append(f"{rel}: unexpected Strong's dictionary size ({len(data) if isinstance(data, dict) else 0})")
