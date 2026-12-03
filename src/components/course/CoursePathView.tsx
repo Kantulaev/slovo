@@ -48,13 +48,9 @@ import {useApp} from '../../store/AppContext';
 import {getAdaptiveNodeMeta, preloadRuAdaptiveCourse} from '../../services/ruNlpEngine';
 import {AnimatedMascot} from '../avatar/AnimatedMascot';
 import {COMPANIONS_3D} from '../../data/companionsCatalog';
-const BiblicalThreeScene = lazy(() =>
-  import('../three/BiblicalThreeScene').then((m) => ({default: m.BiblicalThreeScene}))
-);
 import {LessonPlayer} from './LessonPlayer';
 import {MistakeBankView} from './MistakeBankView';
 import {SrsReviewView} from './SrsReviewView';
-import {DailyMannaCard} from './DailyMannaCard';
 import {GamificationPanel} from '../gamification/GamificationPanel';
 import {PlacementModal} from './PlacementModal';
 import {CyrillicSoundLab} from './CyrillicSoundLab';
@@ -430,23 +426,6 @@ export const CoursePathView: React.FC = () => {
           </div>
         </div>
 
-        {/* Optional Collapsible 3D Companions Sanctuary Drawer right at top on demand */}
-        <AnimatePresence>
-          {showSanctuaryDrawer && (
-            <motion.div
-              initial={{opacity: 0, height: 0}}
-              animate={{opacity: 1, height: 'auto'}}
-              exit={{opacity: 0, height: 0}}
-              className="overflow-hidden"
-            >
-              <ErrorBoundary name="3D Sanctuary">
-                <Suspense fallback={<div className="h-64 rounded-2xl skeleton-shimmer" />}>
-                  <BiblicalThreeScene />
-                </Suspense>
-              </ErrorBoundary>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* Calm Inline Cloud Backup Prompt after Guest Completes First Lesson */}
         {profile.isGuest && completedLessonsCount >= 1 && isCloudEnabled && !syncHintDismissed && (
@@ -902,17 +881,6 @@ export const CoursePathView: React.FC = () => {
         })}
       </div>
 
-      {/* Daily Manna & 3D Companions Sanctuary (neatly beneath the active trail) */}
-      <section className="space-y-4 pt-2 border-t border-[#E7DEC9] dark:border-[#27332C]">
-        <DailyMannaCard />
-        {!showSanctuaryDrawer && (
-          <ErrorBoundary name="3D Sanctuary">
-            <Suspense fallback={<div className="h-64 rounded-2xl skeleton-shimmer" />}>
-              <BiblicalThreeScene />
-            </Suspense>
-          </ErrorBoundary>
-        )}
-      </section>
 
       {/* Study Modals */}
       {showPlacement && (

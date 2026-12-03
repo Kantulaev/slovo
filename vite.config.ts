@@ -114,7 +114,6 @@ export default defineConfig(() => {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
-            if (id.includes('/three/')) return 'vendor-three';
             if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'vendor-firebase';
             if (id.includes('/framer-motion/')) return 'vendor-motion';
             if (id.includes('/dexie/') || id.includes('/fflate/')) return 'vendor-offline';

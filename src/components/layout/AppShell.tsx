@@ -188,7 +188,6 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                     />
                   )}
                   <Icon className="w-5 h-5 shrink-0 relative z-10" />
-                  {sidebarMode === 'expanded' && <span className="relative z-10">{label}</span>}
                 </button>
               );
             })}
@@ -490,7 +489,6 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 />
               )}
               <Icon className="w-4 h-4 sm:w-5 sm:h-5 mb-0.5 shrink-0" />
-              <span className="truncate max-w-full leading-tight">{label}</span>
             </button>
           );
         })}

@@ -52,6 +52,7 @@ const SettingsView = lazy(() =>
 const UpdatesChronicleView = lazy(() =>
   import('../updates/UpdatesChronicleView').then((m) => ({default: m.UpdatesChronicleView}))
 );
+import {DailyMannaCard} from '../course/DailyMannaCard';
 
 function getLast28Days(): string[] {
   const days: string[] = [];
@@ -158,18 +159,19 @@ export const ProfileView: React.FC = () => {
               type="button"
               role="tab"
               aria-selected={active}
+              title={label}
+              aria-label={label}
               onClick={() => {
                 playTapSound();
                 setProfileSection(id);
               }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer ${
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer ${
                 active
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-[#FFFDF8] shadow-xs'
                   : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span>{label}</span>
               {badge && badge > 0 ? (
                 <span
                   className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${
@@ -627,7 +629,8 @@ export const ProfileView: React.FC = () => {
             </section>
           )}
 
-          {/* Gamification Hub: Leagues, 30 Levels, Daily Quests & 24 Achievements */}
+          {/* Daily Manna & Gamification Hub */}
+          <DailyMannaCard />
           <GamificationPanel />
 
           {/* 12 Thematic Ranks */}

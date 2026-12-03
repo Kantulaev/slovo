@@ -379,13 +379,8 @@ export const ParallelBibleView: React.FC = () => {
     const remote = parseLastReadRef(profile.lastReadRef);
     const currentLocal = lastAppliedCloudRef.current ? parseLastReadRef(lastAppliedCloudRef.current) : null;
     if (!remote) return;
-    // Ignore updates triggered by this tab itself when position matches
-    if (
-      remote.bookId === bookId &&
-      remote.chapter === chapter &&
-      currentLocal &&
-      currentLocal.updatedAt >= remote.updatedAt - 1500
-    ) {
+    // Ignore local or recent updates so manual book/chapter switching is never snapped back
+    if (currentLocal && currentLocal.updatedAt >= remote.updatedAt - 2000) {
       lastAppliedCloudRef.current = profile.lastReadRef;
       return;
     }
@@ -394,7 +389,7 @@ export const ParallelBibleView: React.FC = () => {
     setBookId(remote.bookId);
     setChapter(remote.chapter);
     setPendingScrollVerse(remote.verse);
-  }, [profile.lastReadRef, bookId, chapter]);
+  }, [profile.lastReadRef]);
 
   // Smooth scroll & spotlight jumped or synced verse once chapter loads
   useEffect(() => {

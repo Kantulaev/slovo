@@ -40,7 +40,6 @@ import {PronunciationModal} from '../common/PronunciationModal';
 import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
 import {VerseCardModal} from '../common/VerseCardModal';
 import {MiniGameEngine, MiniGameOutcome} from '../games/MiniGameEngine';
-import {COMPANIONS_3D} from '../three/BiblicalThreeScene';
 
 interface Props {
   node: CourseNodeDef;
@@ -104,8 +103,11 @@ export const LessonPlayer: React.FC<Props> = ({
     [node.id, node.level]
   );
 
-  const activeCompanion =
-    COMPANIONS_3D.find((c) => c.id === settings.selectedCompanion3D) ?? COMPANIONS_3D[0];
+  const activeCompanion = {
+    nameEn: 'David',
+    greetingEn: 'Peace be with you! Let us study the Word together.',
+    greetingRu: 'Мир тебе! Давай изучать Слово вместе.',
+  };
   const liveMascotMood: MascotMood = speakingKey ? 'speaking' : companionMood;
 
   const rounds = useMemo(() => getNodeRounds(node), [node]);
