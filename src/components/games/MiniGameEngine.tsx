@@ -37,6 +37,9 @@ import {
   AspectDuelGame,
   AudioClozeGame,
   Blitz60Game,
+  CaseArchitectGame,
+  ChronicleTimelineGame,
+  ParableRiddleGame,
   StrongsMatchGame,
   Survival3Game,
 } from './AdvancedMiniGames';
@@ -1938,5 +1941,11 @@ export const MiniGameEngine: React.FC<Props> = ({
       return <Blitz60Game {...shared} />;
     case 'survival-3':
       return <Survival3Game {...shared} />;
+    case 'case-architect':
+      return <CaseArchitectGame {...shared} />;
+    case 'chronicle-timeline':
+      return <ChronicleTimelineGame {...shared} />;
+    case 'parable-riddle':
+      return <ParableRiddleGame {...shared} />;
   }
 };

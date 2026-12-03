@@ -689,3 +689,533 @@ export function getExpandedHomographChallenges(): HomographChallenge[] {
   }
   return merged;
 }
+
+export interface CaseArchitectChallenge {
+  id: string;
+  lemmaRu: string;
+  lemmaEn: string;
+  caseNameRu: string;
+  caseNameEn: string;
+  questionRu: string;
+  sentenceWithBlank: string;
+  enTranslation: string;
+  verseRef: string;
+  correctForm: string;
+  options: [string, string, string, string];
+  clueRu: string;
+  clueEn: string;
+}
+
+export interface ChronicleTimelineChallenge {
+  id: string;
+  themeRu: string;
+  themeEn: string;
+  events: Array<{
+    order: number;
+    titleRu: string;
+    titleEn: string;
+    snippetRu: string;
+    ref: string;
+  }>;
+}
+
+export interface ParableRiddleChallenge {
+  id: string;
+  metaphorRu: string;
+  metaphorEn: string;
+  riddleRu: string;
+  riddleEn: string;
+  verseQuoteRu: string;
+  verseRef: string;
+  correctMeaningRu: string;
+  correctMeaningEn: string;
+  optionsRu: [string, string, string, string];
+  optionsEn: [string, string, string, string];
+  clueRu: string;
+  clueEn: string;
+}
+
+export const CASE_ARCHITECT_CHALLENGES: CaseArchitectChallenge[] = [
+  {
+    id: 'case-1',
+    lemmaRu: 'свет (м.р.)',
+    lemmaEn: 'light (masc.)',
+    caseNameRu: 'Творительный падеж (Тв. п.)',
+    caseNameEn: 'Instrumental Case',
+    questionRu: 'Кем? Чем?',
+    sentenceWithBlank: 'Господь одевается ____, как ризою.',
+    enTranslation: 'The Lord wraps Himself in light as with a garment.',
+    verseRef: 'Псалом 103:2',
+    correctForm: 'све́том',
+    options: ['све́том', 'све́та', 'све́ту', 'све́те'],
+    clueRu: 'Глагол «одеваться (чем?)» требует Творительного падежа с окончанием -ОМ.',
+    clueEn: 'The verb "одеваться (with what?)" governs the Instrumental case ending -ОМ.',
+  },
+  {
+    id: 'case-2',
+    lemmaRu: 'вера (ж.р.)',
+    lemmaEn: 'faith (fem.)',
+    caseNameRu: 'Творительный падеж (Тв. п.)',
+    caseNameEn: 'Instrumental Case',
+    questionRu: 'Кем? Чем? (Каким образом?)',
+    sentenceWithBlank: 'Мы ходим ____, а не видением.',
+    enTranslation: 'For we walk by faith, not by sight.',
+    verseRef: '2 Коринфянам 5:7',
+    correctForm: 'ве́рою',
+    options: ['ве́рою', 'ве́ру', 'ве́ры', 'ве́ре'],
+    clueRu: '«Ходить (чем? каким образом?)» — Творительный падеж женского рода (-ОЙ / -ОЮ).',
+    clueEn: '"Walk (by what means?)" takes the Instrumental feminine ending (-ОЙ / -ОЮ).',
+  },
+  {
+    id: 'case-3',
+    lemmaRu: 'начало (ср.р.)',
+    lemmaEn: 'beginning (neut.)',
+    caseNameRu: 'Предложный падеж (Пр. п.)',
+    caseNameEn: 'Prepositional Case',
+    questionRu: 'В чём? Когда?',
+    sentenceWithBlank: 'В ____ сотворил Бог небо и землю.',
+    enTranslation: 'In the beginning God created the heavens and the earth.',
+    verseRef: 'Бытие 1:1',
+    correctForm: 'нача́ле',
+    options: ['нача́ле', 'нача́ло', 'нача́ла', 'нача́лом'],
+    clueRu: 'Предлог «В (чём? где? когда?)» требует Предложного падежа с окончанием -Е.',
+    clueEn: 'Preposition "В (in what/when?)" requires the Prepositional case ending -Е.',
+  },
+  {
+    id: 'case-4',
+    lemmaRu: 'сердце (ср.р.)',
+    lemmaEn: 'heart (neut.)',
+    caseNameRu: 'Родительный падеж (Род. п.)',
+    caseNameEn: 'Genitive Case',
+    questionRu: 'Чего?',
+    sentenceWithBlank: 'От избытка ____ говорят уста.',
+    enTranslation: 'Out of the overflow of the heart the mouth speaks.',
+    verseRef: 'Матфея 12:34',
+    correctForm: 'се́рдца',
+    options: ['се́рдца', 'се́рдцу', 'се́рдцем', 'сердца́х'],
+    clueRu: 'Существительное «избыток (чего?)» требует Родительного падежа единственного числа (-А).',
+    clueEn: '"Overflow (of what?)" governs the Genitive singular ending -А.',
+  },
+  {
+    id: 'case-5',
+    lemmaRu: 'мир (м.р.)',
+    lemmaEn: 'world (masc.)',
+    caseNameRu: 'Дательный падеж (Дат. п.)',
+    caseNameEn: 'Dative Case',
+    questionRu: 'Кому? Чему?',
+    sentenceWithBlank: 'Вы — свет ____. Не может укрыться город, стоящий на верху горы.',
+    enTranslation: 'You are the light of/for the world.',
+    verseRef: 'Матфея 5:14',
+    correctForm: 'ми́ру',
+    options: ['ми́ру', 'ми́ром', 'ми́ре', 'ми́ры'],
+    clueRu: 'В библейском русском «свет (кому? чему?) ми́ру» выражает предназначение через Дательный падеж (-У).',
+    clueEn: 'Biblical Russian uses the Dative case "свет ми́ру" (light unto the world) with ending -У.',
+  },
+  {
+    id: 'case-6',
+    lemmaRu: 'истина (ж.р.)',
+    lemmaEn: 'truth (fem.)',
+    caseNameRu: 'Винительный падеж (Вин. п.)',
+    caseNameEn: 'Accusative Case',
+    questionRu: 'Кого? Что?',
+    sentenceWithBlank: 'И познаете ____, и истина сделает вас свободными.',
+    enTranslation: 'And you will know the truth, and the truth will set you free.',
+    verseRef: 'Иоанна 8:32',
+    correctForm: 'и́стину',
+    options: ['и́стину', 'и́стина', 'и́стине', 'и́стиной'],
+    clueRu: 'Прямое дополнение при глаголе «познаете (что?)» ставится в Винительный падеж (-У).',
+    clueEn: 'Direct object of "you will know (what?)" takes the Accusative feminine ending -У.',
+  },
+  {
+    id: 'case-7',
+    lemmaRu: 'слово (ср.р.)',
+    lemmaEn: 'word (neut.)',
+    caseNameRu: 'Дательный падеж (Дат. п.)',
+    caseNameEn: 'Dative Case',
+    questionRu: 'По чему?',
+    sentenceWithBlank: 'По ____ Твоему закину сеть.',
+    enTranslation: 'At Your word I will let down the nets.',
+    verseRef: 'Луки 5:5',
+    correctForm: 'сло́ву',
+    options: ['сло́ву', 'сло́вом', 'сло́ва', 'сло́ве'],
+    clueRu: 'Предлог «ПО (чему?)» в значении согласия и основания всегда требует Дательного падежа (-У).',
+    clueEn: 'Preposition "ПО (according to what?)" governs the Dative case ending -У.',
+  },
+  {
+    id: 'case-8',
+    lemmaRu: 'хлеб (м.р.)',
+    lemmaEn: 'bread (masc.)',
+    caseNameRu: 'Творительный падеж (Тв. п.)',
+    caseNameEn: 'Instrumental Case',
+    questionRu: 'Чем?',
+    sentenceWithBlank: 'Не ____ одним будет жить человек, но всяким словом Божиим.',
+    enTranslation: 'Man shall not live by bread alone, but by every word of God.',
+    verseRef: 'Матфея 4:4',
+    correctForm: 'хле́бом',
+    options: ['хле́бом', 'хле́ба', 'хле́бу', 'хле́бе'],
+    clueRu: '«Жить (чем?)» — источник и средство жизни выражаются Творительным падежом (-ОМ).',
+    clueEn: '"Live (by what means?)" takes the Instrumental masculine ending -ОМ.',
+  },
+  {
+    id: 'case-9',
+    lemmaRu: 'гора (ж.р.)',
+    lemmaEn: 'mountain (fem.)',
+    caseNameRu: 'Винительный падеж движения (Вин. п.)',
+    caseNameEn: 'Accusative of Motion',
+    questionRu: 'Куда? На что?',
+    sentenceWithBlank: 'Увидев народ, Он взошёл на ____.',
+    enTranslation: 'Seeing the crowds, He went up on the mountain.',
+    verseRef: 'Матфея 5:1',
+    correctForm: 'го́ру',
+    options: ['го́ру', 'горе́', 'горо́й', 'го́ры'],
+    clueRu: 'Движение «взошёл НА (куда? на что?)» требует Винительного падежа (-У) со сдвигом ударения на корень: го́ру.',
+    clueEn: 'Motion "went up ONTO (where to?)" takes Accusative (-У) with stress shifting to the stem: го́ру.',
+  },
+  {
+    id: 'case-10',
+    lemmaRu: 'благодать (ж.р., 3-е скл.)',
+    lemmaEn: 'grace (fem. 3rd decl.)',
+    caseNameRu: 'Творительный падеж (Тв. п.)',
+    caseNameEn: 'Instrumental Case',
+    questionRu: 'Чем?',
+    sentenceWithBlank: 'Ибо ____ вы спасены через веру.',
+    enTranslation: 'For by grace you have been saved through faith.',
+    verseRef: 'Ефесянам 2:8',
+    correctForm: 'благода́тью',
+    options: ['благода́тью', 'благода́ти', 'благода́ть', 'благода́тям'],
+    clueRu: 'Существительные женского рода на -Ь в Творительном падеже имеют окончание -ЬЮ.',
+    clueEn: 'Feminine 3rd-declension nouns ending in -Ь take -ЬЮ in the Instrumental case.',
+  },
+];
+
+export const CHRONICLE_TIMELINE_CHALLENGES: ChronicleTimelineChallenge[] = [
+  {
+    id: 'chron-genesis',
+    themeRu: 'От Сотворения мира до Завета с Авраамом',
+    themeEn: 'From Creation to the Abrahamic Covenant',
+    events: [
+      {
+        order: 1,
+        titleRu: 'Да будет свет!',
+        titleEn: 'Let There Be Light!',
+        snippetRu: 'В начале сотворил Бог небо и землю... И сказал Бог: да будет свет.',
+        ref: 'Бытие 1:1–3',
+      },
+      {
+        order: 2,
+        titleRu: 'Насаждение сада в Эдеме',
+        titleEn: 'Planting of the Garden of Eden',
+        snippetRu: 'И насадил Господь Бог рай в Эдеме на востоке и поместил там человека.',
+        ref: 'Бытие 2:8',
+      },
+      {
+        order: 3,
+        titleRu: 'Ковчег Ноя и радуга Завета',
+        titleEn: "Noah's Ark & Rainbow Covenant",
+        snippetRu: 'Я полагаю радугу Мою в облаке, чтоб она была знамением завета.',
+        ref: 'Бытие 9:13',
+      },
+      {
+        order: 4,
+        titleRu: 'Призвание Авраама из Харрана',
+        titleEn: 'Call of Abraham',
+        snippetRu: 'Пойди из земли твоей... в землю, которую Я укажу тебе.',
+        ref: 'Бытие 12:1',
+      },
+    ],
+  },
+  {
+    id: 'chron-exodus',
+    themeRu: 'Исход и путь к Земле Обетованной',
+    themeEn: 'The Exodus to the Promised Land',
+    events: [
+      {
+        order: 1,
+        titleRu: 'Неопалимая купина у горы Хорив',
+        titleEn: 'The Burning Bush at Horeb',
+        snippetRu: 'Куст горит огнём, но куст не сгорает.',
+        ref: 'Исход 3:2',
+      },
+      {
+        order: 2,
+        titleRu: 'Переход через Чермное море',
+        titleEn: 'Crossing the Red Sea',
+        snippetRu: 'И пошли сыны Израилевы среди моря по суше: воды же были им стеною.',
+        ref: 'Исход 14:22',
+      },
+      {
+        order: 3,
+        titleRu: 'Дарование Десяти Заповедей на Синае',
+        titleEn: 'Ten Commandments on Mount Sinai',
+        snippetRu: 'Господь сошёл на гору Синай... и изрёк Бог все слова сии.',
+        ref: 'Исход 19:20; 20:1',
+      },
+      {
+        order: 4,
+        titleRu: 'Падение стен Иерихона при Иисусе Навине',
+        titleEn: 'Walls of Jericho Fall under Joshua',
+        snippetRu: 'Народ воскликнул громким голосом, и обрушилась стена города.',
+        ref: 'Иисус Навин 6:19',
+      },
+    ],
+  },
+  {
+    id: 'chron-kings',
+    themeRu: 'Эпоха Царей и Пророков',
+    themeEn: 'Era of Kings & Prophets',
+    events: [
+      {
+        order: 1,
+        titleRu: 'Победа юного Давида над Голиафом',
+        titleEn: 'David Defeats Goliath',
+        snippetRu: 'Ты идёшь против меня с мечом и копьём, а я иду во имя Господа Саваофа.',
+        ref: '1 Царств 17:45',
+      },
+      {
+        order: 2,
+        titleRu: 'Освящение Храма царём Соломоном',
+        titleEn: 'Solomon Dedicates the Temple',
+        snippetRu: 'Слава Господня наполнила храм Господень.',
+        ref: '3 Царств 8:11',
+      },
+      {
+        order: 3,
+        titleRu: 'Молитва Илии и огонь с неба на горе Кармил',
+        titleEn: 'Elijah on Mount Carmel',
+        snippetRu: 'И ниспал огонь Господень и пожрал всесожжение и дрова и камни.',
+        ref: '3 Царств 18:38',
+      },
+      {
+        order: 4,
+        titleRu: 'Возвращение из плена и восстановление стен при Неемии',
+        titleEn: 'Nehemiah Rebuilds the Walls of Jerusalem',
+        snippetRu: 'Стена была совершена в пятьдесят два дня.',
+        ref: 'Неемия 6:15',
+      },
+    ],
+  },
+  {
+    id: 'chron-gospels',
+    themeRu: 'Земной путь Господа Иисуса Христа',
+    themeEn: 'Earthly Ministry of Jesus Christ',
+    events: [
+      {
+        order: 1,
+        titleRu: 'Рождество в Вифлееме и песнь ангелов',
+        titleEn: 'Nativity in Bethlehem',
+        snippetRu: 'Слава в вышних Богу, и на земле мир, в человеках благоволение!',
+        ref: 'Луки 2:14',
+      },
+      {
+        order: 2,
+        titleRu: 'Крещение в Иордане',
+        titleEn: 'Baptism in the Jordan River',
+        snippetRu: 'Сей есть Сын Мой Возлюбленный, в Котором Моё благоволение.',
+        ref: 'Матфея 3:17',
+      },
+      {
+        order: 3,
+        titleRu: 'Нагорная проповедь о блаженствах',
+        titleEn: 'Sermon on the Mount',
+        snippetRu: 'Блаженны чистые сердцем, ибо они Бога узрят.',
+        ref: 'Матфея 5:8',
+      },
+      {
+        order: 4,
+        titleRu: 'Славное Воскресение: «Его нет здесь — Он воскрес!»',
+        titleEn: 'The Resurrection Morning',
+        snippetRu: 'Что вы ищете живого между мёртвыми? Его нет здесь: Он воскрес.',
+        ref: 'Луки 24:5–6',
+      },
+    ],
+  },
+  {
+    id: 'chron-acts',
+    themeRu: 'Рождение Церкви и миссия Апостолов',
+    themeEn: 'Birth of the Church & Apostolic Mission',
+    events: [
+      {
+        order: 1,
+        titleRu: 'Сошествие Святого Духа в день Пятидесятницы',
+        titleEn: 'Day of Pentecost in Jerusalem',
+        snippetRu: 'И исполнились все Духа Святого, и начали говорить на иных языках.',
+        ref: 'Деяния 2:4',
+      },
+      {
+        order: 2,
+        titleRu: 'Обращение Савла на пути в Дамаск',
+        titleEn: 'Conversion of Saul on the Road to Damascus',
+        snippetRu: 'Внезапно осиял его свет с неба.',
+        ref: 'Деяния 9:3',
+      },
+      {
+        order: 3,
+        titleRu: 'Речь апостола Павла в Афинском Ареопаге',
+        titleEn: "Paul's Address at the Areopagus in Athens",
+        snippetRu: 'Бог, сотворивший мир и всё, что в нём... недалеко от каждого из нас.',
+        ref: 'Деяния 17:24, 27',
+      },
+      {
+        order: 4,
+        titleRu: 'Видение нового неба и новой земли на Патмосе',
+        titleEn: 'New Heaven & New Earth in Revelation',
+        snippetRu: 'Се, творю всё новое... И отрёт Бог всякую слезу с очей их.',
+        ref: 'Откровение 21:4–5',
+      },
+    ],
+  },
+];
+
+export const PARABLE_RIDDLE_CHALLENGES: ParableRiddleChallenge[] = [
+  {
+    id: 'par-salt',
+    metaphorRu: '«Соль земли́»',
+    metaphorEn: '"Salt of the Earth"',
+    riddleRu: 'В древности она хранила пищу от порчи и придавала ей вкус. Кем назвал Иисус Своих учеников в Нагорной проповеди?',
+    riddleEn: 'In antiquity it preserved food from decay and gave flavor. What does this metaphor signify for disciples?',
+    verseQuoteRu: 'Вы — соль земли́. Если же соль потеряет силу, то чем сделаешь её солёною?',
+    verseRef: 'Матфея 5:13',
+    correctMeaningRu: 'Призвание хранить мир от нравственного распада и нести духовную чистоту',
+    correctMeaningEn: 'Preserving the world from moral decay through faithful, pure witness',
+    optionsRu: [
+      'Призвание хранить мир от нравственного распада и нести духовную чистоту',
+      'Богатство и торговля на берегах Мёртвого моря',
+      'Скрытая жизнь вдали от общества и людей',
+      'Строгое соблюдение кулинарных обычаев древности',
+    ],
+    optionsEn: [
+      'Preserving the world from moral decay through faithful, pure witness',
+      'Material wealth gathered from Dead Sea trade',
+      'A hidden monastic life isolated from society',
+      'Observing ancient culinary customs',
+    ],
+    clueRu: 'Соль мала по объёму, но изменяет и сохраняет всё, к чему прикасается.',
+    clueEn: 'Salt is small in quantity yet transforms and preserves everything it touches.',
+  },
+  {
+    id: 'par-mustard',
+    metaphorRu: '«Го́рчичное зерно́»',
+    metaphorEn: '"The Mustard Seed"',
+    riddleRu: 'Оно меньше всех семян на поле, но, когда вырастает, становится деревом, в ветвях которого укрываются птицы небесные.',
+    riddleEn: 'Smallest of garden seeds, yet when full-grown it becomes a tree where birds of the air nest.',
+    verseQuoteRu: 'Царство Небесное подобно зе́рну горчи́чному, которое человек взял и посеял на поле своём.',
+    verseRef: 'Матфея 13:31–32',
+    correctMeaningRu: 'Великий рост Царства Божия и живой веры из самого малого и незаметного начала',
+    correctMeaningEn: 'Mighty growth of God’s Kingdom and living faith from humble beginnings',
+    optionsRu: [
+      'Великий рост Царства Божия и живой веры из самого малого и незаметного начала',
+      'Необходимость сеять только в каменистую почву',
+      'Горький вкус испытаний и скорбей в жизни',
+      'Быстрое увядание земной славы',
+    ],
+    optionsEn: [
+      'Mighty growth of God’s Kingdom and living faith from humble beginnings',
+      'Sowing grain only on rocky soil',
+      'The bitter taste of earthly trials',
+      'The rapid fading of worldly fame',
+    ],
+    clueRu: 'Контраст между крошечным семенем в начале и раскидистым деревом в итоге.',
+    clueEn: 'Contrast between the tiny seed at the start and the sheltering tree at the end.',
+  },
+  {
+    id: 'par-pearl',
+    metaphorRu: '«Драгоце́нная жемчу́жина»',
+    metaphorEn: '"Pearl of Great Price"',
+    riddleRu: 'Купец искал красивые жемчужины и, найдя одну драгоценную, пошёл и продал всё, что имел, и купил её.',
+    riddleEn: 'A merchant seeking fine pearls found one of supreme value, sold all he had, and bought it.',
+    verseQuoteRu: 'Ещё подобно Царство Небесное купцу, ищущему хороших жемчужин.',
+    verseRef: 'Матфея 13:45–46',
+    correctMeaningRu: 'Высшая ценность Царства Божия, ради которой человек с радостью оставляет всё второстепенное',
+    correctMeaningEn: 'The supreme worth of God’s Kingdom, surpassing every earthly possession',
+    optionsRu: [
+      'Высшая ценность Царства Божия, ради которой человек с радостью оставляет всё второстепенное',
+      'Совет вкладывать серебро в морскую торговлю',
+      'Украшение царских одежд в древнем мире',
+      'Тайна, которую невозможно найти человеку',
+    ],
+    optionsEn: [
+      'The supreme worth of God’s Kingdom, surpassing every earthly possession',
+      'Advice on investing silver in maritime commerce',
+      'Ornamentation of royal garments in antiquity',
+      'A mystery impossible for humanity to discover',
+    ],
+    clueRu: 'Когда находишь главное сокровище жизни, всё остальное теряет прежнюю цену.',
+    clueEn: 'Once the ultimate treasure of life is found, everything else pales in comparison.',
+  },
+  {
+    id: 'par-sower',
+    metaphorRu: '«Се́ятель и до́брая земля́»',
+    metaphorEn: '"The Sower & Good Soil"',
+    riddleRu: 'Одно и то же чистое семя упало при дороге, на камень, в терние и на добрую почву — и дало плод в сто крат.',
+    riddleEn: 'The exact same seed fell along the path, on rock, among thorns, and on good soil yielding a hundredfold.',
+    verseQuoteRu: 'А упавшее на добрую землю — это те, которые, услышав слово, хранят его в добром и чистом сердце.',
+    verseRef: 'Луки 8:15',
+    correctMeaningRu: 'Разное состояние человеческого сердца, принимающего или заглушающего Слово Божие',
+    correctMeaningEn: 'Different conditions of the human heart receiving or choking God’s Word',
+    optionsRu: [
+      'Разное состояние человеческого сердца, принимающего или заглушающего Слово Божие',
+      'Различие между сортами пшеницы и ячменя в Галилее',
+      'Зависимость урожая только от дождей и ветра',
+      'Сравнение земледельцев и пастухов',
+    ],
+    optionsEn: [
+      'Different conditions of the human heart receiving or choking God’s Word',
+      'Botanical differences between Galilean wheat and barley',
+      'Dependence of harvest solely on seasonal wind',
+      'Comparison between farmers and shepherds',
+    ],
+    clueRu: 'Семя — это Слово Божие, а четыре вида почвы — четыре отклика сердца.',
+    clueEn: 'The seed is the Word of God, and the four soils are four responses of the heart.',
+  },
+  {
+    id: 'par-house-rock',
+    metaphorRu: '«Дом на ка́мне»',
+    metaphorEn: '"House Built on the Rock"',
+    riddleRu: 'Пошёл дождь, разлились реки, подули ветры и устремились на тот дом — и он не упал.',
+    riddleEn: 'The rain fell, the floods came, and the winds blew and beat on that house, yet it did not fall.',
+    verseQuoteRu: 'Всякого, кто слушает слова Мои сии и исполняет их, уподоблю мужу благоразумному, который построил дом свой на ка́мне.',
+    verseRef: 'Матфея 7:24–25',
+    correctMeaningRu: 'Жизнь, основанная не только на слушании, но и на деятельном исполнении слов Христа',
+    correctMeaningEn: 'A life anchored not merely in hearing, but in actively practicing Christ’s words',
+    optionsRu: [
+      'Жизнь, основанная не только на слушании, но и на деятельном исполнении слов Христа',
+      'Строительство крепостей в горной Иудее',
+      'Отказ от путешествий во время зимних бурь',
+      'Умение предсказывать погоду по облакам',
+    ],
+    optionsEn: [
+      'A life anchored not merely in hearing, but in actively practicing Christ’s words',
+      'Architectural stone masonry in highland Judea',
+      'Avoiding travel during winter tempests',
+      'Predicting weather patterns from clouds',
+    ],
+    clueRu: 'Оба строителя слышали Слово, но только один воплотил его в деле.',
+    clueEn: 'Both builders heard the Word, but only one put it into practice.',
+  },
+  {
+    id: 'par-vine',
+    metaphorRu: '«И́стинная виногра́дная лоза́»',
+    metaphorEn: '"The True Vine & Branches"',
+    riddleRu: 'Как ветвь не может приносить плода сама собою, если не будет на стволе, так и ученик без живой связи с Учителем.',
+    riddleEn: 'Just as a branch cannot bear fruit by itself unless it abides in the trunk, so is the disciple.',
+    verseQuoteRu: 'Я есмь лоза́, а вы — ве́тви; кто пребывает во Мне, и Я в нём, тот приносит много плода.',
+    verseRef: 'Иоанна 15:5',
+    correctMeaningRu: 'Непрерывное духовное единение со Христом как единственный источник духовного плода',
+    correctMeaningEn: 'Abiding in living communion with Christ as the source of all spiritual fruit',
+    optionsRu: [
+      'Непрерывное духовное единение со Христом как единственный источник духовного плода',
+      'Традиция сбора винограда в осенние праздники',
+      'Внешняя принадлежность к общине без внутренней веры',
+      'Соревнование ветвей за солнечный свет',
+    ],
+    optionsEn: [
+      'Abiding in living communion with Christ as the source of all spiritual fruit',
+      'Autumn grape harvesting customs',
+      'External membership without inward faith',
+      'Branches competing for sunlight',
+    ],
+    clueRu: 'Ключевое русское слово этой притчи — «пребыва́ть» (оставаться в живом союзе).',
+    clueEn: 'The key Russian verb in this parable is "пребыва́ть" (to abide/remain connected).',
+  },
+];
+

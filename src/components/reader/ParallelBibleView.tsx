@@ -2023,7 +2023,7 @@ export const ParallelBibleView: React.FC = () => {
                   <article
                     id={`bible-verse-${v.verse}`}
                     key={v.verse}
-                    className={`rounded-2xl border p-4 sm:p-5 space-y-3 transition ${
+                    className={`rounded-2xl border p-4 sm:p-5 space-y-3.5 transition ${
                       isJumpHighlighted
                         ? 'border-[#D98A2B] ring-2 ring-[#D98A2B]/45 bg-[#FEF7E2]/70 dark:bg-[#2B2414]/70'
                         : isSpeaking
@@ -2036,456 +2036,489 @@ export const ParallelBibleView: React.FC = () => {
                     }`}
                   >
                     <div className={verseColumnsClass}>
-                  {/* Primary Russian Column with Karaoke Highlighting & Optional Phonetics */}
-                  <div className="flex items-start gap-2.5">
-                    <span className="text-xs font-mono font-bold text-[#2D6A4F] dark:text-[#66BA93] pt-1.5 tabular-nums w-6 shrink-0">
-                      {v.verse}
-                    </span>
-                    <div className="flex-1 space-y-1">
-                      <p
-                        className="leading-[1.65]"
-                        style={{
-                          fontSize: `${settings.ruFontSize}px`,
-                          fontFamily: getFontCssFamily(settings.ruFontFamily, 'serif'),
-                        }}
-                      >
-                        {(() => {
-                          const stressedList = settings.showStressMarks
-                            ? stressSentenceTokens(v.ruTokens)
-                            : null;
-                          return v.ruTokens.map((tok, tIdx) => {
-                            const wordText = stressedList ? stressedList[tIdx] : stripStress(tok.clean);
-                            const isActiveKaraoke = isSpeaking && activeWordIdx === tIdx;
-                            const isScholarMatch =
-                              scholarMode && tokenMatchesScholarHighlight(tok.clean, scholarHighlightLemma);
-                            const isKnownDimmed =
-                              dimKnownWords &&
-                              !isActiveKaraoke &&
-                              !isScholarMatch &&
-                              isWordKnownByLearner(tok.clean, masteredSrsWords);
-                            const showSyllableParts = syllableMode || isActiveKaraoke;
-                            const syllableParts = showSyllableParts
-                              ? splitSyllablesWithStress(stressedList ? stressedList[tIdx] : wordText)
+                      {/* Primary Russian Column with Aligned Verse Badge, Translation Label & Karaoke Highlighting */}
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="inline-flex items-center gap-2">
+                            <span className="inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-lg bg-[#E9F5EE] dark:bg-[#162C21] text-xs font-mono font-bold text-[#2D6A4F] dark:text-[#66BA93] tabular-nums">
+                              {v.verse}
+                            </span>
+                            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93]">
+                              {settings.ruTranslation}
+                            </span>
+                          </div>
+                          {isSpeaking && (
+                            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56]">
+                              {speakingSlow ? '0.7× Audio' : 'Audio'}
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          className="leading-[1.68] text-[#222B24] dark:text-[#F2EFE9]"
+                          style={{
+                            fontSize: `${settings.ruFontSize}px`,
+                            fontFamily: getFontCssFamily(settings.ruFontFamily, 'serif'),
+                          }}
+                        >
+                          {(() => {
+                            const stressedList = settings.showStressMarks
+                              ? stressSentenceTokens(v.ruTokens)
                               : null;
-                            return (
-                              <React.Fragment key={`${tIdx}-${tok.clean}`}>
-                                <span className="whitespace-nowrap">
-                                  {tok.leadingPunct}
-                                  {tok.clean ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        playTapSound();
-                                        recordWordLookup({
-                                          word: tok.clean,
-                                          stressed: stressedList ? stressedList[tIdx] : tok.clean,
-                                          verseRef: formatVerseRef(v.book, v.chapter, v.verse, 'en'),
-                                          hint: v.parallelText.slice(0, 75),
-                                          strongs: tok.strongs,
-                                        });
-                                        if (scholarMode) {
-                                          setScholarVerse(v);
-                                          setScholarToken(tok);
-                                          setScholarOriginalToken(null);
-                                          setScholarHighlightLemma(normalizeRussianToken(tok.clean));
-                                          openScholarPanel('root');
-                                        } else {
-                                          setInspected({token: tok, verse: v});
-                                        }
-                                      }}
-                                      className={`inline rounded px-0.5 -mx-0.5 transition cursor-pointer ${
-                                        isActiveKaraoke
-                                          ? 'bg-[#D98A2B]/25 text-[#1D4835] dark:text-[#F6D58E] font-semibold'
-                                          : isScholarMatch
-                                          ? 'bg-[#FCE8B2] dark:bg-[#4A3815] text-[#222B24] dark:text-[#FFF2CC] font-semibold'
-                                          : isKnownDimmed
-                                          ? 'opacity-30 hover:opacity-100 hover:bg-[#E9F5EE] dark:hover:bg-[#193326]'
-                                          : 'hover:bg-[#E9F5EE] dark:hover:bg-[#193326] hover:text-[#2D6A4F] dark:hover:text-[#7AD4A6]'
-                                      }`}
-                                    >
-                                      {syllableParts ? (
-                                        syllableParts.map((part, pIdx) => (
-                                          <React.Fragment key={pIdx}>
-                                            {pIdx > 0 && syllableMode && (
-                                              <span className="opacity-35 select-none">·</span>
-                                            )}
-                                            <span
-                                              className={
-                                                part.isStressed
-                                                  ? 'underline decoration-[#D98A2B] decoration-2 underline-offset-4 text-[#9A5E14] dark:text-[#F6C86E] font-bold'
-                                                  : ''
-                                              }
-                                            >
-                                              {part.text}
-                                            </span>
-                                          </React.Fragment>
-                                        ))
-                                      ) : (
-                                        wordText
-                                      )}
-                                    </button>
-                                  ) : null}
-                                  {tok.trailingPunct}
-                                </span>{' '}
-                              </React.Fragment>
-                            );
-                          });
-                        })()}
-                      </p>
-                      {settings.showPhonetics && (
-                        <p className="text-xs text-[#2D6A4F] dark:text-[#66BA93]">
-                          {transliterateRussian(v.ruText)}
+                            return v.ruTokens.map((tok, tIdx) => {
+                              const wordText = stressedList ? stressedList[tIdx] : stripStress(tok.clean);
+                              const isActiveKaraoke = isSpeaking && activeWordIdx === tIdx;
+                              const isScholarMatch =
+                                scholarMode && tokenMatchesScholarHighlight(tok.clean, scholarHighlightLemma);
+                              const isKnownDimmed =
+                                dimKnownWords &&
+                                !isActiveKaraoke &&
+                                !isScholarMatch &&
+                                isWordKnownByLearner(tok.clean, masteredSrsWords);
+                              const showSyllableParts = syllableMode || isActiveKaraoke;
+                              const syllableParts = showSyllableParts
+                                ? splitSyllablesWithStress(stressedList ? stressedList[tIdx] : wordText)
+                                : null;
+                              return (
+                                <React.Fragment key={`${tIdx}-${tok.clean}`}>
+                                  <span className="whitespace-nowrap">
+                                    {tok.leadingPunct}
+                                    {tok.clean ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          playTapSound();
+                                          recordWordLookup({
+                                            word: tok.clean,
+                                            stressed: stressedList ? stressedList[tIdx] : tok.clean,
+                                            verseRef: formatVerseRef(v.book, v.chapter, v.verse, 'en'),
+                                            hint: v.parallelText.slice(0, 75),
+                                            strongs: tok.strongs,
+                                          });
+                                          if (scholarMode) {
+                                            setScholarVerse(v);
+                                            setScholarToken(tok);
+                                            setScholarOriginalToken(null);
+                                            setScholarHighlightLemma(normalizeRussianToken(tok.clean));
+                                            openScholarPanel('root');
+                                          } else {
+                                            setInspected({token: tok, verse: v});
+                                          }
+                                        }}
+                                        className={`inline rounded px-0.5 -mx-0.5 transition cursor-pointer ${
+                                          isActiveKaraoke
+                                            ? 'bg-[#D98A2B]/25 text-[#1D4835] dark:text-[#F6D58E] font-semibold'
+                                            : isScholarMatch
+                                            ? 'bg-[#FCE8B2] dark:bg-[#4A3815] text-[#222B24] dark:text-[#FFF2CC] font-semibold'
+                                            : isKnownDimmed
+                                            ? 'opacity-30 hover:opacity-100 hover:bg-[#E9F5EE] dark:hover:bg-[#193326]'
+                                            : 'hover:bg-[#E9F5EE] dark:hover:bg-[#193326] hover:text-[#2D6A4F] dark:hover:text-[#7AD4A6]'
+                                        }`}
+                                      >
+                                        {syllableParts ? (
+                                          syllableParts.map((part, pIdx) => (
+                                            <React.Fragment key={pIdx}>
+                                              {pIdx > 0 && syllableMode && (
+                                                <span className="opacity-35 select-none">·</span>
+                                              )}
+                                              <span
+                                                className={
+                                                  part.isStressed
+                                                    ? 'underline decoration-[#D98A2B] decoration-2 underline-offset-4 text-[#9A5E14] dark:text-[#F6C86E] font-bold'
+                                                    : ''
+                                                }
+                                              >
+                                                {part.text}
+                                              </span>
+                                            </React.Fragment>
+                                          ))
+                                        ) : (
+                                          wordText
+                                        )}
+                                      </button>
+                                    ) : null}
+                                    {tok.trailingPunct}
+                                  </span>{' '}
+                                </React.Fragment>
+                              );
+                            });
+                          })()}
                         </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Optional 2nd Russian Comparison Column with Word-Diff Highlighting */}
-                  {hasSecondRussian && (
-                    <div
-                      className={`text-[#3C463E] dark:text-[#CAD4CD] ${
-                        settings.readerMode === 'columns'
-                          ? 'lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
-                          : 'pl-8'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56] mb-1">
-                        <span>{settings.secondaryRuTranslation}</span>
-                        <span className="font-sans normal-case font-normal text-[#7D877E]">
-                          amber = wording difference
-                        </span>
+                        {settings.showPhonetics && (
+                          <p className="text-xs text-[#2D6A4F] dark:text-[#66BA93]">
+                            {transliterateRussian(v.ruText)}
+                          </p>
+                        )}
                       </div>
-                      <p
-                        className={`${settings.ruFontFamily === 'serif' ? 'font-serif' : 'font-sans'} leading-[1.6]`}
-                        style={{fontSize: `${Math.max(15, settings.ruFontSize - 2)}px`}}
-                      >
-                        {secondRuText
-                          ? diffRussianVerses(
-                              v.ruText,
-                              settings.showStressMarks ? applyStressToSentence(secondRuText) : stripStress(secondRuText)
-                            ).map((dt, dIdx) =>
-                              dt.changed ? (
-                                <span
-                                  key={dIdx}
-                                  className="bg-[#FDF2DF] dark:bg-[#2F2414] border-b border-[#D98A2B]/60 rounded px-0.5"
-                                >
-                                  {dt.word}
-                                </span>
-                              ) : (
-                                <React.Fragment key={dIdx}>{dt.word}</React.Fragment>
-                              )
-                            )
-                          : '—'}
-                      </p>
-                    </div>
-                  )}
 
-                  {/* Parallel Translation Column */}
-                  {hasParallelTranslation && (
-                    <div
-                      dir={v.parallelDir ?? 'ltr'}
-                      className={`text-[#4F5B52] dark:text-[#B1BDB4] ${
-                        settings.readerMode === 'columns'
-                          ? activeColsCount >= 3
-                            ? 'lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
-                            : 'md:border-l md:border-[#EFE7D4] dark:md:border-[#25312A] md:pl-5'
-                          : 'pl-8'
-                      }`}
-                      style={{
-                        fontSize: `${settings.parallelFontSize}px`,
-                        lineHeight: 1.65,
-                        fontFamily: getFontCssFamily(
-                          settings.parallelFontFamily,
-                          settings.parallelTranslation === 'CUV' || settings.parallelTranslation === 'CNV'
-                            ? 'cjk'
-                            : 'serif'
-                        ),
-                      }}
-                    >
-                      {hasThirdTranslation && (
-                        <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#8A7D65] dark:text-[#8E9B92] mb-0.5">
-                          {settings.parallelTranslation}
+                      {/* Optional 2nd Russian Comparison Column with Word-Diff Highlighting */}
+                      {hasSecondRussian && (
+                        <div
+                          className={`space-y-1.5 min-w-0 text-[#3C463E] dark:text-[#CAD4CD] ${
+                            settings.readerMode === 'columns'
+                              ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
+                              : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56]">
+                            <span>{settings.secondaryRuTranslation}</span>
+                            <span className="font-sans normal-case font-normal text-[11px] text-[#7D877E]">
+                              amber = wording difference
+                            </span>
+                          </div>
+                          <p
+                            className={`${settings.ruFontFamily === 'serif' ? 'font-serif' : 'font-sans'} leading-[1.65]`}
+                            style={{fontSize: `${Math.max(15, settings.ruFontSize - 2)}px`}}
+                          >
+                            {secondRuText
+                              ? diffRussianVerses(
+                                  v.ruText,
+                                  settings.showStressMarks ? applyStressToSentence(secondRuText) : stripStress(secondRuText)
+                                ).map((dt, dIdx) =>
+                                  dt.changed ? (
+                                    <span
+                                      key={dIdx}
+                                      className="bg-[#FDF2DF] dark:bg-[#2F2414] border-b border-[#D98A2B]/60 rounded px-0.5"
+                                    >
+                                      {dt.word}
+                                    </span>
+                                  ) : (
+                                    <React.Fragment key={dIdx}>{dt.word}</React.Fragment>
+                                  )
+                                )
+                              : '—'}
+                          </p>
                         </div>
                       )}
-                      {v.parallelText || '—'}
-                    </div>
-                  )}
 
-                  {/* Optional 3rd Language Parallel Column */}
-                  {hasThirdTranslation && (
-                    <div
-                      dir={thirdData?.dir ?? 'ltr'}
-                      className={`text-[#4F5B52] dark:text-[#B1BDB4] ${
-                        settings.readerMode === 'columns'
-                          ? 'lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
-                          : 'pl-8'
-                      }`}
-                      style={{
-                        fontSize: `${settings.thirdFontSize}px`,
-                        lineHeight: 1.65,
-                        fontFamily: getFontCssFamily(
-                          settings.thirdFontFamily,
-                          settings.thirdTranslation === 'CUV' || settings.thirdTranslation === 'CNV'
-                            ? 'cjk'
-                            : 'serif'
-                        ),
-                      }}
-                    >
-                      <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93] mb-0.5">
-                        {settings.thirdTranslation}
+                      {/* Parallel Translation Column */}
+                      {hasParallelTranslation && (
+                        <div
+                          dir={v.parallelDir ?? 'ltr'}
+                          className={`space-y-1 min-w-0 text-[#4F5B52] dark:text-[#B8C4BB] ${
+                            settings.readerMode === 'columns'
+                              ? activeColsCount >= 3
+                                ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
+                                : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] md:pt-0 md:border-t-0 md:border-l md:border-[#EFE7D4] dark:md:border-[#25312A] md:pl-5'
+                              : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029]'
+                          }`}
+                          style={{
+                            fontSize: `${settings.parallelFontSize}px`,
+                            lineHeight: 1.65,
+                            fontFamily: getFontCssFamily(
+                              settings.parallelFontFamily,
+                              settings.parallelTranslation === 'CUV' || settings.parallelTranslation === 'CNV'
+                                ? 'cjk'
+                                : 'serif'
+                            ),
+                          }}
+                        >
+                          <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#8A7D65] dark:text-[#8E9B92]">
+                            {settings.parallelTranslation}
+                          </div>
+                          <div>{v.parallelText || '—'}</div>
+                        </div>
+                      )}
+
+                      {/* Optional 3rd Language Parallel Column */}
+                      {hasThirdTranslation && (
+                        <div
+                          dir={thirdData?.dir ?? 'ltr'}
+                          className={`space-y-1 min-w-0 text-[#4F5B52] dark:text-[#B8C4BB] ${
+                            settings.readerMode === 'columns'
+                              ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
+                              : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029]'
+                          }`}
+                          style={{
+                            fontSize: `${settings.thirdFontSize}px`,
+                            lineHeight: 1.65,
+                            fontFamily: getFontCssFamily(
+                              settings.thirdFontFamily,
+                              settings.thirdTranslation === 'CUV' || settings.thirdTranslation === 'CNV'
+                                ? 'cjk'
+                                : 'serif'
+                            ),
+                          }}
+                        >
+                          <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93]">
+                            {settings.thirdTranslation}
+                          </div>
+                          <div>
+                            {thirdData?.text
+                              ? ALLOWED_RU_CODES.has(settings.thirdTranslation)
+                                ? settings.showStressMarks
+                                  ? applyStressToSentence(thirdData.text)
+                                  : stripStress(thirdData.text)
+                                : thirdData.text
+                              : '—'}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Original Hebrew (OT) / Koine Greek (NT) Strip when Pro Study Mode is ON */}
+                    {showOrigInCard && originalText && (
+                      <div className="p-3 rounded-xl bg-[#FDF4E2]/55 dark:bg-[#241E13]/75 border border-[#E7C675]/45 dark:border-[#5C471E]/55 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-[#9A5E14] dark:text-[#E7AD56]">
+                          <span>{originalCodeUsed || 'ORIG'}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              setScholarVerse(v);
+                              openScholarPanel('compare');
+                            }}
+                            title={t('scholar.tabCompare')}
+                            aria-label={t('scholar.tabCompare')}
+                            className="p-1 rounded-md text-[#2D6A4F] dark:text-[#66BA93] hover:bg-[#E9F5EE] dark:hover:bg-[#142A20] cursor-pointer shrink-0"
+                          >
+                            <Columns3 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <p
+                          dir={originalMeta.dir}
+                          className="font-serif text-base sm:text-lg leading-relaxed text-[#2A261F] dark:text-[#F4EFE6]"
+                        >
+                          {originalText.tokens.map((ot, oIdx) => {
+                            const isSelectedOrig =
+                              scholarVerse?.verse === v.verse &&
+                              scholarOriginalToken?.word === ot.word &&
+                              scholarOriginalToken?.strongs === ot.strongs;
+                            return (
+                              <React.Fragment key={oIdx}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    playTapSound();
+                                    setScholarVerse(v);
+                                    setScholarOriginalToken(ot);
+                                    setScholarToken(null);
+                                    openScholarPanel('root');
+                                  }}
+                                  title={
+                                    ot.morphLabel
+                                      ? `${ot.morphLabel} (${ot.morphCode})${ot.strongs ? ` · ${ot.strongs}` : ''}`
+                                      : ot.strongs || t('scholar.clickOriginalHint')
+                                  }
+                                  className={`inline rounded px-1 -mx-0.5 transition cursor-pointer ${
+                                    isSelectedOrig
+                                      ? 'bg-[#D98A2B]/35 text-[#1D4835] dark:text-[#FFE3A3] font-semibold ring-1 ring-[#D98A2B]/60'
+                                      : 'hover:bg-[#FCE8B2] dark:hover:bg-[#4A3815]'
+                                  }`}
+                                >
+                                  {ot.word}
+                                </button>{' '}
+                              </React.Fragment>
+                            );
+                          })}
+                        </p>
                       </div>
-                      {thirdData?.text
-                        ? ALLOWED_RU_CODES.has(settings.thirdTranslation)
-                          ? settings.showStressMarks
-                            ? applyStressToSentence(thirdData.text)
-                            : stripStress(thirdData.text)
-                          : thirdData.text
-                        : '—'}
-                    </div>
-                  )}
-                </div>
-
-                {/* Original Hebrew (OT) / Koine Greek (NT) Strip when Pro Study Mode is ON */}
-                {showOrigInCard && originalText && (
-                  <div className="ml-8 p-2.5 sm:p-3 rounded-xl bg-[#FDF4E2]/55 dark:bg-[#241E13]/75 border border-[#E7C675]/45 dark:border-[#5C471E]/55 space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-[#9A5E14] dark:text-[#E7AD56]">
-                      <span>{originalCodeUsed || 'ORIG'}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playTapSound();
-                          setScholarVerse(v);
-                          openScholarPanel('compare');
-                        }}
-                        title={t('scholar.tabCompare')}
-                        aria-label={t('scholar.tabCompare')}
-                        className="p-1 rounded-md text-[#2D6A4F] dark:text-[#66BA93] hover:bg-[#E9F5EE] dark:hover:bg-[#142A20] cursor-pointer shrink-0"
-                      >
-                        <Columns3 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <p
-                      dir={originalMeta.dir}
-                      className="font-serif text-base sm:text-lg leading-relaxed text-[#2A261F] dark:text-[#F4EFE6]"
-                    >
-                      {originalText.tokens.map((ot, oIdx) => {
-                        const isSelectedOrig =
-                          scholarVerse?.verse === v.verse &&
-                          scholarOriginalToken?.word === ot.word &&
-                          scholarOriginalToken?.strongs === ot.strongs;
-                        return (
-                          <React.Fragment key={oIdx}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                playTapSound();
-                                setScholarVerse(v);
-                                setScholarOriginalToken(ot);
-                                setScholarToken(null);
-                                openScholarPanel('root');
-                              }}
-                              title={
-                                ot.morphLabel
-                                  ? `${ot.morphLabel} (${ot.morphCode})${ot.strongs ? ` · ${ot.strongs}` : ''}`
-                                  : ot.strongs || t('scholar.clickOriginalHint')
-                              }
-                              className={`inline rounded px-1 -mx-0.5 transition cursor-pointer ${
-                                isSelectedOrig
-                                  ? 'bg-[#D98A2B]/35 text-[#1D4835] dark:text-[#FFE3A3] font-semibold ring-1 ring-[#D98A2B]/60'
-                                  : 'hover:bg-[#FCE8B2] dark:hover:bg-[#4A3815]'
-                              }`}
-                            >
-                              {ot.word}
-                            </button>{' '}
-                          </React.Fragment>
-                        );
-                      })}
-                    </p>
-                  </div>
-                )}
-
-                {/* Personal Note Display / Inline Editor */}
-                {ann?.note && !isEditingNote && (
-                  <div className="ml-8 px-3 py-2 rounded-xl bg-black/4 dark:bg-white/5 text-xs text-[#3F4A41] dark:text-[#D1DACF] flex items-start justify-between gap-2">
-                    <span>
-                      <strong className="text-[#2D6A4F] dark:text-[#66BA93]">Note:</strong> {ann.note}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingNoteKey(coordKey);
-                        setNoteDraft(ann.note || '');
-                      }}
-                      className="text-[11px] underline text-[#6B766C] shrink-0 cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                  </div>
-                )}
-
-                {isEditingNote && (
-                  <div className="ml-8 flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={noteDraft}
-                      onChange={(e) => setNoteDraft(e.target.value)}
-                      placeholder="Write a quiet reflection or Russian grammar note..."
-                      className="flex-1 px-3 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs"
-                      autoFocus
-                    />
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          saveVerseAnnotation({
-                            coordKey,
-                            book: v.book,
-                            chapter: v.chapter,
-                            verse: v.verse,
-                            note: noteDraft.trim(),
-                          });
-                          setEditingNoteKey(null);
-                        }}
-                        className="btn-primary text-xs py-1.5 px-3"
-                      >
-                        Save Note
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingNoteKey(null)}
-                        className="btn-secondary text-xs py-1.5 px-2.5"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Per-Verse Icon-Only Action Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F4EFE3] dark:border-[#222C26] pl-8 text-xs">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleSpeakVerse(v)}
-                      title={pickL(
-                        settings.uiLang,
-                        'Tap: normal · 2nd tap: slow (alternates)',
-                        '1-е нажатие: обычно · 2-е: медленно 0.7×',
-                        '第一次：常速 · 第二次：慢速 0.7×（交替）'
-                      )}
-                      aria-label={t('bible.listen')}
-                      className={`p-1.5 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer inline-flex items-center gap-1 ${
-                        isSpeaking
-                          ? speakingSlow
-                            ? 'text-[#C7791C] bg-[#FDF2DF] dark:bg-[#2E2414]'
-                            : 'text-[#2D6A4F] dark:text-[#66BA93] bg-[#E9F5EE] dark:bg-[#142A20]'
-                          : 'text-[#6B766C] dark:text-[#98A69C]'
-                      }`}
-                    >
-                      <Volume2 className="w-4 h-4" />
-                      {isSpeaking && speakingSlow && (
-                        <span className="text-[10px] font-mono font-bold">0.7×</span>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleCopyTrilingualVerse(v)}
-                      title={pickL(
-                        settings.uiLang,
-                        'Copy verse in 3 languages',
-                        'Копировать стих на 3 языках',
-                        '复制三语经文'
-                      )}
-                      aria-label="Copy verse in 3 languages"
-                      className={`p-1.5 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer ${
-                        copiedVerseNum === v.verse
-                          ? 'text-[#2D6A4F] dark:text-[#66BA93] bg-[#E9F5EE] dark:bg-[#142A20]'
-                          : 'text-[#6B766C] dark:text-[#98A69C]'
-                      }`}
-                    >
-                      {copiedVerseNum === v.verse ? (
-                        <Check className="w-4 h-4" />
-                      ) : (
-                        <Copy className="w-4 h-4" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playTapSound();
-                        setCardVerse(v);
-                      }}
-                      title={t('bible.card')}
-                      aria-label={t('bible.card')}
-                      className="p-1.5 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
-                    >
-                      <Share2 className="w-4 h-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={saved}
-                      onClick={() => {
-                        playCorrectSound();
-                        addOrUpdateSrsCard({
-                          id: srsId,
-                          type: 'verse',
-                          frontRu: v.ruText,
-                          backTranslation: v.parallelText,
-                          contextRef: formatVerseRef(v.book, v.chapter, v.verse, 'en'),
-                        });
-                      }}
-                      title={saved ? 'In SRS' : 'Save to SRS'}
-                      aria-label={saved ? 'In SRS' : 'Save to SRS'}
-                      className="p-1.5 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer disabled:text-[#2D6A4F] dark:disabled:text-[#66BA93]"
-                    >
-                      {saved ? <BookmarkCheck className="w-4 h-4" /> : <BookmarkPlus className="w-4 h-4" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleToggleThreeStyles(v)}
-                      title={isRuUi ? 'Сравнить 3 русских стиля: SYNOD ↔ NRT ↔ BTI' : 'Compare 3 Russian styles: SYNOD ↔ NRT ↔ BTI'}
-                      aria-label="Compare 3 Russian styles"
-                      className={`p-1.5 rounded-lg transition cursor-pointer inline-flex items-center gap-1 ${
-                        threeStyleVerseNum === v.verse
-                          ? 'bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F2C16B]'
-                          : 'text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
-                      }`}
-                    >
-                      <Layers className="w-4 h-4" />
-                    </button>
-
-                    {scholarMode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playTapSound();
-                          setScholarVerse(v);
-                          openScholarPanel('root');
-                        }}
-                        title="Strong's & Root"
-                        aria-label="Strong's & Root"
-                        className={`p-1.5 rounded-lg transition cursor-pointer ${
-                          isScholarSelected
-                            ? 'bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93]'
-                            : 'text-[#2D6A4F] dark:text-[#66BA93] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
-                        }`}
-                      >
-                        <GraduationCap className="w-4 h-4" />
-                      </button>
                     )}
-                  </div>
 
-                  {/* Pastel Color Highlights, Favorite & Personal Note */}
-                  <div className="flex items-center gap-1.5">
-                    {(['gold', 'green', 'sky'] as HighlightColor[]).map((color) => {
-                      const active = ann?.highlight === color;
-                      return (
+                    {/* Personal Note Display / Inline Editor */}
+                    {ann?.note && !isEditingNote && (
+                      <div className="px-3.5 py-2.5 rounded-xl bg-black/4 dark:bg-white/5 text-xs text-[#3F4A41] dark:text-[#D1DACF] flex items-start justify-between gap-2">
+                        <span>
+                          <strong className="text-[#2D6A4F] dark:text-[#66BA93]">Note:</strong> {ann.note}
+                        </span>
                         <button
-                          key={color}
+                          type="button"
+                          onClick={() => {
+                            setEditingNoteKey(coordKey);
+                            setNoteDraft(ann.note || '');
+                          }}
+                          className="text-[11px] underline text-[#6B766C] shrink-0 cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                      </div>
+                    )}
+
+                    {isEditingNote && (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={noteDraft}
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                          placeholder="Write a quiet reflection or Russian grammar note..."
+                          className="flex-1 px-3 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs"
+                          autoFocus
+                        />
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              saveVerseAnnotation({
+                                coordKey,
+                                book: v.book,
+                                chapter: v.chapter,
+                                verse: v.verse,
+                                note: noteDraft.trim(),
+                              });
+                              setEditingNoteKey(null);
+                            }}
+                            className="btn-primary text-xs py-1.5 px-3"
+                          >
+                            Save Note
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingNoteKey(null)}
+                            className="btn-secondary text-xs py-1.5 px-2.5"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Per-Verse Flush-Aligned Bottom Action Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#EFE7D4]/85 dark:border-[#243029] text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleSpeakVerse(v)}
+                          title={pickL(
+                            settings.uiLang,
+                            'Tap: normal · 2nd tap: slow (alternates)',
+                            '1-е нажатие: обычно · 2-е: медленно 0.7×',
+                            '第一次：常速 · 第二次：慢速 0.7×（交替）'
+                          )}
+                          aria-label={t('bible.listen')}
+                          className={`p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer inline-flex items-center gap-1 ${
+                            isSpeaking
+                              ? speakingSlow
+                                ? 'text-[#C7791C] bg-[#FDF2DF] dark:bg-[#2E2414]'
+                                : 'text-[#2D6A4F] dark:text-[#66BA93] bg-[#E9F5EE] dark:bg-[#142A20]'
+                              : 'text-[#6B766C] dark:text-[#98A69C]'
+                          }`}
+                        >
+                          <Volume2 className="w-4 h-4" />
+                          {isSpeaking && speakingSlow && (
+                            <span className="text-[10px] font-mono font-bold">0.7×</span>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleCopyTrilingualVerse(v)}
+                          title={pickL(
+                            settings.uiLang,
+                            'Copy verse in 3 languages',
+                            'Копировать стих на 3 языках',
+                            '复制三语经文'
+                          )}
+                          aria-label="Copy verse in 3 languages"
+                          className={`p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer ${
+                            copiedVerseNum === v.verse
+                              ? 'text-[#2D6A4F] dark:text-[#66BA93] bg-[#E9F5EE] dark:bg-[#142A20]'
+                              : 'text-[#6B766C] dark:text-[#98A69C]'
+                          }`}
+                        >
+                          {copiedVerseNum === v.verse ? (
+                            <Check className="w-4 h-4" />
+                          ) : (
+                            <Copy className="w-4 h-4" />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playTapSound();
+                            setCardVerse(v);
+                          }}
+                          title={t('bible.card')}
+                          aria-label={t('bible.card')}
+                          className="p-2 rounded-xl text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+                        >
+                          <Share2 className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={saved}
+                          onClick={() => {
+                            playCorrectSound();
+                            addOrUpdateSrsCard({
+                              id: srsId,
+                              type: 'verse',
+                              frontRu: v.ruText,
+                              backTranslation: v.parallelText,
+                              contextRef: formatVerseRef(v.book, v.chapter, v.verse, 'en'),
+                            });
+                          }}
+                          title={saved ? 'In SRS' : 'Save to SRS'}
+                          aria-label={saved ? 'In SRS' : 'Save to SRS'}
+                          className="p-2 rounded-xl text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer disabled:text-[#2D6A4F] dark:disabled:text-[#66BA93]"
+                        >
+                          {saved ? <BookmarkCheck className="w-4 h-4" /> : <BookmarkPlus className="w-4 h-4" />}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleThreeStyles(v)}
+                          title={isRuUi ? 'Сравнить 3 русских стиля: SYNOD ↔ NRT ↔ BTI' : 'Compare 3 Russian styles: SYNOD ↔ NRT ↔ BTI'}
+                          aria-label="Compare 3 Russian styles"
+                          className={`p-2 rounded-xl transition cursor-pointer inline-flex items-center gap-1 ${
+                            threeStyleVerseNum === v.verse
+                              ? 'bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F2C16B]'
+                              : 'text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
+                          }`}
+                        >
+                          <Layers className="w-4 h-4" />
+                        </button>
+
+                        {scholarMode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              setScholarVerse(v);
+                              openScholarPanel('root');
+                            }}
+                            title="Strong's & Root"
+                            aria-label="Strong's & Root"
+                            className={`p-2 rounded-xl transition cursor-pointer ${
+                              isScholarSelected
+                                ? 'bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93]'
+                                : 'text-[#2D6A4F] dark:text-[#66BA93] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
+                            }`}
+                          >
+                            <GraduationCap className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Pastel Color Highlights, Favorite & Personal Note */}
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#F7F1E4]/75 dark:bg-[#1A231E] border border-[#E7DEC9]/80 dark:border-[#2A3730]">
+                          {(['gold', 'green', 'sky'] as HighlightColor[]).map((color) => {
+                            const active = ann?.highlight === color;
+                            return (
+                              <button
+                                key={color}
+                                type="button"
+                                onClick={() => {
+                                  playTapSound();
+                                  saveVerseAnnotation({
+                                    coordKey,
+                                    book: v.book,
+                                    chapter: v.chapter,
+                                    verse: v.verse,
+                                    highlight: active ? null : color,
+                                  });
+                                }}
+                                title={`Highlight: ${HIGHLIGHT_STYLES[color].label}`}
+                                aria-label={`Highlight ${HIGHLIGHT_STYLES[color].label}`}
+                                className={`w-4 h-4 rounded-full ${HIGHLIGHT_STYLES[color].dot} transition cursor-pointer ${
+                                  active ? 'ring-2 ring-offset-1 ring-[#24211C] dark:ring-[#F3EFE6] scale-110' : 'opacity-70 hover:opacity-100'
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+
+                        <button
                           type="button"
                           onClick={() => {
                             playTapSound();
@@ -2494,64 +2527,43 @@ export const ParallelBibleView: React.FC = () => {
                               book: v.book,
                               chapter: v.chapter,
                               verse: v.verse,
-                              highlight: active ? null : color,
+                              favorite: !ann?.favorite,
                             });
                           }}
-                          title={`Highlight: ${HIGHLIGHT_STYLES[color].label}`}
-                          aria-label={`Highlight ${HIGHLIGHT_STYLES[color].label}`}
-                          className={`w-4 h-4 rounded-full ${HIGHLIGHT_STYLES[color].dot} transition cursor-pointer ${
-                            active ? 'ring-2 ring-offset-1 ring-[#24211C] dark:ring-[#F3EFE6] scale-110' : 'opacity-65 hover:opacity-100'
+                          className={`p-2 rounded-xl transition cursor-pointer ${
+                            ann?.favorite
+                              ? 'text-rose-500 bg-rose-500/10'
+                              : 'text-[#8C968E] hover:text-rose-500 hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
                           }`}
-                        />
-                      );
-                    })}
+                          title="Favorite verse"
+                          aria-label="Favorite verse"
+                        >
+                          <Heart className={`w-4 h-4 ${ann?.favorite ? 'fill-current' : ''}`} />
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playTapSound();
-                        saveVerseAnnotation({
-                          coordKey,
-                          book: v.book,
-                          chapter: v.chapter,
-                          verse: v.verse,
-                          favorite: !ann?.favorite,
-                        });
-                      }}
-                      className={`p-1 rounded-lg transition cursor-pointer ${
-                        ann?.favorite
-                          ? 'text-rose-500'
-                          : 'text-[#8C968E] hover:text-rose-500'
-                      }`}
-                      title="Favorite verse"
-                      aria-label="Favorite verse"
-                    >
-                      <Heart className={`w-3.5 h-3.5 ${ann?.favorite ? 'fill-current' : ''}`} />
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playTapSound();
+                            setEditingNoteKey(coordKey);
+                            setNoteDraft(ann?.note ?? '');
+                          }}
+                          className={`p-2 rounded-xl transition cursor-pointer ${
+                            ann?.note
+                              ? 'text-[#2D6A4F] dark:text-[#66BA93] bg-[#E9F5EE] dark:bg-[#142A20]'
+                              : 'text-[#8C968E] hover:text-[#2D6A4F] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
+                          }`}
+                          title="Add personal note"
+                          aria-label="Add personal note"
+                        >
+                          <NotebookPen className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playTapSound();
-                        setEditingNoteKey(coordKey);
-                        setNoteDraft(ann?.note ?? '');
-                      }}
-                      className={`p-1 rounded-lg transition cursor-pointer ${
-                        ann?.note
-                          ? 'text-[#2D6A4F] dark:text-[#66BA93]'
-                          : 'text-[#8C968E] hover:text-[#2D6A4F]'
-                      }`}
-                      title="Add personal note"
-                      aria-label="Add personal note"
-                    >
-                      <NotebookPen className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Inline 3-Style Russian Compare Drawer (SYNOD ↔ NRT ↔ BTI) */}
-                {threeStyleVerseNum === v.verse && (
-                  <div className="ml-8 p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7C675]/60 dark:border-[#4A3B1F] space-y-2.5 text-xs">
+                    {/* Inline 3-Style Russian Compare Drawer (SYNOD ↔ NRT ↔ BTI) */}
+                    {threeStyleVerseNum === v.verse && (
+                      <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7C675]/60 dark:border-[#4A3B1F] space-y-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold uppercase tracking-wider text-[10px] text-[#9A5E14] dark:text-[#F2C16B]">
                         {isRuUi

@@ -18,7 +18,10 @@ export type MiniGameId =
   | 'audio-cloze'
   | 'strongs-match'
   | 'blitz-60'
-  | 'survival-3';
+  | 'survival-3'
+  | 'case-architect'
+  | 'chronicle-timeline'
+  | 'parable-riddle';
 
 export interface ToughWordEntry {
   word: string;

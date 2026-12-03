@@ -3,11 +3,15 @@ import {
   ArrowLeft,
   BookOpen,
   Brain,
+  Clock,
+  Compass,
   Flame,
   GitBranch,
   Grid2X2,
   Headphones,
+  HelpCircle,
   Languages,
+  Layers,
   Mic,
   PenTool,
   Play,
@@ -57,6 +61,10 @@ const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
   Sparkles,
   Flame,
   Shield,
+  Layers,
+  Clock,
+  HelpCircle,
+  Compass,
 };
 
 function pickSampleVerses(count = 12): BibleVerseItem[] {
@@ -79,7 +87,8 @@ const DOMAIN_FILTERS: Array<'all' | BrainDomain> = ['all', 'memory', 'attention'
 const DIFFICULTIES: GameDifficulty[] = ['gentle', 'standard', 'scholar'];
 
 export const GameHubView: React.FC = () => {
-  const {gameStats, recordGameResult, profile, markDailyMixDone, t} = useApp();
+  const {gameStats, recordGameResult, profile, markDailyMixDone, settings, t} = useApp();
+  const isRu = settings.uiLang === 'ru';
   const [activeGame, setActiveGame] = useState<MiniGameId | null>(null);
   const [sessionSeed, setSessionSeed] = useState(0);
   const [activeVerses, setActiveVerses] = useState<BibleVerseItem[]>([]);
@@ -423,15 +432,22 @@ export const GameHubView: React.FC = () => {
                   </div>
                   <div className="text-right min-w-0">
                     <div className="text-xs font-semibold truncate" style={{color: game.accent}}>
-                      {game.brainDomainEn}
+                      {isRu ? game.skillRu : game.brainDomainEn}
                     </div>
                     <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] truncate">
                       {game.brainRegionEn}
                     </div>
                   </div>
                 </div>
-                <h3 className="font-serif text-lg font-bold">{game.titleEn}</h3>
-                <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed">{game.descEn}</p>
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="font-serif text-lg font-bold">{isRu ? game.titleRu : game.titleEn}</h3>
+                  <span className="text-xs font-medium text-[#6B766C] dark:text-[#98A69C] truncate">
+                    {isRu ? game.titleEn : game.titleRu}
+                  </span>
+                </div>
+                <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed">
+                  {isRu ? game.descRu : game.descEn}
+                </p>
                 <div className="flex items-start gap-1.5 text-[11px] text-[#556157] dark:text-[#A4B2A8] pt-0.5">
                   <Brain className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{color: game.accent}} />
                   <span>{game.cognitiveBenefitEn}</span>

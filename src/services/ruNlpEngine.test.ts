@@ -92,12 +92,15 @@ test('Russian NLP corpus index: pymorphy3 morph, SVD synonyms, Slavonic bridge, 
   assert.ok(fs.existsSync(mapGzPath));
   const mapPayload = JSON.parse(zlib.gunzipSync(fs.readFileSync(mapGzPath)).toString('utf8')) as BibleMapPayload;
   setBibleMapData(mapPayload);
-  assert.ok(mapPayload.places.length >= 45);
-  assert.equal(mapPayload.journeys.length, 4);
+  assert.ok(mapPayload.places.length >= 80);
+  assert.ok(mapPayload.journeys.length >= 4);
+  assert.ok(mapPayload.places.every((p) => p.total > 0), 'Every mapped Biblical location must have >= 1 Scripture mention');
   const jer = mapPayload.places.find((p) => p.id === 'jerusalem');
   const egy = mapPayload.places.find((p) => p.id === 'egypt');
   const eph = mapPayload.places.find((p) => p.id === 'ephesus');
+  const gaza = mapPayload.places.find((p) => p.id === 'gaza');
   assert.ok(jer && jer.total > 500 && jer.samples.length >= 10);
   assert.ok(egy && egy.total > 400);
   assert.ok(eph && eph.nt > 10 && eph.quiz !== null);
+  assert.ok(gaza && gaza.total >= 15);
 });

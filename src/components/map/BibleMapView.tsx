@@ -967,6 +967,68 @@ export const BibleMapView: React.FC = () => {
         )}
       </div>
 
+      {/* Interactive Gazetteer Directory of All Biblical Places */}
+      <section className="surface-card p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Compass className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93]" />
+            <h3 className="text-xs sm:text-sm font-bold text-[#222B24] dark:text-[#F4EFE6]">
+              {pickL(
+                lang,
+                `Complete Biblical Gazetteer (${filteredPlaces.length} of ${data.places.length} places)`,
+                `Полный библейский указатель мест (${filteredPlaces.length} из ${data.places.length})`,
+                `圣经地理全录（显示 ${filteredPlaces.length} / 共 ${data.places.length} 处）`
+              )}
+            </h3>
+          </div>
+          <span className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">
+            {pickL(
+              lang,
+              'Tap any place to fly directly on the map',
+              'Нажмите на любое место, чтобы перейти к нему на карте',
+              '点击任意地点即可在地图上定位'
+            )}
+          </span>
+        </div>
+
+        <div className="max-h-44 overflow-y-auto pr-1 flex flex-wrap gap-1.5">
+          {filteredPlaces.map((p) => {
+            const isSel = selectedPlace?.id === p.id;
+            const label = lang === 'ru' ? p.ruStressed : lang === 'zh' ? p.zh : p.en;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({
+                    mapSelectedPlaceId: p.id,
+                    mapVerseScope: 'all',
+                    mapSelectedBook: 0,
+                  });
+                  setShowAllRefsDrawer(false);
+                  mapRef.current?.flyTo([p.lat, p.lng], 7, {duration: 0.65});
+                }}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition inline-flex items-center gap-1.5 cursor-pointer border ${
+                  isSel
+                    ? 'bg-[#2D6A4F] text-white border-[#2D6A4F] shadow-xs font-semibold'
+                    : 'bg-[#FCF9F2] dark:bg-[#141A17] text-[#222B24] dark:text-[#E5ECE7] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F] dark:hover:border-[#66BA93]'
+                }`}
+              >
+                <span>{label}</span>
+                <span
+                  className={`text-[10px] font-mono ${
+                    isSel ? 'text-white/85' : 'text-[#6B766C] dark:text-[#98A69C]'
+                  }`}
+                >
+                  {p.total}×
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Full-Width Place Dossier & Spacious Key Verses Section Below the Map */}
       {selectedPlace && (
         <section className="surface-card p-5 sm:p-6 space-y-5">
