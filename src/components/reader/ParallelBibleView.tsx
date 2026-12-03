@@ -79,6 +79,7 @@ import {detectTextDirection, parseBollsVerseHtml} from '../../utils/htmlParser';
 import {
   formatMultiLangVerseCopy,
   formatMultiLangVerseCopyHtml,
+  resolveSelectedCopyCodes,
   resolveTrilingualCopyCodes,
 } from '../../utils/verseCopy';
 import {
@@ -807,11 +808,13 @@ export const ParallelBibleView: React.FC = () => {
 
   const handleCopyTrilingualVerse = async (v: BibleVerseItem) => {
     playTapSound();
-    const targetCodes = resolveTrilingualCopyCodes(
-      settings.ruTranslation,
-      settings.parallelTranslation,
-      settings.thirdTranslation
-    );
+    const targetCodes = resolveSelectedCopyCodes({
+      ruTranslation: settings.ruTranslation,
+      secondaryRuTranslation: settings.secondaryRuTranslation,
+      parallelTranslation: settings.parallelTranslation,
+      thirdTranslation: settings.thirdTranslation,
+    });
+    if (targetCodes.length === 0) return;
 
     const resolveKnownText = (code: string): string | null => {
       if (code === settings.ruTranslation) {
@@ -918,9 +921,15 @@ export const ParallelBibleView: React.FC = () => {
       notify(
         pickL(
           settings.uiLang,
-          'Copied verse in 3 languages',
-          'Стих скопирован на 3 языках',
-          '已复制三语经文'
+          entries.length > 1
+            ? `Copied verse (${entries.length} translations)`
+            : 'Copied verse',
+          entries.length > 1
+            ? `Стих скопирован (${entries.length} пер.)`
+            : 'Стих скопирован',
+          entries.length > 1
+            ? `已复制经文 (${entries.length} 译本)`
+            : '已复制经文'
         ),
         'success'
       );
@@ -997,10 +1006,10 @@ export const ParallelBibleView: React.FC = () => {
     settings.readerMode !== 'columns' || activeColsCount <= 1
       ? 'space-y-2.5'
       : activeColsCount >= 4
-        ? 'grid grid-cols-1 xl:grid-cols-4 gap-4'
+        ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'
         : activeColsCount === 3
-          ? 'grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5'
-          : 'grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6';
+          ? 'grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4 lg:gap-5'
+          : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 gap-4 md:gap-6';
 
   return (
     <div className={`space-y-5 ${focusMode ? 'max-w-4xl mx-auto' : ''}`}>
@@ -1222,22 +1231,28 @@ export const ParallelBibleView: React.FC = () => {
         {/* Secondary Compact Icon-Only Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EFE7D4] dark:border-[#25312A]">
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                updateSettings({readerMode: settings.readerMode === 'columns' ? 'stacked' : 'columns'});
-              }}
-              title={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
-              aria-label={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
-              className="btn-secondary p-2"
-            >
-              {settings.readerMode === 'columns' ? (
-                <Columns2 className="w-4 h-4" />
-              ) : (
-                <Rows2 className="w-4 h-4" />
-              )}
-            </button>
+            {activeColsCount > 1 && (
+              <div className="hidden md:inline-flex items-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    updateSettings({
+                      readerMode: settings.readerMode === 'columns' ? 'stacked' : 'columns',
+                    });
+                  }}
+                  title={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
+                  aria-label={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
+                  className="btn-secondary p-2"
+                >
+                  {settings.readerMode === 'columns' ? (
+                    <Columns2 className="w-4 h-4" />
+                  ) : (
+                    <Rows2 className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            )}
 
             <button
               type="button"
@@ -2266,9 +2281,7 @@ export const ParallelBibleView: React.FC = () => {
                         <div
                           className={`space-y-1.5 min-w-0 text-[#3C463E] dark:text-[#CAD4CD] ${
                             settings.readerMode === 'columns'
-                              ? activeColsCount >= 4
-                                ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] xl:pt-0 xl:border-t-0 xl:border-l xl:border-[#EFE7D4] dark:xl:border-[#25312A] xl:pl-4'
-                                : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
+                              ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] sm:pt-0 sm:border-t-0 sm:border-l sm:border-[#EFE7D4] dark:sm:border-[#25312A] sm:pl-4'
                               : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029]'
                           }`}
                         >
@@ -2309,11 +2322,7 @@ export const ParallelBibleView: React.FC = () => {
                           dir={v.parallelDir ?? 'ltr'}
                           className={`space-y-1 min-w-0 text-[#4F5B52] dark:text-[#B8C4BB] ${
                             settings.readerMode === 'columns'
-                              ? activeColsCount >= 4
-                                ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] xl:pt-0 xl:border-t-0 xl:border-l xl:border-[#EFE7D4] dark:xl:border-[#25312A] xl:pl-4'
-                                : activeColsCount === 3
-                                  ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
-                                  : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] md:pt-0 md:border-t-0 md:border-l md:border-[#EFE7D4] dark:md:border-[#25312A] md:pl-5'
+                              ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] sm:pt-0 sm:border-t-0 sm:border-l sm:border-[#EFE7D4] dark:sm:border-[#25312A] sm:pl-4'
                               : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029]'
                           }`}
                           style={{
@@ -2374,9 +2383,7 @@ export const ParallelBibleView: React.FC = () => {
                           dir={thirdData?.dir ?? 'ltr'}
                           className={`space-y-1 min-w-0 text-[#4F5B52] dark:text-[#B8C4BB] ${
                             settings.readerMode === 'columns'
-                              ? activeColsCount >= 4
-                                ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] xl:pt-0 xl:border-t-0 xl:border-l xl:border-[#EFE7D4] dark:xl:border-[#25312A] xl:pl-4'
-                                : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] lg:pt-0 lg:border-t-0 lg:border-l lg:border-[#EFE7D4] dark:lg:border-[#25312A] lg:pl-4'
+                              ? 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029] sm:pt-0 sm:border-t-0 sm:border-l sm:border-[#EFE7D4] dark:sm:border-[#25312A] sm:pl-4'
                               : 'pt-3 border-t border-[#EFE7D4]/75 dark:border-[#243029]'
                           }`}
                           style={{
@@ -2582,11 +2589,22 @@ export const ParallelBibleView: React.FC = () => {
                           onClick={() => handleCopyTrilingualVerse(v)}
                           title={pickL(
                             settings.uiLang,
-                            'Copy verse in 3 languages',
-                            'Копировать стих на 3 языках',
-                            '复制三语经文'
+                            activeColsCount > 1
+                              ? `Copy verse (${activeColsCount} translations)`
+                              : 'Copy verse',
+                            activeColsCount > 1
+                              ? `Копировать стих (${activeColsCount} пер.)`
+                              : 'Копировать стих',
+                            activeColsCount > 1
+                              ? `复制经文 (${activeColsCount} 译本)`
+                              : '复制经文'
                           )}
-                          aria-label="Copy verse in 3 languages"
+                          aria-label={pickL(
+                            settings.uiLang,
+                            'Copy verse',
+                            'Копировать стих',
+                            '复制经文'
+                          )}
                           className={`p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer ${
                             copiedVerseNum === v.verse
                               ? 'text-[#2D6A4F] dark:text-[#66BA93] bg-[#E9F5EE] dark:bg-[#142A20]'

@@ -1,6 +1,6 @@
 {
-  "version": "b4d2c7bd66db",
-  "generatedAt": 1796313332,
+  "version": "848c02b24bf8",
+  "generatedAt": 1796314558,
   "files": {
     "bible-map-index.json.gz": {
       "hash": "3a7294b4d1",
@@ -39,11 +39,11 @@
       "kb": 1940.0
     },
     "pinyin-CNV.json.gz": {
-      "hash": "c0fed83b63",
+      "hash": "464be79177",
       "kb": 1264.7
     },
     "pinyin-CUV.json.gz": {
-      "hash": "b784fd8040",
+      "hash": "7ce9f1a4c8",
       "kb": 1186.8
     },
     "ru-adaptive-course.json.gz": {

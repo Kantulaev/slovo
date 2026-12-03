@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import http from 'http';
+import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {GoogleGenAI, Type, ThinkingLevel} from '@google/genai';
@@ -366,6 +367,25 @@ async function createServer() {
   });
 
   const isProd = process.env.NODE_ENV === 'production';
+
+  app.get('/fonts/:file', (req, res, next) => {
+    const safeFile = path.basename(req.params.file || '');
+    if (!/^[A-Za-z0-9._-]+\.(ttf|woff2)$/.test(safeFile)) {
+      return next();
+    }
+    const fontPath = isProd
+      ? path.resolve(__dirname, 'dist', 'fonts', safeFile)
+      : path.resolve(__dirname, 'public', 'fonts', safeFile);
+    if (!fs.existsSync(fontPath)) {
+      return next();
+    }
+    res.setHeader('Content-Type', safeFile.endsWith('.ttf') ? 'font/ttf' : 'font/woff2');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    if (req.query.download === '1' || safeFile.endsWith('.ttf')) {
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
+    }
+    return res.sendFile(fontPath);
+  });
 
   if (!isProd) {
     const {createServer: createViteServer} = await import('vite');

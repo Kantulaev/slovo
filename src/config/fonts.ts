@@ -43,3 +43,25 @@ export function getFontCssFamily(fontId: string | undefined, fallback: 'serif' |
   }
   return ALL_FONT_MAP.get(fallback) ?? '"Literata", Georgia, serif';
 }
+
+const ZH_PINYIN_FONT_MAP: Record<string, string> = {
+  cjk: '"TheWordSlovo", "Noto Serif SC", serif',
+  'zcool-xiaowei': '"TheWordSlovo", "ZCOOL XiaoWei", "Noto Serif SC", serif',
+  'noto-sans-sc': '"Slovo Pinyin WenKai", "TheWordSlovo", "Noto Sans SC", sans-serif',
+  'zcool-kuaile': '"Slovo Pinyin WenKai", "TheWordSlovo", "ZCOOL KuaiLe", sans-serif',
+  'ma-shan-zheng': '"Slovo Pinyin Handwritten", "TheWordSlovo", "Ma Shan Zheng", serif',
+  'long-cang': '"Slovo Pinyin Handwritten", "TheWordSlovo", "Long Cang", serif',
+  sans: '"Slovo Pinyin WenKai", "TheWordSlovo", sans-serif',
+  inter: '"Slovo Pinyin WenKai", "TheWordSlovo", sans-serif',
+};
+
+export function getChineseFontCssFamily(fontId: string | undefined, withPinyin: boolean): string {
+  if (!withPinyin) {
+    return getFontCssFamily(fontId, 'cjk');
+  }
+  if (fontId && ZH_PINYIN_FONT_MAP[fontId]) {
+    return ZH_PINYIN_FONT_MAP[fontId];
+  }
+  return '"TheWordSlovo", "Noto Serif SC", serif';
+}
+

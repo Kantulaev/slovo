@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   ChineseRubySegment,
-  formatChineseSegmentsTopAligned,
+  formatPinyinSentenceFromSegments,
   getVersePinyinString,
   segmentChineseWithPinyin,
 } from '../../utils/chinesePinyin';
@@ -89,7 +89,9 @@ export const ChineseRubyText: React.FC<ChineseRubyTextProps> = ({
     }
 
     e.preventDefault();
-    const plain = formatChineseSegmentsTopAligned(pickedSegs);
+    const chars = pickedSegs.map((s) => s.char).join('').trim();
+    const pySentence = formatPinyinSentenceFromSegments(pickedSegs);
+    const plain = pySentence ? `${chars}\n${pySentence}` : chars;
     const html = pickedSegs
       .map((seg) =>
         seg.isHanzi && seg.pinyin

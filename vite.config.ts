@@ -48,6 +48,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+          navigateFallbackDenylist: [/^\/fonts\//, /^\/data\//, /^\/api\//],
           runtimeCaching: [
             {
               urlPattern: /\/data\/manifest\.json$/i,

@@ -11,11 +11,16 @@ import {
  * honoring the user's selected translations and filling any unselected language from BTI/BSB/CUV.
  */
 export function resolveTrilingualCopyCodes(
-  ruCode: string,
-  parallelCode: string,
+  ruCodeOrArr: string | string[],
+  parallelCode?: string,
   thirdCode?: string
 ): [string, string, string] {
-  const candidates = [ruCode, parallelCode, thirdCode ?? ''].filter(Boolean);
+  let candidates: string[] = [];
+  if (Array.isArray(ruCodeOrArr)) {
+    candidates = ruCodeOrArr.filter(Boolean);
+  } else {
+    candidates = [ruCodeOrArr, parallelCode ?? '', thirdCode ?? ''].filter(Boolean);
+  }
   const pickedRu =
     candidates.find((c) => getBookLangForTranslation(c) === 'ruFull') ?? 'BTI';
   const pickedEn =
@@ -23,13 +28,43 @@ export function resolveTrilingualCopyCodes(
   const pickedZh =
     candidates.find((c) => getBookLangForTranslation(c) === 'zh') ?? 'CUV';
 
-  if (thirdCode) {
+  if (candidates.length >= 3) {
     const langs = new Set(candidates.map((c) => getBookLangForTranslation(c)));
-    if (langs.has('ruFull') && langs.has('en') && langs.has('zh') && candidates.length >= 3) {
+    if (langs.has('ruFull') && langs.has('en') && langs.has('zh')) {
       return [candidates[0], candidates[1], candidates[2]];
     }
   }
   return [pickedRu, pickedEn, pickedZh];
+}
+
+export const resolveActiveCopyCodes = resolveTrilingualCopyCodes;
+
+/**
+ * Resolves ONLY the translations that are currently selected/active in the reader,
+ * in their exact selected order (primary -> secondaryRu -> parallel -> third).
+ * Unselected or 'NONE' translations are omitted completely.
+ */
+export function resolveSelectedCopyCodes(params: {
+  ruTranslation: string;
+  secondaryRuTranslation?: string;
+  parallelTranslation?: string;
+  thirdTranslation?: string;
+}): string[] {
+  const {ruTranslation, secondaryRuTranslation, parallelTranslation, thirdTranslation} = params;
+  const list: string[] = [];
+  if (ruTranslation && ruTranslation.trim()) {
+    list.push(ruTranslation.trim());
+  }
+  if (secondaryRuTranslation && secondaryRuTranslation.trim() && secondaryRuTranslation !== 'NONE') {
+    list.push(secondaryRuTranslation.trim());
+  }
+  if (parallelTranslation && parallelTranslation.trim() && parallelTranslation !== 'NONE') {
+    list.push(parallelTranslation.trim());
+  }
+  if (thirdTranslation && thirdTranslation.trim() && thirdTranslation !== 'NONE') {
+    list.push(thirdTranslation.trim());
+  }
+  return Array.from(new Set(list));
 }
 
 export interface TrilingualVerseEntry {
@@ -59,7 +94,7 @@ export function formatMultiLangVerseCopy(params: {
       if (includeChinesePinyin && isChineseTranslationCode(entry.code)) {
         const pyStr = getVersePinyinString(entry.code, book, chapter, verse);
         if (pyStr) {
-          return `${ref}:\n${formatChineseWithPinyinForCopy(cleanText, pyStr)}`;
+          return `${ref} — ${formatChineseWithPinyinForCopy(cleanText, pyStr)}`;
         }
       }
       return `${ref} — ${cleanText}`;

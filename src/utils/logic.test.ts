@@ -651,7 +651,7 @@ import {
   formatVerseRef as formatBookVerseRef,
   parseVerseRefToCoord,
 } from '../data/books';
-import {formatMultiLangVerseCopy, resolveTrilingualCopyCodes} from './verseCopy';
+import {formatMultiLangVerseCopy, resolveSelectedCopyCodes, resolveTrilingualCopyCodes} from './verseCopy';
 
 test('Trilingual verse copy prefixes localized book names and deep links resolve all 66 books', () => {
   assert.equal(BIBLE_BOOKS.length, 66);
@@ -660,6 +660,24 @@ test('Trilingual verse copy prefixes localized book names and deep links resolve
   assert.equal(formatBookVerseRef(43, 3, 16, 'zh'), '约翰福音 3:16');
   assert.equal(formatBookVerseRef(43, 3, 16, 'ruFull'), 'От Иоанна 3:16');
   assert.equal(formatBookVerseRef(43, 3, 16, 'en'), 'John 3:16');
+
+  // resolveSelectedCopyCodes: only currently selected translations in exact selection order
+  assert.deepEqual(
+    resolveSelectedCopyCodes({ruTranslation: 'BTI', secondaryRuTranslation: '', parallelTranslation: 'NONE', thirdTranslation: ''}),
+    ['BTI']
+  );
+  assert.deepEqual(
+    resolveSelectedCopyCodes({ruTranslation: 'BTI', secondaryRuTranslation: '', parallelTranslation: 'BSB', thirdTranslation: ''}),
+    ['BTI', 'BSB']
+  );
+  assert.deepEqual(
+    resolveSelectedCopyCodes({ruTranslation: 'SYNOD', secondaryRuTranslation: 'BTI', parallelTranslation: 'NONE', thirdTranslation: ''}),
+    ['SYNOD', 'BTI']
+  );
+  assert.deepEqual(
+    resolveSelectedCopyCodes({ruTranslation: 'BTI', secondaryRuTranslation: 'SYNOD', parallelTranslation: 'BSB', thirdTranslation: 'CUV'}),
+    ['BTI', 'SYNOD', 'BSB', 'CUV']
+  );
 
   assert.deepEqual(resolveTrilingualCopyCodes('BTI', 'BSB', ''), ['BTI', 'BSB', 'CUV']);
   assert.deepEqual(resolveTrilingualCopyCodes('SYNOD', 'CUV', 'BSB'), ['SYNOD', 'CUV', 'BSB']);
@@ -729,9 +747,9 @@ test('Context-aware Chinese Pinyin corpus covers all 66 books of CUV & CNV with 
   assert.equal(segs[2].isHanzi, false);
 
   const plainCopy = formatChineseWithPinyinForCopy('起初，神创造天地。', 'qǐ chū shén chuàng zào tiān dì');
-  const [pyLine, hzLine] = plainCopy.split('\n');
+  const [hzLine, pyLine] = plainCopy.split('\n');
+  assert.equal(hzLine, '起初，神创造天地。');
   assert.ok(pyLine.includes('qǐ') && pyLine.includes('chuàng') && pyLine.includes('tiān'));
-  assert.equal(hzLine.replace(/\s+/g, ''), '起初，神创造天地。');
   assert.ok(!plainCopy.includes('(') && !plainCopy.includes(')'), 'Must not put Pinyin in side parentheses');
 
   const htmlCopy = buildChineseRubyHtml('起初', 'qǐ chū');
@@ -745,10 +763,7 @@ test('Context-aware Chinese Pinyin corpus covers all 66 books of CUV & CNV with 
     entries: [{code: 'CUV', text: '起初，神创造天地。'}],
     includeChinesePinyin: true,
   });
-  assert.ok(multiWithPinyin.startsWith('创世记 1:1:\n'));
-  const lines = multiWithPinyin.split('\n');
-  assert.equal(lines.length, 3);
-  assert.ok(lines[1].includes('qǐ') && lines[2].includes('起'));
+  assert.equal(multiWithPinyin, '创世记 1:1 — 起初，神创造天地。\nqǐ chū, shén chuàng zào tiān dì.');
 
   const multiWithoutPinyin = formatMultiLangVerseCopy({
     book: 1,

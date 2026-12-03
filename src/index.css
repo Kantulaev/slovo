@@ -167,6 +167,15 @@
     transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.btn-secondary:where(.hidden),
+.btn-primary:where(.hidden),
+.btn-ghost:where(.hidden),
+.btn-secondary.hidden,
+.btn-primary.hidden,
+.btn-ghost.hidden {
+  display: none !important;
+}
+
 .btn-ghost {
   @apply inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl hover:bg-[#F3ECE0]/80 dark:hover:bg-[#232B27] active:scale-[0.98] text-[#5C5449] dark:text-[#B4ACA0] font-medium px-3 py-2 text-sm cursor-pointer;
   transition:
@@ -275,24 +284,33 @@
   border-radius: 999px;
 }
 
-.slovo-ruby {
-  ruby-position: over;
-  ruby-align: center;
-  margin-inline: 0.04em;
+@font-face {
+  font-family: "TheWordSlovo";
+  src: url("/fonts/slovo-pinyin-serif.woff2?v=5") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
 }
 
-.slovo-rt {
-  font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
-  font-size: 0.54em;
-  line-height: 1.15;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  color: #2D6A4F;
-  opacity: 0.92;
-  user-select: text;
+@font-face {
+  font-family: "Slovo Pinyin WenKai";
+  src: url("/fonts/slovo-pinyin-wenkai.woff2?v=4") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
 }
 
-.dark .slovo-rt {
-  color: #7ADBB0;
+@font-face {
+  font-family: "Slovo Pinyin Handwritten";
+  src: url("/fonts/slovo-pinyin-handwritten.woff2?v=4") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
 }
 
+.slovo-pinyin-text {
+  line-height: 2.18;
+  letter-spacing: 0.045em;
+  font-variant-east-asian: normal;
+  font-feature-settings: normal;
+}

@@ -21,6 +21,7 @@ import {resetLocalUserProgress} from '../../db/dexieDb';
 import {usePWAInstall} from '../../hooks/usePWAInstall';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 import {pickL, UI_LANGUAGE_MAP, UI_LANGUAGES} from '../../utils/i18n';
+import {downloadSlovoPinyinFont} from '../../utils/fontDownload';
 import {OfflineManagerModal} from '../reader/OfflineManagerModal';
 
 const DAILY_GOALS = [30, 50, 100, 150];
@@ -353,26 +354,53 @@ export const SettingsView: React.FC = () => {
           />
         </label>
 
-        <label className="flex items-center justify-between pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] cursor-pointer">
-          <div>
-            <div className="font-semibold text-sm">
-              {L('Show Chinese Pinyin Above Hanzi', 'Пиньинь над китайским текстом', '在汉字上方显示拼音')}
+        <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] space-y-2">
+          <label className="flex items-center justify-between cursor-pointer">
+            <div>
+              <div className="font-semibold text-sm">
+                {L('Show Chinese Pinyin Above Hanzi', 'Пиньинь над китайским текстом', '在汉字上方显示拼音')}
+              </div>
+              <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+                {L(
+                  'Tone-marked context Pinyin built into all Chinese fonts (CUV & CNV)',
+                  'Контекстный пиньинь со значками тонов встроен прямо во все китайские шрифты (CUV и CNV)',
+                  '为和合本与新译本的所有中文字体内置带声调拼音'
+                )}
+              </div>
             </div>
-            <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
+            <input
+              type="checkbox"
+              checked={settings.showChinesePinyin}
+              onChange={(e) => updateSettings({showChinesePinyin: e.target.checked})}
+              className="w-5 h-5 accent-[#2D6A4F] cursor-pointer"
+            />
+          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B766C] dark:text-[#98A69C]">
+            <span>
               {L(
-                'Tone-marked context Pinyin for CUV & CNV (included when copying)',
-                'Контекстный пиньинь со значками тонов для CUV и CNV (копируется вместе с текстом)',
-                '为和合本与新译本显示带声调拼音（复制经文时同步保留）'
+                'Want Pinyin baked into text when pasting on Windows or Mac (Word, Pages, Notes)?',
+                'Для Windows и MacBook (Word, Pages, Заметки) можно установить шрифт с пиньинем:',
+                '若要在 Windows / MacBook（Word、Pages、备忘录）粘贴时显示内置拼音字体：'
               )}
-            </div>
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await downloadSlovoPinyinFont('/fonts/TheWordSlovo.ttf?v=8&download=1');
+                if (!res.ok) {
+                  notify(L(
+                    `Font download failed: ${res.error ?? 'unknown'}`,
+                    `Ошибка загрузки шрифта: ${res.error ?? 'неизвестно'}`,
+                    `字体下载失败: ${res.error ?? '未知错误'}`,
+                  ));
+                }
+              }}
+              className="font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer"
+            >
+              {L('Download TheWordSlovo.ttf', 'Скачать TheWordSlovo (.ttf)', '下载 TheWordSlovo (.ttf)')}
+            </button>
           </div>
-          <input
-            type="checkbox"
-            checked={settings.showChinesePinyin}
-            onChange={(e) => updateSettings({showChinesePinyin: e.target.checked})}
-            className="w-5 h-5 accent-[#2D6A4F] cursor-pointer"
-          />
-        </label>
+        </div>
       </section>
 
       {/* Google — Russian Voice (Clean & Minimal) */}

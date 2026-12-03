@@ -116,14 +116,9 @@ export function segmentChineseWithPinyin(
 }
 
 /**
- * Builds clean plain-text Pinyin line with natural punctuation for clipboard copying.
+ * Builds clean plain-text Pinyin sentence from segments.
  */
-export function formatPinyinSentence(
-  text: string,
-  pinyinStr: string | null | undefined
-): string {
-  if (!pinyinStr) return '';
-  const segs = segmentChineseWithPinyin(text, pinyinStr);
+export function formatPinyinSentenceFromSegments(segs: ChineseRubySegment[]): string {
   const parts: string[] = [];
   for (const seg of segs) {
     if (seg.isHanzi && seg.pinyin) {
@@ -160,8 +155,20 @@ export function formatPinyinSentence(
 }
 
 /**
- * Formats Chinese verse text with tone-marked Pinyin aligned directly ABOVE each Hanzi character
- * for plain-text clipboard targets (never below, never in side parentheses).
+ * Builds clean plain-text Pinyin line with natural punctuation for clipboard copying.
+ */
+export function formatPinyinSentence(
+  text: string,
+  pinyinStr: string | null | undefined
+): string {
+  if (!pinyinStr) return '';
+  const segs = segmentChineseWithPinyin(text, pinyinStr);
+  return formatPinyinSentenceFromSegments(segs);
+}
+
+/**
+ * Formats Chinese verse text with tone-marked Pinyin as plain text on the next line after characters
+ * for plain-text clipboard targets.
  */
 export function formatChineseWithPinyinForCopy(
   text: string,
@@ -170,7 +177,8 @@ export function formatChineseWithPinyinForCopy(
   const cleanText = text.trim();
   if (!cleanText || !pinyinStr) return cleanText;
   const segs = segmentChineseWithPinyin(cleanText, pinyinStr);
-  return formatChineseSegmentsTopAligned(segs);
+  const pySentence = formatPinyinSentenceFromSegments(segs) || pinyinStr;
+  return `${cleanText}\n${pySentence}`;
 }
 
 /**
