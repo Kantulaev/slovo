@@ -285,55 +285,27 @@ export const ProfileView: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setProfileSection('fellowship');
-                }}
-                className="btn-secondary text-xs py-2.5 px-3.5"
-              >
-                <Users className="w-4 h-4" />
-                <span>{t('profile.fellowship')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setProfileSection('settings');
-                }}
-                className="btn-secondary text-xs py-2.5 px-3.5"
-              >
-                <Settings className="w-4 h-4" />
-                <span>{t('profile.settings')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setShowShareCard(true);
-                }}
-                className="btn-secondary text-xs py-2.5 px-3.5"
-              >
-                <Share2 className="w-4 h-4" />
-                <span>Share</span>
-              </button>
+            <div className="flex items-center gap-2 shrink-0">
               {profile.isGuest ? (
                 <button
                   type="button"
                   onClick={handleGoogleSignIn}
                   disabled={!isCloudEnabled}
-                  title="Merges your local XP, streak, and SRS cards safely with your Google account"
-                  className="btn-primary text-xs py-2.5 px-4 disabled:opacity-50"
+                  title="Sign in with Google"
+                  aria-label="Sign in with Google"
+                  className="btn-primary p-2.5 rounded-xl disabled:opacity-50"
                 >
                   <LogIn className="w-4 h-4" />
-                  <span>Sign in with Google</span>
                 </button>
               ) : (
-                <button type="button" onClick={handleSignOut} className="btn-secondary text-xs py-2.5 px-4">
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  title="Sign Out"
+                  aria-label="Sign Out"
+                  className="btn-secondary p-2.5 rounded-xl"
+                >
                   <LogOut className="w-4 h-4" />
-                  <span>Sign Out</span>
                 </button>
               )}
             </div>
