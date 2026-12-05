@@ -44,6 +44,7 @@ import {playTapSound} from '../../utils/soundEffects';
 import {fireChestConfetti} from '../../utils/celebrationFx';
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
+import {pickL} from '../../utils/i18n';
 import {getAdaptiveNodeMeta, preloadRuAdaptiveCourse} from '../../services/ruNlpEngine';
 import {AnimatedMascot} from '../avatar/AnimatedMascot';
 import {COMPANIONS_3D} from '../../data/companionsCatalog';
@@ -108,6 +109,7 @@ export const CoursePathView: React.FC = () => {
     isCloudEnabled,
     t,
   } = useApp();
+  const lang = settings.uiLang;
   const [, setAdaptiveCourseReady] = useState(false);
 
   useEffect(() => {
@@ -265,14 +267,23 @@ export const CoursePathView: React.FC = () => {
           <div className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight">
-                Walk the Living Word
+                {pickL(lang, 'Walk the Living Word', 'Путь Живого Слова', '漫步活道 · 俄语学习路径')}
               </h1>
               <span className="text-xs font-semibold text-[#6B6153] dark:text-[#A9A093] tabular-nums">
-                {completedLessonsCount} / {totalLessons} lessons · {totalVerses} verses
+                {pickL(
+                  lang,
+                  `${completedLessonsCount} / ${totalLessons} lessons · ${totalVerses} verses`,
+                  `${completedLessonsCount} / ${totalLessons} уроков · ${totalVerses} стихов`,
+                  `${completedLessonsCount} / ${totalLessons} 课 · ${totalVerses} 节经文`
+                )}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[#6B6153] dark:text-[#A9A093] mt-0.5 truncate">
-              Current step: <strong className="text-[#222B24] dark:text-[#F4EFE6]">{currentFrontierNode.level} · {currentFrontierNode.titleEn}</strong> ({currentFrontierNode.titleRu})
+              {pickL(lang, 'Current step:', 'Текущий шаг:', '当前进度：')}{' '}
+              <strong className="text-[#222B24] dark:text-[#F4EFE6]">
+                {currentFrontierNode.level} · {currentFrontierNode.titleEn}
+              </strong>{' '}
+              ({currentFrontierNode.titleRu})
             </p>
           </div>
 
@@ -281,8 +292,18 @@ export const CoursePathView: React.FC = () => {
               <button
                 type="button"
                 onClick={focusCurrentProgress}
-                title={`My Progress (${currentFrontierNode.level})`}
-                aria-label={`My Progress (${currentFrontierNode.level})`}
+                title={pickL(
+                  lang,
+                  `My Progress (${currentFrontierNode.level})`,
+                  `Мой прогресс (${currentFrontierNode.level})`,
+                  `我的进度 (${currentFrontierNode.level})`
+                )}
+                aria-label={pickL(
+                  lang,
+                  `My Progress (${currentFrontierNode.level})`,
+                  `Мой прогресс (${currentFrontierNode.level})`,
+                  `我的进度 (${currentFrontierNode.level})`
+                )}
                 className="btn-secondary p-2"
               >
                 <Compass className="w-4 h-4" />
@@ -323,7 +344,11 @@ export const CoursePathView: React.FC = () => {
                       : 'bg-[#FFFDF8] dark:bg-[#1A201D] text-[#5C5449] dark:text-[#B4ACA0] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
                   }`}
                 >
-                  {lvl === 'ALL' ? 'All' : isCurrentUnit ? `${lvl} · ★` : lvl}
+                  {lvl === 'ALL'
+                    ? pickL(lang, 'All', 'Все', '全部')
+                    : isCurrentUnit
+                      ? `${lvl} · ★`
+                      : lvl}
                 </button>
               );
             })}
@@ -362,8 +387,8 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setShowSoundLab(true);
               }}
-              title="Alphabet & Sounds"
-              aria-label="Alphabet & Sounds"
+              title={pickL(lang, 'Alphabet & Sounds', 'Алфавит и звуки', '字母与发音')}
+              aria-label={pickL(lang, 'Alphabet & Sounds', 'Алфавит и звуки', '字母与发音')}
               className="p-2 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] shrink-0 cursor-pointer transition"
             >
               <Languages className="w-4 h-4 text-[#D98A2B]" />
@@ -374,8 +399,13 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setShowJourneys(true);
               }}
-              title={`7-Day Journeys (${totalJourneyDays}/28)`}
-              aria-label="7-Day Journeys"
+              title={pickL(
+                lang,
+                `7-Day Journeys (${totalJourneyDays}/28)`,
+                `7-дневные маршруты (${totalJourneyDays}/28)`,
+                `7日灵修路线 (${totalJourneyDays}/28)`
+              )}
+              aria-label={pickL(lang, '7-Day Journeys', '7-дневные маршруты', '7日灵修路线')}
               className="p-2 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] shrink-0 cursor-pointer transition"
             >
               <CalendarDays className="w-4 h-4 text-[#2D6A4F] dark:text-[#63C598]" />
@@ -386,8 +416,8 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setShowRootTree(true);
               }}
-              title="Living Roots"
-              aria-label="Living Roots"
+              title={pickL(lang, 'Living Roots', 'Древо корней', '圣经词根树')}
+              aria-label={pickL(lang, 'Living Roots', 'Древо корней', '圣经词根树')}
               className="p-2 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] shrink-0 cursor-pointer transition"
             >
               <Sprout className="w-4 h-4 text-[#2D6A4F] dark:text-[#63C598]" />
@@ -398,8 +428,17 @@ export const CoursePathView: React.FC = () => {
                 playTapSound();
                 setShowPlacement(true);
               }}
-              title={profile.placementLevel ? `Placement: ${profile.placementLevel}` : 'Level Check'}
-              aria-label="Level Check"
+              title={
+                profile.placementLevel
+                  ? pickL(
+                      lang,
+                      `Placement: ${profile.placementLevel}`,
+                      `Уровень: ${profile.placementLevel}`,
+                      `当前定级：${profile.placementLevel}`
+                    )
+                  : pickL(lang, 'Level Check', 'Проверка уровня', '水平分级测试')
+              }
+              aria-label={pickL(lang, 'Level Check', 'Проверка уровня', '水平分级测试')}
               className="p-2 rounded-xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] shrink-0 cursor-pointer transition"
             >
               <Compass className="w-4 h-4 text-[#6B6153] dark:text-[#A9A093]" />
@@ -414,13 +453,25 @@ export const CoursePathView: React.FC = () => {
             <div className="flex items-center gap-2.5 text-[#1D4835] dark:text-[#A9E4C7]">
               <Cloud className="w-4 h-4 shrink-0" />
               <span>
-                <strong>Keep your {profile.xp} XP &amp; {profile.streak}-day streak safe across devices.</strong>{' '}
-                Signing in with Google merges local progress automatically.
+                <strong>
+                  {pickL(
+                    lang,
+                    `Keep your ${profile.xp} XP & ${profile.streak}-day streak safe across devices.`,
+                    `Сохраните ${profile.xp} XP и серию ${profile.streak} дн. на всех устройствах.`,
+                    `跨设备安全同步您的 ${profile.xp} XP 与 ${profile.streak} 天连续记录。`
+                  )}
+                </strong>{' '}
+                {pickL(
+                  lang,
+                  'Signing in with Google merges local progress automatically.',
+                  'Вход через Google автоматически объединит локальный прогресс.',
+                  '使用 Google 登录即可自动合并本地学习进度。'
+                )}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button type="button" onClick={handleGoogleSignIn} className="btn-primary text-xs py-1.5 px-3">
-                Save Free with Google
+                {pickL(lang, 'Save Free with Google', 'Сохранить с Google', '使用 Google 免费保存')}
               </button>
               <button
                 type="button"
@@ -558,14 +609,14 @@ export const CoursePathView: React.FC = () => {
                         >
                           {isFrontier && !isOpen && (
                             <div className="mb-2 px-3 py-1 rounded-xl bg-[#FFFDF8] dark:bg-[#232B27] border-2 border-[#2D6A4F] dark:border-[#63C598] text-[#2D6A4F] dark:text-[#63C598] text-[11px] font-extrabold tracking-wide uppercase shadow-sm animate-gentle-bob">
-                              Start Here
+                              {pickL(lang, 'Start Here', 'Начать здесь', '从这里开始')}
                             </div>
                           )}
 
                           {needsRefresh && !isOpen && (
                             <div className="mb-2 px-3 py-1 rounded-xl bg-[#FDF2DF] dark:bg-[#2E2414] border border-[#D98A2B] text-[#B86A11] dark:text-[#F2B84B] text-[11px] font-bold flex items-center gap-1 shadow-xs">
                               <RefreshCw className="w-3 h-3" />
-                              Gentle Refresh
+                              {pickL(lang, 'Gentle Refresh', 'Повторение', '温和复习')}
                             </div>
                           )}
 
@@ -645,10 +696,15 @@ export const CoursePathView: React.FC = () => {
                               }}
                               title={
                                 chestClaimed
-                                  ? 'Blessing Chest already claimed'
+                                  ? pickL(lang, 'Blessing Chest already claimed', 'Сундук благословения уже открыт', '祝福宝箱已领取')
                                   : allDone
-                                  ? 'Open Blessing Chest (+45 XP & gift)'
-                                  : `Complete all ${node.lessonsCount} lessons to open this Blessing Chest`
+                                  ? pickL(lang, 'Open Blessing Chest (+45 XP & gift)', 'Открыть сундук (+45 XP и подарок)', '开启祝福宝箱 (+45 XP 与礼物)')
+                                  : pickL(
+                                      lang,
+                                      `Complete all ${node.lessonsCount} lessons to open this Blessing Chest`,
+                                      `Пройдите все ${node.lessonsCount} уроков, чтобы открыть сундук`,
+                                      `完成全部 ${node.lessonsCount} 课即可开启此祝福宝箱`
+                                    )
                               }
                               aria-label={`Blessing Chest for ${node.titleEn}`}
                               className={`w-12 h-12 rounded-2xl flex items-center justify-center border-b-[3px] transition cursor-pointer ${
@@ -666,7 +722,12 @@ export const CoursePathView: React.FC = () => {
                           <div className="mt-1.5 text-center max-w-[200px]">
                             <div className="font-serif text-sm font-bold leading-snug">{node.titleEn}</div>
                             <div className="text-[11px] text-[#6B6153] dark:text-[#A9A093] tabular-nums">
-                              {node.lessonsCount} lessons · {node.verses.length} verses
+                              {pickL(
+                                lang,
+                                `${node.lessonsCount} lessons · ${node.verses.length} verses`,
+                                `${node.lessonsCount} ур. · ${node.verses.length} стих.`,
+                                `${node.lessonsCount} 课 · ${node.verses.length} 节经文`
+                              )}
                             </div>
                           </div>
                         </div>
@@ -685,7 +746,12 @@ export const CoursePathView: React.FC = () => {
                               <div className="flex items-start justify-between gap-3">
                                 <div className="space-y-1">
                                   <div className="text-xs font-semibold" style={{color: meta.accent}}>
-                                    {node.level} · {node.lessonsCount} Lessons · {LESSON_STEPS_COUNT} Steps Each
+                                    {pickL(
+                                      lang,
+                                      `${node.level} · ${node.lessonsCount} Lessons · ${LESSON_STEPS_COUNT} Steps Each`,
+                                      `${node.level} · ${node.lessonsCount} уроков · по ${LESSON_STEPS_COUNT} шагов`,
+                                      `${node.level} · ${node.lessonsCount} 课 · 每课 ${LESSON_STEPS_COUNT} 步`
+                                    )}
                                   </div>
                                   <h3 className="font-serif text-xl font-bold">{node.titleEn}</h3>
                                   <p className="text-xs text-[#6B6153] dark:text-[#A9A093]">{node.subtitleEn}</p>
@@ -700,7 +766,13 @@ export const CoursePathView: React.FC = () => {
                                     className="btn-primary text-xs py-2 px-3.5"
                                   >
                                     <Play className="w-3.5 h-3.5" />
-                                    <span>{doneSet.size === 0 ? 'Start' : allDone ? 'Replay' : `Lesson ${nextLessonIdx + 1}`}</span>
+                                    <span>
+                                      {doneSet.size === 0
+                                        ? pickL(lang, 'Start', 'Начать', '开始')
+                                        : allDone
+                                        ? pickL(lang, 'Replay', 'Повторить', '重温')
+                                        : pickL(lang, `Lesson ${nextLessonIdx + 1}`, `Урок ${nextLessonIdx + 1}`, `第 ${nextLessonIdx + 1} 课`)}
+                                    </span>
                                   </button>
                                   {allDone && (
                                     <button
@@ -712,7 +784,7 @@ export const CoursePathView: React.FC = () => {
                                       className="btn-secondary text-[11px] py-1.5 px-3"
                                     >
                                       <RefreshCw className="w-3 h-3" />
-                                      <span>5-Step Refresh</span>
+                                      <span>{pickL(lang, '5-Step Refresh', 'Экспресс-повтор (5 ш.)', '5步快速复习')}</span>
                                     </button>
                                   )}
                                 </div>
@@ -740,14 +812,21 @@ export const CoursePathView: React.FC = () => {
                                 return (
                                   <div className="text-xs text-[#6B6153] dark:text-[#A9A093] flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                      <span className="font-semibold text-[#24211C] dark:text-[#F3EFE6]">Key Russian words:</span>
+                                      <span className="font-semibold text-[#24211C] dark:text-[#F3EFE6]">
+                                        {pickL(lang, 'Key Russian words:', 'Ключевые слова:', '核心俄语词：')}
+                                      </span>
                                       <span className="font-serif text-sm text-[#2D6A4F] dark:text-[#63C598]">
                                         {kws.join(' · ')}
                                       </span>
                                     </div>
                                     {adaptiveMeta && (
                                       <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93]">
-                                        ~{adaptiveMeta.avgWords} w/verse · {adaptiveMeta.everydayPct}% everyday
+                                        {pickL(
+                                          lang,
+                                          `~${adaptiveMeta.avgWords} w/verse · ${adaptiveMeta.everydayPct}% everyday`,
+                                          `~${adaptiveMeta.avgWords} сл./стих · ${adaptiveMeta.everydayPct}% бытовых`,
+                                          `约 ${adaptiveMeta.avgWords} 词/节 · ${adaptiveMeta.everydayPct}% 日常高频词`
+                                        )}
                                       </span>
                                     )}
                                   </div>
@@ -774,9 +853,16 @@ export const CoursePathView: React.FC = () => {
                                       }`}
                                     >
                                       <div>
-                                        <div className="text-xs font-bold">Lesson {rIdx + 1}</div>
+                                        <div className="text-xs font-bold">
+                                          {pickL(lang, `Lesson ${rIdx + 1}`, `Урок ${rIdx + 1}`, `第 ${rIdx + 1} 课`)}
+                                        </div>
                                         <div className="text-[11px] text-[#6B6153] dark:text-[#A9A093] tabular-nums">
-                                          {rVerses.length} verses · {LESSON_STEPS_COUNT} steps · 5 games
+                                          {pickL(
+                                            lang,
+                                            `${rVerses.length} verses · ${LESSON_STEPS_COUNT} steps · 5 games`,
+                                            `${rVerses.length} стих. · ${LESSON_STEPS_COUNT} шагов · 5 игр`,
+                                            `${rVerses.length} 节 · ${LESSON_STEPS_COUNT} 步 · 5 游戏`
+                                          )}
                                         </div>
                                       </div>
                                       <div
@@ -803,7 +889,14 @@ export const CoursePathView: React.FC = () => {
                                   className="btn-gold w-full text-xs py-2.5"
                                 >
                                   <Gift className="w-4 h-4" />
-                                  <span>Open Your Blessing Chest (+45 XP & Gift)</span>
+                                  <span>
+                                    {pickL(
+                                      lang,
+                                      'Open Your Blessing Chest (+45 XP & Gift)',
+                                      'Открыть сундук благословения (+45 XP и подарок)',
+                                      '开启祝福宝箱 (+45 XP 与礼物)'
+                                    )}
+                                  </span>
                                 </button>
                               )}
                             </motion.div>
@@ -843,15 +936,20 @@ export const CoursePathView: React.FC = () => {
                             <div>
                               <div className="text-xs font-bold">
                                 {milestoneClaimed
-                                  ? 'Trail Milestone Claimed'
+                                  ? pickL(lang, 'Trail Milestone Claimed', 'Награда этапа получена', '里程碑宝箱已领取')
                                   : milestoneReady
-                                  ? 'Open Trail Milestone Chest (+60 XP & Shield)'
-                                  : 'Trail Milestone Blessing Chest'}
+                                  ? pickL(lang, 'Open Trail Milestone Chest (+60 XP & Shield)', 'Открыть сундук этапа (+60 XP и Щит)', '开启里程碑宝箱 (+60 XP 与护盾)')
+                                  : pickL(lang, 'Trail Milestone Blessing Chest', 'Сундук благословения этапа', '阶段里程碑祝福宝箱')}
                               </div>
                               <div className="text-[11px] opacity-80">
                                 {milestoneClaimed
-                                  ? '+60 XP & 1 Grace Shield received'
-                                  : 'Complete at least 1 lesson in each of the 3 circles above'}
+                                  ? pickL(lang, '+60 XP & 1 Grace Shield received', 'Получено +60 XP и 1 Щит благодати', '已获得 +60 XP 与 1 个恩典护盾')
+                                  : pickL(
+                                      lang,
+                                      'Complete at least 1 lesson in each of the 3 circles above',
+                                      'Пройдите хотя бы по 1 уроку в 3 кругах выше',
+                                      '在上方连续 3 个学习节点中各完成至少 1 课'
+                                    )}
                               </div>
                             </div>
                           </motion.button>

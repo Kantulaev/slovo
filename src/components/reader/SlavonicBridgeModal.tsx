@@ -5,6 +5,7 @@ import {formatVerseRef, parseVerseRefToCoord} from '../../data/books';
 import {getExpandedSlavonicEntries} from '../../utils/russianPhonetics';
 import {speakRussian} from '../../services/speechService';
 import {useApp} from '../../store/AppContext';
+import {pickL} from '../../utils/i18n';
 import {playTapSound} from '../../utils/soundEffects';
 
 interface Props {
@@ -13,7 +14,8 @@ interface Props {
 
 export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
   const {settings, jumpToBibleChapter} = useApp();
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
+  const isRu = lang === 'ru';
   const [filter, setFilter] = useState<'all' | 'traps' | 'poetic'>('all');
   const [query, setQuery] = useState('');
 
@@ -53,12 +55,20 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
               <span>SYNOD ↔ NRT / BTI</span>
             </div>
             <h2 className="font-serif text-xl sm:text-2xl font-bold mt-0.5">
-              {isRu ? 'Карта церковнославянизмов и ложных друзей' : 'Church Slavonic & False Friends Bridge'}
+              {pickL(
+                lang,
+                'Church Slavonic & False Friends Bridge',
+                'Карта церковнославянизмов и ложных друзей',
+                '教会斯拉夫语词桥与假朋友词对照'
+              )}
             </h2>
             <p className="text-xs text-[#6B766C] dark:text-[#98A69C] mt-0.5">
-              {isRu
-                ? 'Устаревшие и высокие слова Синодального перевода в паре с живым современным русским.'
-                : 'Elevated Synodal terms paired with their living modern Russian equivalents in NRT & BTI.'}
+              {pickL(
+                lang,
+                'Elevated Synodal terms paired with their living modern Russian equivalents in NRT & BTI.',
+                'Устаревшие и высокие слова Синодального перевода в паре с живым современным русским.',
+                '将俄语和合本 (SYNOD) 中的古典古雅词汇与现代俄语译本 (NRT / BTI) 常用词对照学习。'
+              )}
             </p>
           </div>
           <button
@@ -79,15 +89,20 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={isRu ? 'Поиск: очи, живот, зело, глаголать...' : 'Search: очи, живот, зело, eyes...'}
+              placeholder={pickL(
+                lang,
+                'Search: очи, живот, зело, eyes...',
+                'Поиск: очи, живот, зело, глаголать...',
+                '搜索：очи, живот, зело, глаголать...'
+              )}
               className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#1A231E] text-xs"
             />
           </div>
           <div className="flex items-center gap-1.5">
             {([
-              {id: 'all', en: `All (${allEntries.length})`, ru: `Все (${allEntries.length})`},
-              {id: 'traps', en: 'False Friends', ru: 'Ложные друзья'},
-              {id: 'poetic', en: 'High Style', ru: 'Высокий стиль'},
+              {id: 'all', en: `All (${allEntries.length})`, ru: `Все (${allEntries.length})`, zh: `全部 (${allEntries.length})`},
+              {id: 'traps', en: 'False Friends', ru: 'Ложные друзья', zh: '易混词义陷阱'},
+              {id: 'poetic', en: 'High Style', ru: 'Высокий стиль', zh: '古典书面语'},
             ] as const).map((tab) => (
               <button
                 key={tab.id}
@@ -102,7 +117,7 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
                     : 'bg-[#FFFDF8] dark:bg-[#1C2620] text-[#556157] dark:text-[#A4B2A8] border border-[#E7DEC9] dark:border-[#2C3A32]'
                 }`}
               >
-                {isRu ? tab.ru : tab.en}
+                {pickL(lang, tab.en, tab.ru, tab.zh)}
               </button>
             ))}
           </div>
@@ -161,7 +176,9 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
                       }}
                       className="inline-flex items-center gap-0.5 text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer"
                     >
-                      <span>{formatVerseRef(coord.book, coord.chapter, coord.verse, isRu ? 'ru' : 'en')}</span>
+                      <span>
+                        {formatVerseRef(coord.book, coord.chapter, coord.verse, lang === 'zh' ? 'zh' : isRu ? 'ru' : 'en')}
+                      </span>
                       <ArrowUpRight className="w-3 h-3" />
                     </button>
                   );

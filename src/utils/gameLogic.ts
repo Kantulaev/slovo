@@ -6,7 +6,9 @@ export type BrainDomain = 'memory' | 'attention' | 'auditory' | 'logic';
 export interface DifficultyConfig {
   id: GameDifficulty;
   label: string;
+  labelZh: string;
   desc: string;
+  descZh: string;
   roundsPerSession: number;
   flashSecondsPerCard: number;
   memoryPairCount: number;
@@ -18,7 +20,9 @@ export const DIFFICULTY_CONFIGS: Record<GameDifficulty, DifficultyConfig> = {
   gentle: {
     id: 'gentle',
     label: 'Gentle',
+    labelZh: '轻松',
     desc: 'Relaxed pace & helpful hints · 6 rounds',
+    descZh: '节奏舒缓，附带贴心提示 · 6 轮',
     roundsPerSession: 6,
     flashSecondsPerCard: 12,
     memoryPairCount: 6,
@@ -28,7 +32,9 @@ export const DIFFICULTY_CONFIGS: Record<GameDifficulty, DifficultyConfig> = {
   standard: {
     id: 'standard',
     label: 'Standard',
+    labelZh: '标准',
     desc: 'Balanced challenge & combos · 8 rounds',
+    descZh: '难度适中，支持连击加成 · 8 轮',
     roundsPerSession: 8,
     flashSecondsPerCard: 7.5,
     memoryPairCount: 8,
@@ -38,7 +44,9 @@ export const DIFFICULTY_CONFIGS: Record<GameDifficulty, DifficultyConfig> = {
   scholar: {
     id: 'scholar',
     label: 'Scholar',
+    labelZh: '学者',
     desc: 'Brisk timer & full brain workout · 10 rounds',
+    descZh: '紧凑计时，全脑深度训练 · 10 轮',
     roundsPerSession: 10,
     flashSecondsPerCard: 5,
     memoryPairCount: 10,

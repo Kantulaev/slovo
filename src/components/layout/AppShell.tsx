@@ -216,7 +216,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 <button
                   type="button"
                   onClick={() => switchTab('profile')}
-                  title={`${profile.displayName} · Lvl ${level}`}
+                  title={`${profile.displayName} · ${pickL(settings.uiLang, 'Lvl', 'Ур.', '级')} ${level}`}
                   className="hover:opacity-85 transition cursor-pointer"
                 >
                   <BiblicalAvatar config={profile.avatar} size={38} />
@@ -299,7 +299,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               type="button"
               onClick={() => switchTab('profile')}
               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#EFE7D4]/80 dark:bg-[#222C26] text-[10px] font-bold text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
-              title={`${profile.displayName} · Lvl ${level}`}
+              title={`${profile.displayName} · ${pickL(settings.uiLang, 'Lvl', 'Ур.', '级')} ${level}`}
             >
               <span>{pickL(settings.uiLang, 'Lvl', 'Ур.', '级')} {level}</span>
             </button>
@@ -365,7 +365,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
           <div className="flex items-center gap-1 sm:gap-3 text-xs font-semibold tabular-nums shrink-0">
             <div
               className="flex items-center gap-1 sm:gap-1.5 text-[#C7791C] dark:text-[#E7AD56]"
-              title="Daily Study Streak"
+              title={pickL(settings.uiLang, 'Daily Study Streak', 'Серия дней', '每日连续学习')}
             >
               <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>{profile.streak}</span>
@@ -375,7 +375,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
             </span>
             <div
               className="flex items-center gap-1 sm:gap-1.5 text-[#2D6A4F] dark:text-[#66BA93]"
-              title="Grace Shields"
+              title={pickL(settings.uiLang, 'Grace Shields', 'Щиты благодати', '恩典护盾')}
             >
               <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>{profile.graceShields}</span>
@@ -420,8 +420,8 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 setShowQuickJump(true);
               }}
               className="lg:hidden p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
-              aria-label="Quick Jump"
-              title="Quick Jump"
+              aria-label={t('nav.quickJump')}
+              title={t('nav.quickJump')}
             >
               <Search className="w-4 h-4 text-[#556157] dark:text-[#B1BDB4]" />
             </button>
@@ -434,8 +434,16 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 if (next) playTapSound();
               }}
               className="p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
-              aria-label={settings.soundEffects ? 'Mute sound effects' : 'Enable sound effects'}
-              title={settings.soundEffects ? 'Sound effects on' : 'Sound effects muted'}
+              aria-label={
+                settings.soundEffects
+                  ? pickL(settings.uiLang, 'Mute sound effects', 'Выключить звуки', '关闭音效')
+                  : pickL(settings.uiLang, 'Enable sound effects', 'Включить звуки', '开启音效')
+              }
+              title={
+                settings.soundEffects
+                  ? pickL(settings.uiLang, 'Sound effects on', 'Звуки включены', '音效已开启')
+                  : pickL(settings.uiLang, 'Sound effects muted', 'Звуки выключены', '音效已静音')
+              }
             >
               {settings.soundEffects ? (
                 <Volume2 className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93]" />
@@ -451,7 +459,16 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 updateSettings({theme: settings.theme === 'dark' ? 'light' : 'dark'});
               }}
               className="p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
-              aria-label={settings.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              aria-label={
+                settings.theme === 'dark'
+                  ? pickL(settings.uiLang, 'Switch to light theme', 'Светлая тема', '切换为浅色主题')
+                  : pickL(settings.uiLang, 'Switch to dark theme', 'Тёмная тема', '切换为深色主题')
+              }
+              title={
+                settings.theme === 'dark'
+                  ? pickL(settings.uiLang, 'Switch to light theme', 'Светлая тема', '切换为浅色主题')
+                  : pickL(settings.uiLang, 'Switch to dark theme', 'Тёмная тема', '切换为深色主题')
+              }
             >
               {settings.theme === 'dark' ? (
                 <Sun className="w-4 h-4 text-[#E7AD56]" />
@@ -557,14 +574,32 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               className="w-full max-w-sm surface-card p-6 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
-              <h3 className="font-serif text-lg font-bold">Install on iPhone or iPad</h3>
+              <h3 className="font-serif text-lg font-bold">
+                {pickL(settings.uiLang, 'Install on iPhone or iPad', 'Установить на iPhone или iPad', '在 iPhone 或 iPad 上安装')}
+              </h3>
               <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed">
-                1. Tap the <strong>Share</strong> button in Safari.
-                <br />
-                2. Choose <strong>Add to Home Screen</strong>.
+                {settings.uiLang === 'zh' ? (
+                  <>
+                    1. 点击 Safari 浏览器中的 <strong>共享</strong> 按钮。
+                    <br />
+                    2. 选择 <strong>添加到主屏幕</strong>。
+                  </>
+                ) : settings.uiLang === 'ru' ? (
+                  <>
+                    1. Нажмите кнопку <strong>Поделиться</strong> в Safari.
+                    <br />
+                    2. Выберите <strong>На экран «Домой»</strong>.
+                  </>
+                ) : (
+                  <>
+                    1. Tap the <strong>Share</strong> button in Safari.
+                    <br />
+                    2. Choose <strong>Add to Home Screen</strong>.
+                  </>
+                )}
               </p>
               <button type="button" onClick={() => setShowIOSGuide(false)} className="btn-primary w-full">
-                Got It
+                {pickL(settings.uiLang, 'Got It', 'Понятно', '知道了')}
               </button>
             </motion.div>
           </motion.div>

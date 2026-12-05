@@ -20,6 +20,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
+import {pickL} from '../../utils/i18n';
 import {CustomFlashcard} from '../../types';
 import {
   guessBcp47Lang,
@@ -102,7 +103,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     notify,
   } = useApp();
 
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
   const initialPrefs = useMemo(() => readPrefs(), []);
 
   const [viewMode, setViewMode] = useState<'play' | 'import' | 'manage'>(() => {
@@ -345,16 +346,27 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     );
     if (added > 0) {
       notify(
-        isRu
-          ? `Создано ${added} карточ${added === 1 ? 'ка' : added < 5 ? 'ки' : 'ек'} и сохранено навсегда`
-          : `Saved ${added} flashcards permanently`,
+        pickL(
+          lang,
+          `Saved ${added} flashcards permanently`,
+          `Создано ${added} карточ${added === 1 ? 'ка' : added < 5 ? 'ки' : 'ек'} и сохранено навсегда`,
+          `已创建并永久保存 ${added} 张闪卡`
+        ),
         'success'
       );
       setRawInput('');
       if (deckClean) setSelectedDeck(deckClean);
       setViewMode('play');
     } else {
-      notify(isRu ? 'Эти карточки уже есть в вашей колоде' : 'All these cards are already in your deck', 'info');
+      notify(
+        pickL(
+          lang,
+          'All these cards are already in your deck',
+          'Эти карточки уже есть в вашей колоде',
+          '这些卡片已存在于您的词组中'
+        ),
+        'info'
+      );
     }
   };
 
@@ -396,13 +408,20 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
           className="btn-ghost text-sm"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>{isRu ? 'Назад в Игры' : 'Back to Games'}</span>
+          <span>{pickL(lang, 'Back to Games', 'Назад в Игры', '返回游戏')}</span>
         </button>
 
         {!profile.isGuest ? (
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#E9F5EE] dark:bg-[#142A20] border border-[#2D6A4F]/30 text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
             <Cloud className="w-3.5 h-3.5" />
-            <span>{isRu ? `Сохранено в аккаунте (${profile.email || 'Google'})` : 'Saved permanently in Cloud'}</span>
+            <span>
+              {pickL(
+                lang,
+                'Saved permanently in Cloud',
+                `Сохранено в аккаунте (${profile.email || 'Google'})`,
+                `已永久保存至账号 (${profile.email || 'Google'})`
+              )}
+            </span>
           </div>
         ) : (
           <button
@@ -412,7 +431,14 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FDF4E2] dark:bg-[#2B2111] border border-[#D98A2B]/40 text-xs font-semibold text-[#9A5E14] dark:text-[#F3C86B] hover:opacity-90 transition cursor-pointer disabled:opacity-50"
           >
             <HardDrive className="w-3.5 h-3.5" />
-            <span>{isRu ? 'Локально · Войти в аккаунт для сохранения навсегда' : 'Local · Sign in to save forever'}</span>
+            <span>
+              {pickL(
+                lang,
+                'Local · Sign in to save forever',
+                'Локально · Войти в аккаунт для сохранения навсегда',
+                '本地保存 · 登录账号即可永久云端同步'
+              )}
+            </span>
             {isCloudEnabled && <LogIn className="w-3.5 h-3.5 ml-0.5" />}
           </button>
         )}
@@ -428,12 +454,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               </div>
               <div>
                 <h1 className="font-serif text-xl sm:text-2xl font-bold leading-tight">
-                  {isRu ? 'Мои Флешкарточки' : 'Custom Multilingual Flashcards'}
+                  {pickL(lang, 'Custom Multilingual Flashcards', 'Мои Флешкарточки', '我的多语种闪卡')}
                 </h1>
                 <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                  {isRu
-                    ? `Любые языки · ${customFlashcards.length} карт. (${masteredCount} осв.)`
-                    : `Any language pair · ${customFlashcards.length} cards (${masteredCount} mastered)`}
+                  {pickL(
+                    lang,
+                    `Any language pair · ${customFlashcards.length} cards (${masteredCount} mastered)`,
+                    `Любые языки · ${customFlashcards.length} карт. (${masteredCount} осв.)`,
+                    `任意语言组合 · ${customFlashcards.length} 张卡片（已掌握 ${masteredCount} 张）`
+                  )}
                 </p>
               </div>
             </div>
@@ -453,7 +482,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>{isRu ? 'Учить' : 'Play'}</span>
+              <span>{pickL(lang, 'Play', 'Учить', '学习')}</span>
             </button>
             <button
               type="button"
@@ -469,7 +498,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               }`}
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{isRu ? 'Добавить слова' : 'Paste Words'}</span>
+              <span>{pickL(lang, 'Paste Words', 'Добавить слова', '添加单词')}</span>
             </button>
             <button
               type="button"
@@ -485,7 +514,14 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               }`}
             >
               <ListChecks className="w-3.5 h-3.5" />
-              <span>{isRu ? `Список (${customFlashcards.length})` : `List (${customFlashcards.length})`}</span>
+              <span>
+                {pickL(
+                  lang,
+                  `List (${customFlashcards.length})`,
+                  `Список (${customFlashcards.length})`,
+                  `词表 (${customFlashcards.length})`
+                )}
+              </span>
             </button>
           </div>
         </div>
@@ -508,7 +544,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                     : 'text-[#556157] dark:text-[#A4B2A8]'
                 }`}
               >
-                {isRu ? 'Прямой (1 → 2)' : 'Forward (1 → 2)'}
+                {pickL(lang, 'Forward (1 → 2)', 'Прямой (1 → 2)', '正向 (1 → 2)')}
               </button>
               <button
                 type="button"
@@ -523,7 +559,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                     : 'text-[#556157] dark:text-[#A4B2A8]'
                 }`}
               >
-                {isRu ? 'Обратный (2 → 1)' : 'Reverse (2 → 1)'}
+                {pickL(lang, 'Reverse (2 → 1)', 'Обратный (2 → 1)', '反向 (2 → 1)')}
               </button>
             </div>
 
@@ -540,17 +576,18 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
                   : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
               }`}
-              title={isRu ? 'Переключить автоматическую озвучку русских слов' : 'Toggle Russian auto-pronunciation'}
+              title={pickL(
+                lang,
+                'Toggle Russian auto-pronunciation',
+                'Переключить автоматическую озвучку русских слов',
+                '切换俄语单词自动朗读'
+              )}
             >
               {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
               <span>
                 {autoSpeak
-                  ? isRu
-                    ? 'Озвучка РФ: Авто'
-                    : 'RU Audio: Auto'
-                  : isRu
-                  ? 'Озвучка РФ: Вручную'
-                  : 'RU Audio: Manual'}
+                  ? pickL(lang, 'RU Audio: Auto', 'Озвучка РФ: Авто', '俄语朗读：自动')
+                  : pickL(lang, 'RU Audio: Manual', 'Озвучка РФ: Вручную', '俄语朗读：手动')}
               </span>
             </button>
 
@@ -570,29 +607,31 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               }`}
             >
               <Shuffle className="w-3.5 h-3.5" />
-              <span>{isRu ? 'Вразброс' : 'Shuffle'}</span>
+              <span>{pickL(lang, 'Shuffle', 'Вразброс', '随机乱序')}</span>
             </button>
 
             {/* Status filter */}
             <select
               value={studyFilter}
               onChange={(e) => setStudyFilter(e.target.value as StudyFilter)}
-              aria-label={isRu ? 'Фильтр карточек' : 'Filter cards'}
+              aria-label={pickL(lang, 'Filter cards', 'Фильтр карточек', '筛选卡片')}
               className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6]"
             >
-              <option value="all">{isRu ? `Все (${customFlashcards.length})` : `All (${customFlashcards.length})`}</option>
-              <option value="learning">{isRu ? 'К изучению' : 'Learning'}</option>
-              <option value="mastered">{isRu ? 'Освоенные' : 'Mastered'}</option>
+              <option value="all">
+                {pickL(lang, `All (${customFlashcards.length})`, `Все (${customFlashcards.length})`, `全部 (${customFlashcards.length})`)}
+              </option>
+              <option value="learning">{pickL(lang, 'Learning', 'К изучению', '学习中')}</option>
+              <option value="mastered">{pickL(lang, 'Mastered', 'Освоенные', '已掌握')}</option>
             </select>
 
             {deckNames.length > 0 && (
               <select
                 value={selectedDeck}
                 onChange={(e) => setSelectedDeck(e.target.value)}
-                aria-label={isRu ? 'Выбор набора' : 'Select deck'}
+                aria-label={pickL(lang, 'Select deck', 'Выбор набора', '选择词组')}
                 className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6]"
               >
-                <option value="ALL">{isRu ? 'Все наборы' : 'All Decks'}</option>
+                <option value="ALL">{pickL(lang, 'All Decks', 'Все наборы', '全部词组')}</option>
                 {deckNames.map((d) => (
                   <option key={d} value={d}>
                     {d}
@@ -611,15 +650,23 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             <div className="space-y-1">
               <div className="flex items-center gap-1.5 text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
                 <Sparkles className="w-4 h-4" />
-                <span>{isRu ? 'Умное распознавание любого формата' : 'Smart Auto-Format Parser'}</span>
+                <span>{pickL(lang, 'Smart Auto-Format Parser', 'Умное распознавание любого формата', '智能多格式自动识别')}</span>
               </div>
               <h2 className="font-serif text-lg font-bold">
-                {isRu ? 'Вставьте пачку слов целиком — карточки создадутся сами' : 'Paste any word list to generate flashcards'}
+                {pickL(
+                  lang,
+                  'Paste any word list to generate flashcards',
+                  'Вставьте пачку слов целиком — карточки создадутся сами',
+                  '整批粘贴单词列表 — 自动生成闪卡'
+                )}
               </h2>
               <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                {isRu
-                  ? 'Понимает пробелы между разными языками («Готовить 做饭»), тире, двоеточие, табы из Excel, списки с цифрами и таблицы.'
-                  : 'Automatically splits pairs across different scripts ("Готовить 做饭"), dashes, colons, tabs, lists, or Markdown tables.'}
+                {pickL(
+                  lang,
+                  'Automatically splits pairs across different scripts ("Готовить 做饭"), dashes, colons, tabs, lists, or Markdown tables.',
+                  'Понимает пробелы между разными языками («Готовить 做饭»), тире, двоеточие, табы из Excel, списки с цифрами и таблицы.',
+                  '支持空格分隔（如 “Готовить 做饭”）、破折号、冒号、Excel 制表符、序号列表和 Markdown 表格。'
+                )}
               </p>
             </div>
             <button
@@ -630,21 +677,21 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               }}
               className="btn-secondary text-xs py-1.5 px-3 shrink-0"
             >
-              {isRu ? 'Вставить пример' : 'Try Sample'}
+              {pickL(lang, 'Try Sample', 'Вставить пример', '填入示例')}
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#556157] dark:text-[#A4B2A8] mb-1">
-                {isRu ? 'Название набора (необязательно)' : 'Deck name (optional)'}
+                {pickL(lang, 'Deck name (optional)', 'Название набора (необязательно)', '词组名称（选填）')}
               </label>
               <input
                 type="text"
                 value={deckNameInput}
                 onChange={(e) => setDeckNameInput(e.target.value)}
                 maxLength={80}
-                placeholder={isRu ? 'Например: Китайский HSK, Глаголы...' : 'e.g. Chinese Vocab, Daily Verbs...'}
+                placeholder={pickL(lang, 'e.g. Chinese Vocab, Daily Verbs...', 'Например: Китайский HSK, Глаголы...', '例如：俄语动词、日常词汇...')}
                 className="w-full px-3.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-sm"
               />
             </div>
@@ -657,9 +704,12 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               >
                 <Check className="w-4 h-4" />
                 <span>
-                  {isRu
-                    ? `Создать (${previewDrafts.length})`
-                    : `Create (${previewDrafts.length})`}
+                  {pickL(
+                    lang,
+                    `Create (${previewDrafts.length})`,
+                    `Создать (${previewDrafts.length})`,
+                    `生成 (${previewDrafts.length})`
+                  )}
                 </span>
               </button>
             </div>
@@ -669,11 +719,12 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             value={rawInput}
             onChange={(e) => setRawInput(e.target.value)}
             rows={7}
-            placeholder={
-              isRu
-                ? 'Вставьте слова в любом формате, например:\nГотовить 做饭\nПомогать 帮助\n1. Любовь — 爱\nМир: peace\nСлово\tПеревод'
-                : 'Paste words in any format:\nГотовить 做饭\nЛюбовь - 爱\nPeace: Мир'
-            }
+            placeholder={pickL(
+              lang,
+              'Paste words in any format:\nГотовить 做饭\nЛюбовь - 爱\nPeace: Мир',
+              'Вставьте слова в любом формате, например:\nГотовить 做饭\nПомогать 帮助\n1. Любовь — 爱\nМир: peace\nСлово\tПеревод',
+              '以任意格式粘贴单词，例如：\nГотовить 做饭\nПомогать 帮助\n1. Любовь — 爱\nМир: peace\n单词\t释义'
+            )}
             className="w-full p-4 rounded-2xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-sm leading-relaxed font-mono focus:outline-none focus:ring-2 focus:ring-[#2D6A4F]"
           />
 
@@ -682,12 +733,22 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             <div className="space-y-3 pt-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
-                  {isRu
-                    ? `Распознано карточек: ${previewDrafts.length}`
-                    : `Detected ${previewDrafts.length} cards`}
+                  {pickL(
+                    lang,
+                    `Detected ${previewDrafts.length} cards`,
+                    `Распознано карточек: ${previewDrafts.length}`,
+                    `已识别闪卡：${previewDrafts.length} 张`
+                  )}
                   {unparsedCount > 0 && (
                     <span className="ml-2 font-normal text-[#9A5E14] dark:text-[#E7AD56]">
-                      ({isRu ? `пропущено строк без пары: ${unparsedCount}` : `${unparsedCount} unpaired line(s)`})
+                      (
+                      {pickL(
+                        lang,
+                        `${unparsedCount} unpaired line(s)`,
+                        `пропущено строк без пары: ${unparsedCount}`,
+                        `已跳过 ${unparsedCount} 条未配对行`
+                      )}
+                      )
                     </span>
                   )}
                 </div>
@@ -697,7 +758,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   className="btn-secondary text-xs py-1 px-2.5"
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5" />
-                  <span>{isRu ? 'Поменять местами все ↔' : 'Swap All ↔'}</span>
+                  <span>{pickL(lang, 'Swap All ↔', 'Поменять местами все ↔', '全部对调正反面 ↔')}</span>
                 </button>
               </div>
 
@@ -754,12 +815,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 <Layers className="w-7 h-7" />
               </div>
               <h2 className="font-serif text-xl font-bold">
-                {isRu ? 'Ваша колода пока пуста' : 'Your custom deck is empty'}
+                {pickL(lang, 'Your custom deck is empty', 'Ваша колода пока пуста', '您的词组目前为空')}
               </h2>
               <p className="text-sm text-[#6B766C] dark:text-[#98A69C] max-w-md mx-auto">
-                {isRu
-                  ? 'Нажмите «Добавить слова» и просто вставьте список слов на любых языках — например «Готовить 做饭».'
-                  : 'Tap "Paste Words" and drop in any vocabulary pairs across any languages.'}
+                {pickL(
+                  lang,
+                  'Tap "Paste Words" and drop in any vocabulary pairs across any languages.',
+                  'Нажмите «Добавить слова» и просто вставьте список слов на любых языках — например «Готовить 做饭».',
+                  '点击“添加单词”，粘贴任意语言的词对（例如 “Готовить 做饭”）即可开始学习。'
+                )}
               </p>
               <button
                 type="button"
@@ -767,13 +831,13 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 className="btn-primary"
               >
                 <Plus className="w-4 h-4" />
-                <span>{isRu ? 'Добавить свои слова' : 'Paste Your Words'}</span>
+                <span>{pickL(lang, 'Paste Your Words', 'Добавить свои слова', '添加我的单词')}</span>
               </button>
             </section>
           ) : deckFilteredCards.length === 0 ? (
             <section className="surface-card p-8 text-center space-y-3">
               <h2 className="font-serif text-lg font-bold">
-                {isRu ? 'В этом фильтре нет карточек' : 'No cards match this filter'}
+                {pickL(lang, 'No cards match this filter', 'В этом фильтре нет карточек', '当前筛选条件下没有卡片')}
               </h2>
               <button
                 type="button"
@@ -783,7 +847,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 }}
                 className="btn-secondary text-xs"
               >
-                {isRu ? 'Показать все карточки' : 'Show All Cards'}
+                {pickL(lang, 'Show All Cards', 'Показать все карточки', '显示全部卡片')}
               </button>
             </section>
           ) : sessionDone || !currentCard ? (
@@ -792,12 +856,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 <Check className="w-7 h-7" />
               </div>
               <h2 className="font-serif text-2xl font-bold">
-                {isRu ? 'Раунд завершён!' : 'Session Complete!'}
+                {pickL(lang, 'Session Complete!', 'Раунд завершён!', '本轮复习完成！')}
               </h2>
               <p className="text-sm text-[#6B766C] dark:text-[#98A69C] tabular-nums">
-                {isRu
-                  ? `Уверенно: ${sessionKnown} · На повтор: ${sessionRepeat}`
-                  : `Known: ${sessionKnown} · Repeated: ${sessionRepeat}`}
+                {pickL(
+                  lang,
+                  `Known: ${sessionKnown} · Repeated: ${sessionRepeat}`,
+                  `Уверенно: ${sessionKnown} · На повтор: ${sessionRepeat}`,
+                  `已掌握：${sessionKnown} · 需重温：${sessionRepeat}`
+                )}
               </p>
               <div className="flex flex-wrap justify-center gap-2.5 pt-2">
                 <button
@@ -806,7 +873,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   className="btn-primary text-xs py-2.5 px-4"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  <span>{isRu ? 'Пройти ещё раз' : 'Study Again'}</span>
+                  <span>{pickL(lang, 'Study Again', 'Пройти ещё раз', '再学一轮')}</span>
                 </button>
                 <button
                   type="button"
@@ -819,12 +886,8 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   <ArrowLeftRight className="w-4 h-4" />
                   <span>
                     {direction === 'forward'
-                      ? isRu
-                        ? 'Включить обратный режим'
-                        : 'Switch to Reverse'
-                      : isRu
-                      ? 'Включить прямой режим'
-                      : 'Switch to Forward'}
+                      ? pickL(lang, 'Switch to Reverse', 'Включить обратный режим', '切换为反向模式')
+                      : pickL(lang, 'Switch to Forward', 'Включить прямой режим', '切换为正向模式')}
                   </span>
                 </button>
               </div>
@@ -835,17 +898,13 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
                   <span>
-                    {isRu ? 'Карточка' : 'Card'} {cardIndex + 1} / {sessionIds.length}
+                    {pickL(lang, 'Card', 'Карточка', '第')} {cardIndex + 1} / {sessionIds.length}
                   </span>
                   <span>
                     {currentCard.deckName ? `${currentCard.deckName} · ` : ''}
                     {direction === 'forward'
-                      ? isRu
-                        ? 'Прямой режим'
-                        : 'Forward'
-                      : isRu
-                      ? 'Обратный режим'
-                      : 'Reverse'}
+                      ? pickL(lang, 'Forward', 'Прямой режим', '正向模式')
+                      : pickL(lang, 'Reverse', 'Обратный режим', '反向模式')}
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
@@ -869,12 +928,8 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 <div className="flex items-center justify-between gap-2 text-xs text-[#6B766C] dark:text-[#98A69C]">
                   <span className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
                     {flipped
-                      ? isRu
-                        ? 'Ответ'
-                        : 'Answer'
-                      : isRu
-                      ? 'Нажмите, чтобы перевернуть'
-                      : 'Tap card to flip'}
+                      ? pickL(lang, 'Answer', 'Ответ', '释义')
+                      : pickL(lang, 'Tap card to flip', 'Нажмите, чтобы перевернуть', '点击卡片翻面')}
                   </span>
                   <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                     <button
@@ -887,10 +942,10 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                         )
                       }
                       className="btn-secondary text-xs py-1 px-2.5"
-                      title={isRu ? 'Озвучить (клавиша R)' : 'Listen (R)'}
+                      title={pickL(lang, 'Listen (R)', 'Озвучить (клавиша R)', '朗读（快捷键 R）')}
                     >
                       <Volume2 className="w-3.5 h-3.5" />
-                      <span>{isRu ? 'Озвучить' : 'Speak'}</span>
+                      <span>{pickL(lang, 'Speak', 'Озвучить', '朗读')}</span>
                     </button>
                     {hasRussianText(flipped ? answerText : promptText) && (
                       <button
@@ -905,7 +960,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                         }
                         className="btn-secondary text-xs py-1 px-2.5"
                       >
-                        {isRu ? 'Медленно' : 'Slow'}
+                        {pickL(lang, 'Slow', 'Медленно', '慢速')}
                       </button>
                     )}
                   </div>
@@ -933,15 +988,21 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 <div className="flex items-center justify-between text-[11px] text-[#7D877E] dark:text-[#8E9C92]">
                   <span>
                     {currentCard.mastered
-                      ? isRu
-                        ? '★ Освоено'
-                        : '★ Mastered'
-                      : isRu
-                      ? `Повторений: ${currentCard.reviewCount}`
-                      : `Reviews: ${currentCard.reviewCount}`}
+                      ? pickL(lang, '★ Mastered', '★ Освоено', '★ 已掌握')
+                      : pickL(
+                          lang,
+                          `Reviews: ${currentCard.reviewCount}`,
+                          `Повторений: ${currentCard.reviewCount}`,
+                          `复习次数：${currentCard.reviewCount}`
+                        )}
                   </span>
                   <span className="hidden sm:inline">
-                    {isRu ? 'Пробел — перевернуть · 1 Повторить · 2 Знаю' : 'Space: flip · 1: Repeat · 2: Know'}
+                    {pickL(
+                      lang,
+                      'Space: flip · 1: Repeat · 2: Know',
+                      'Пробел — перевернуть · 1 Повторить · 2 Знаю',
+                      '空格翻面 · 1 需重温 · 2 认识'
+                    )}
                   </span>
                 </div>
               </div>
@@ -954,7 +1015,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   className="btn-primary w-full py-3.5 text-sm"
                 >
                   <Eye className="w-4 h-4" />
-                  <span>{isRu ? 'Показать перевод' : 'Show Translation'}</span>
+                  <span>{pickL(lang, 'Show Translation', 'Показать перевод', '显示释义')}</span>
                 </button>
               ) : (
                 <div className="grid grid-cols-2 gap-3">
@@ -964,7 +1025,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                     className="py-3.5 px-4 rounded-2xl border border-[#DEB8B3] dark:border-[#5D2E2A] bg-[#FBF2F1] dark:bg-[#2A1716] text-[#9A382E] dark:text-[#F09A91] text-sm font-bold cursor-pointer hover:opacity-90 transition flex items-center justify-center gap-2"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    <span>{isRu ? 'Ещё раз (Повторить)' : 'Repeat'}</span>
+                    <span>{pickL(lang, 'Repeat', 'Ещё раз (Повторить)', '再看一次')}</span>
                   </button>
                   <button
                     type="button"
@@ -972,7 +1033,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                     className="py-3.5 px-4 rounded-2xl bg-[#2D6A4F] dark:bg-[#388663] text-white text-sm font-bold cursor-pointer hover:opacity-90 transition flex items-center justify-center gap-2"
                   >
                     <Check className="w-4 h-4" />
-                    <span>{isRu ? 'Знаю (+5 XP)' : 'Know It (+5 XP)'}</span>
+                    <span>{pickL(lang, 'Know It (+5 XP)', 'Знаю (+5 XP)', '记住了 (+5 XP)')}</span>
                   </button>
                 </div>
               )}
@@ -991,7 +1052,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={isRu ? 'Поиск по словам и переводам...' : 'Search words...'}
+                placeholder={pickL(lang, 'Search words...', 'Поиск по словам и переводам...', '搜索单词或释义...')}
                 className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-xs"
               />
             </div>
@@ -1002,19 +1063,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 onClick={() => {
                   playTapSound();
                   clearCustomFlashcards(selectedDeck === 'ALL' ? undefined : selectedDeck);
-                  notify(isRu ? 'Карточки удалены' : 'Cards cleared', 'info');
+                  notify(pickL(lang, 'Cards cleared', 'Карточки удалены', '卡片已清除'), 'info');
                 }}
                 className="btn-secondary text-xs py-2 px-3 text-rose-700 dark:text-rose-300"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>
                   {selectedDeck === 'ALL'
-                    ? isRu
-                      ? 'Очистить всё'
-                      : 'Clear All'
-                    : isRu
-                    ? `Удалить набор «${selectedDeck}»`
-                    : `Delete "${selectedDeck}"`}
+                    ? pickL(lang, 'Clear All', 'Очистить всё', '清空全部')
+                    : pickL(lang, `Delete "${selectedDeck}"`, `Удалить набор «${selectedDeck}»`, `删除“${selectedDeck}”`)}
                 </span>
               </button>
             )}
@@ -1022,7 +1079,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
 
           {filteredManageCards.length === 0 ? (
             <p className="text-sm text-center py-6 text-[#6B766C] dark:text-[#98A69C]">
-              {isRu ? 'Нет сохранённых карточек.' : 'No saved cards yet.'}
+              {pickL(lang, 'No saved cards yet.', 'Нет сохранённых карточек.', '暂无已保存的卡片。')}
             </p>
           ) : (
             <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
@@ -1053,7 +1110,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                           type="text"
                           value={editNote}
                           onChange={(e) => setEditNote(e.target.value)}
-                          placeholder={isRu ? 'Заметка / транскрипция' : 'Optional note'}
+                          placeholder={pickL(lang, 'Optional note', 'Заметка / транскрипция', '备注 / 音标（选填）')}
                           className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1B231E] text-xs"
                         />
                         <button
@@ -1108,7 +1165,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                             });
                           }}
                           className="p-1.5 rounded-lg hover:bg-[#E9F5EE] dark:hover:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
-                          title={isRu ? 'Озвучить' : 'Speak'}
+                          title={pickL(lang, 'Speak', 'Озвучить', '朗读')}
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
@@ -1122,7 +1179,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                           setEditNote(card.note ?? '');
                         }}
                         className="p-1.5 rounded-lg hover:bg-[#EFE7D4] dark:hover:bg-[#222C26] text-[#6B766C] cursor-pointer"
-                        title={isRu ? 'Изменить' : 'Edit'}
+                        title={pickL(lang, 'Edit', 'Изменить', '编辑')}
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
@@ -1133,7 +1190,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                           removeCustomFlashcard(card.id);
                         }}
                         className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[#8D968E] hover:text-rose-600 cursor-pointer"
-                        title={isRu ? 'Удалить' : 'Delete'}
+                        title={pickL(lang, 'Delete', 'Удалить', '删除')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

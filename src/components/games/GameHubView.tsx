@@ -41,6 +41,7 @@ import {
   GameDifficulty,
 } from '../../utils/gameLogic';
 import {useApp} from '../../store/AppContext';
+import {pickL} from '../../utils/i18n';
 import {MiniGameEngine, MiniGameOutcome} from './MiniGameEngine';
 import {CustomFlashcardsGame} from './CustomFlashcardsGame';
 import {CyrillicSoundLab} from '../course/CyrillicSoundLab';
@@ -90,7 +91,8 @@ const DIFFICULTIES: GameDifficulty[] = ['gentle', 'standard', 'scholar'];
 
 export const GameHubView: React.FC = () => {
   const {gameStats, recordGameResult, customFlashcards, settings, t} = useApp();
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
+  const isRu = lang === 'ru';
   const [activeGame, setActiveGame] = useState<MiniGameId | null>(null);
   const [flashcardsMode, setFlashcardsMode] = useState<'play' | 'import' | null>(null);
   const [sessionSeed, setSessionSeed] = useState(0);
@@ -137,8 +139,8 @@ export const GameHubView: React.FC = () => {
     const meta = GAMES_CATALOG.find((g) => g.id === activeGame)!;
     setLastResult({
       gameId: activeGame,
-      title: isRu ? meta.titleRu : meta.titleEn,
-      brainRegion: isRu ? meta.skillRu : meta.brainRegionEn,
+      title: pickL(lang, meta.titleEn, meta.titleRu, meta.titleZh),
+      brainRegion: pickL(lang, meta.brainRegionEn, meta.skillRu, meta.brainRegionZh),
       score: outcome.score,
       accuracyPct,
       stars,
@@ -158,6 +160,7 @@ export const GameHubView: React.FC = () => {
 
   if (activeGame) {
     const activeMeta = GAMES_CATALOG.find((g) => g.id === activeGame)!;
+    const activeDiffCfg = DIFFICULTY_CONFIGS[difficulty];
     return (
       <div className="max-w-2xl mx-auto space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -169,14 +172,22 @@ export const GameHubView: React.FC = () => {
             }}
             className="btn-ghost text-sm"
           >
-            <ArrowLeft className="w-4 h-4" /> {isRu ? 'Назад в Тренажёр мозга' : 'Back to Brain Gym'}
+            <ArrowLeft className="w-4 h-4" />{' '}
+            {pickL(lang, 'Back to Brain Gym', 'Назад в Тренажёр мозга', '返回大脑训练营')}
           </button>
 
           <div className="flex items-center gap-3 text-xs font-semibold">
             <span className="text-[#6B766C] dark:text-[#98A69C]">
-              {DIFFICULTY_CONFIGS[difficulty].label} Mode
+              {pickL(
+                lang,
+                `${activeDiffCfg.label} Mode`,
+                `Режим: ${t(`games.${difficulty}`)}`,
+                `${activeDiffCfg.labelZh}模式`
+              )}
             </span>
-            <span style={{color: activeMeta.accent}}>{isRu ? activeMeta.skillRu : activeMeta.brainDomainEn}</span>
+            <span style={{color: activeMeta.accent}}>
+              {pickL(lang, activeMeta.brainDomainEn, activeMeta.skillRu, activeMeta.skillZh)}
+            </span>
           </div>
         </div>
 
@@ -215,7 +226,7 @@ export const GameHubView: React.FC = () => {
                   playTapSound();
                   setDifficulty(d);
                 }}
-                title={cfg.desc}
+                title={lang === 'zh' ? cfg.descZh : cfg.desc}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                   active
                     ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
@@ -235,7 +246,14 @@ export const GameHubView: React.FC = () => {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Trophy className="w-5 h-5 text-[#D98A2B]" />
-              <span className="font-serif text-lg font-bold">{lastResult.title} Complete</span>
+              <span className="font-serif text-lg font-bold">
+                {pickL(
+                  lang,
+                  `${lastResult.title} Complete`,
+                  `${lastResult.title}: завершено`,
+                  `${lastResult.title} 完成`
+                )}
+              </span>
               <span className="flex items-center gap-0.5 text-[#D98A2B]" aria-label={`${lastResult.stars} of 3 stars`}>
                 {[1, 2, 3].map((n) => (
                   <Star
@@ -246,8 +264,9 @@ export const GameHubView: React.FC = () => {
               </span>
             </div>
             <div className="text-xs text-[#4F5B52] dark:text-[#B1BDB4] tabular-nums">
-              {lastResult.brainRegion} · Score <strong>{lastResult.score}</strong> · Accuracy{' '}
-              <strong>{lastResult.accuracyPct}%</strong> · <strong className="text-[#2D6A4F] dark:text-[#66BA93]">+{lastResult.xp} XP</strong>
+              {lastResult.brainRegion} · {pickL(lang, 'Score', 'Счёт', '得分')} <strong>{lastResult.score}</strong> ·{' '}
+              {pickL(lang, 'Accuracy', 'Точность', '准确率')} <strong>{lastResult.accuracyPct}%</strong> ·{' '}
+              <strong className="text-[#2D6A4F] dark:text-[#66BA93]">+{lastResult.xp} XP</strong>
             </div>
           </div>
 
@@ -266,7 +285,7 @@ export const GameHubView: React.FC = () => {
               onClick={() => setLastResult(null)}
               className="btn-secondary text-xs py-2 px-3"
             >
-              Done
+              {pickL(lang, 'Done', 'Готово', '完成')}
             </button>
           </div>
         </section>
@@ -277,18 +296,28 @@ export const GameHubView: React.FC = () => {
         <div className="space-y-2 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
             <Layers className="w-4 h-4" />
-            <span>{isRu ? 'Любые языки · Прямой и обратный режим · Автоозвучка РФ' : 'Any Languages · Forward & Reverse · Russian Voice'}</span>
+            <span>
+              {pickL(
+                lang,
+                'Any Languages · Forward & Reverse · Russian Voice',
+                'Любые языки · Прямой и обратный режим · Автоозвучка РФ',
+                '任意语言 · 正向与反向模式 · 俄语语音朗读'
+              )}
+            </span>
             <span className="px-2 py-0.5 rounded-full bg-[#2D6A4F]/12 dark:bg-[#66BA93]/15 tabular-nums">
-              {customFlashcards.length} {isRu ? 'карт.' : 'cards'}
+              {customFlashcards.length} {pickL(lang, 'cards', 'карт.', '张')}
             </span>
           </div>
           <h2 className="font-serif text-2xl font-bold">
-            {isRu ? 'Флешкарточки по вашим словам' : 'My Custom Flashcards'}
+            {pickL(lang, 'My Custom Flashcards', 'Флешкарточки по вашим словам', '我的自定义闪卡')}
           </h2>
           <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]">
-            {isRu
-              ? 'Вставьте список слов в любом формате (например «Готовить 做饭») — карточки создадутся сами и сохранятся в аккаунт навсегда.'
-              : 'Paste word lists in any format (e.g. "Готовить 做饭") — cards auto-split and save permanently to your account.'}
+            {pickL(
+              lang,
+              'Paste word lists in any format (e.g. "Готовить 做饭") — cards auto-split and save permanently to your account.',
+              'Вставьте список слов в любом формате (например «Готовить 做饭») — карточки создадутся сами и сохранятся в аккаунт навсегда.',
+              '以任意格式粘贴词表（例如“Готовить 做饭”）— 系统会自动拆分生成闪卡并永久保存至您的账号。'
+            )}
           </p>
         </div>
 
@@ -302,7 +331,7 @@ export const GameHubView: React.FC = () => {
             className="btn-secondary px-4 py-2.5 text-xs sm:text-sm"
           >
             <Plus className="w-4 h-4" />
-            <span>{isRu ? 'Добавить слова' : 'Paste Words'}</span>
+            <span>{pickL(lang, 'Paste Words', 'Добавить слова', '添加单词')}</span>
           </button>
           <button
             type="button"
@@ -313,7 +342,7 @@ export const GameHubView: React.FC = () => {
             className="btn-primary px-5 py-2.5 text-xs sm:text-sm"
           >
             <Play className="w-4 h-4" />
-            <span>{isRu ? 'Открыть карточки' : 'Open Flashcards'}</span>
+            <span>{pickL(lang, 'Open Flashcards', 'Открыть карточки', '打开闪卡')}</span>
           </button>
         </div>
       </section>
@@ -322,6 +351,17 @@ export const GameHubView: React.FC = () => {
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {DOMAIN_FILTERS.map((f) => {
           const active = domainFilter === f;
+          const domainLabel =
+            f === 'all'
+              ? pickL(
+                  lang,
+                  `All ${GAMES_CATALOG.length} Games`,
+                  `Все ${GAMES_CATALOG.length} игр`,
+                  `全部 ${GAMES_CATALOG.length} 款游戏`
+                )
+              : lang === 'zh'
+                ? BRAIN_DOMAIN_META[f].labelZh
+                : BRAIN_DOMAIN_META[f].label;
           return (
             <button
               key={f}
@@ -336,13 +376,13 @@ export const GameHubView: React.FC = () => {
                   : 'bg-[#FFFDF8] dark:bg-[#1A201D] text-[#556157] dark:text-[#A4B2A8] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
               }`}
             >
-              {f === 'all' ? `All ${GAMES_CATALOG.length} Games` : BRAIN_DOMAIN_META[f].label}
+              {domainLabel}
             </button>
           );
         })}
       </div>
 
-      {/* 10 Mini-Games Grid */}
+      {/* Mini-Games Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredGames.map((game) => {
           const Icon = ICON_MAP[game.icon] ?? Puzzle;
@@ -362,32 +402,35 @@ export const GameHubView: React.FC = () => {
                   </div>
                   <div className="text-right min-w-0">
                     <div className="text-xs font-semibold truncate" style={{color: game.accent}}>
-                      {isRu ? game.skillRu : game.brainDomainEn}
+                      {pickL(lang, game.brainDomainEn, game.skillRu, game.skillZh)}
                     </div>
                     <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] truncate">
-                      {game.brainRegionEn}
+                      {lang === 'zh' ? game.brainRegionZh : game.brainRegionEn}
                     </div>
                   </div>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="font-serif text-lg font-bold">{isRu ? game.titleRu : game.titleEn}</h3>
+                  <h3 className="font-serif text-lg font-bold">
+                    {pickL(lang, game.titleEn, game.titleRu, game.titleZh)}
+                  </h3>
                   <span className="text-xs font-medium text-[#6B766C] dark:text-[#98A69C] truncate">
                     {isRu ? game.titleEn : game.titleRu}
                   </span>
                 </div>
                 <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed">
-                  {isRu ? game.descRu : game.descEn}
+                  {pickL(lang, game.descEn, game.descRu, game.descZh)}
                 </p>
                 <div className="flex items-start gap-1.5 text-[11px] text-[#556157] dark:text-[#A4B2A8] pt-0.5">
                   <Brain className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{color: game.accent}} />
-                  <span>{game.cognitiveBenefitEn}</span>
+                  <span>{lang === 'zh' ? game.cognitiveBenefitZh : game.cognitiveBenefitEn}</span>
                 </div>
               </div>
 
               <div className="pt-3 border-t border-[#E7DEC9] dark:border-[#27332C] flex items-center justify-between gap-2">
                 <div className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
-                  Best: <strong className="text-[#222B24] dark:text-[#F4EFE6]">{stat?.bestScore ?? 0}</strong> · Plays:{' '}
-                  {stat?.plays ?? 0}
+                  {pickL(lang, 'Best', 'Рекорд', '最高')}:{' '}
+                  <strong className="text-[#222B24] dark:text-[#F4EFE6]">{stat?.bestScore ?? 0}</strong> ·{' '}
+                  {pickL(lang, 'Plays', 'Игр', '次数')}: {stat?.plays ?? 0}
                 </div>
                 <button
                   type="button"
@@ -417,13 +460,22 @@ export const GameHubView: React.FC = () => {
               <Languages className="w-5 h-5" />
             </div>
             <div>
-              <div className="font-semibold text-sm">Cyrillic Sound Lab</div>
+              <div className="font-semibold text-sm">
+                {pickL(lang, 'Cyrillic Sound Lab', 'Звуковая лаборатория', '西里尔字母发音实验室')}
+              </div>
               <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                33 Russian letters + Look-Alike Pairs
+                {pickL(
+                  lang,
+                  '33 Russian letters + Look-Alike Pairs',
+                  '33 буквы алфавита + похожие пары',
+                  '33 个俄语字母与易混字形对比'
+                )}
               </div>
             </div>
           </div>
-          <span className="text-xs font-semibold text-[#2D6A4F] dark:text-[#63C598] shrink-0">Open</span>
+          <span className="text-xs font-semibold text-[#2D6A4F] dark:text-[#63C598] shrink-0">
+            {pickL(lang, 'Open', 'Открыть', '打开')}
+          </span>
         </button>
 
         <button
@@ -439,13 +491,22 @@ export const GameHubView: React.FC = () => {
               <Mic className="w-5 h-5" />
             </div>
             <div>
-              <div className="font-semibold text-sm">Shadowing Studio</div>
+              <div className="font-semibold text-sm">
+                {pickL(lang, 'Shadowing Studio', 'Студия теневого чтения', '跟读录音工作室')}
+              </div>
               <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                0.75× echo &amp; voice A/B comparison
+                {pickL(
+                  lang,
+                  '0.75× echo & voice A/B comparison',
+                  'Эхо 0.75× и сравнение голоса A/B',
+                  '0.75× 慢速跟读与原声 A/B 对比'
+                )}
               </div>
             </div>
           </div>
-          <span className="text-xs font-semibold text-[#C67B1E] dark:text-[#F2B84B] shrink-0">Practice</span>
+          <span className="text-xs font-semibold text-[#C67B1E] dark:text-[#F2B84B] shrink-0">
+            {pickL(lang, 'Practice', 'Тренировка', '练习')}
+          </span>
         </button>
 
         <button
@@ -461,13 +522,22 @@ export const GameHubView: React.FC = () => {
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
-              <div className="font-semibold text-sm">Slavonic Bridge</div>
+              <div className="font-semibold text-sm">
+                {pickL(lang, 'Slavonic Bridge', 'Славянизмы', '教会斯拉夫语词桥')}
+              </div>
               <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                SYNOD archaic words ↔ Modern NRT/BTI
+                {pickL(
+                  lang,
+                  'SYNOD archaic words ↔ Modern NRT/BTI',
+                  'Слова SYNOD ↔ современный NRT/BTI',
+                  'SYNOD 古雅词 ↔ NRT/BTI 现代俄语'
+                )}
               </div>
             </div>
           </div>
-          <span className="text-xs font-semibold text-[#9A5E14] dark:text-[#F2C16B] shrink-0">Explore</span>
+          <span className="text-xs font-semibold text-[#9A5E14] dark:text-[#F2C16B] shrink-0">
+            {pickL(lang, 'Explore', 'Изучить', '探索')}
+          </span>
         </button>
       </section>
 
@@ -477,7 +547,12 @@ export const GameHubView: React.FC = () => {
         <ShadowingStudioModal
           ruText={shadowVerse.ruText}
           enText={shadowVerse.parallelText}
-          refLabel={formatVerseRef(shadowVerse.book, shadowVerse.chapter, shadowVerse.verse, 'en')}
+          refLabel={formatVerseRef(
+            shadowVerse.book,
+            shadowVerse.chapter,
+            shadowVerse.verse,
+            lang === 'zh' ? 'zh' : isRu ? 'ru' : 'en'
+          )}
           onClose={() => setShadowVerse(null)}
         />
       )}
