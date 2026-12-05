@@ -218,6 +218,22 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidCustomFlashcard(data, userId, cardId) {
+      return data.keys().hasAll(['id', 'uid', 'front', 'back', 'correctCount', 'reviewCount', 'mastered', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'front', 'back', 'note', 'deckName', 'correctCount', 'reviewCount', 'mastered', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == cardId && isValidId(data.id)
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.front is string && data.front.size() >= 1 && data.front.size() <= 300
+        && data.back is string && data.back.size() >= 1 && data.back.size() <= 300
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && (!('deckName' in data) || (data.deckName is string && data.deckName.size() <= 80))
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100000
+        && data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 100000
+        && data.mastered is bool
+        && data.createdAt is int && data.createdAt >= 0
+        && data.updatedAt is int && data.updatedAt >= 0;
+    }
+
     // Health check document (read-only ping)
     match /test/connection {
       allow get: if isSignedIn();
@@ -239,6 +255,22 @@ service cloud.firestore {
           'gameStats', 'mistakes', 'srsCards', 'lastReadRef', 'settings', 'updatedAt'
         ]);
       allow delete: if false;
+
+      match /customFlashcards/{cardId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(cardId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isVerified() && isOwner(userId) && isValidId(userId) && isValidId(cardId)
+          && isValidCustomFlashcard(incoming(), userId, cardId);
+        allow update: if isVerified() && isOwner(userId) && isValidId(userId) && isValidId(cardId)
+          && isValidCustomFlashcard(incoming(), userId, cardId)
+          && incoming().id == existing().id
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'front', 'back', 'note', 'deckName', 'correctCount', 'reviewCount', 'mastered', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isOwner(userId) && isValidId(userId) && isValidId(cardId);
+      }
     }
 
     // PII-free public leaderboard & friend-code lookup

@@ -5,6 +5,7 @@ import {
   Artifact3DId,
   AvatarConfig,
   CEFRLevel,
+  CustomFlashcard,
   EncouragementType,
   FriendRecord,
   GameStat,
@@ -48,9 +49,11 @@ import {
 import {
   acceptCloudFriendRequest,
   deleteCloudFriendRequest,
+  deleteCustomFlashcardFromFirestore,
   findCloudUserByFriendCode,
   formatLastReadRef,
   isFirebaseConfigured,
+  loadCustomFlashcardsFromFirestore,
   loadStateFromFirestore,
   parseLastReadRef,
   pickNewerLastReadRef,
@@ -64,6 +67,7 @@ import {
   syncStateToFirestore,
   testFirestoreConnection,
   trackLearningEvent,
+  upsertCustomFlashcardsToFirestore,
 } from '../services/firebaseService';
 import {
   playChestOpenSound,
@@ -227,6 +231,17 @@ interface AppContextValue {
   t: (key: I18nKey) => string;
   mistakes: MistakeItem[];
   srsCards: SrsCard[];
+  customFlashcards: CustomFlashcard[];
+  addCustomFlashcards: (
+    drafts: Array<{front: string; back: string; note?: string; deckName?: string}>
+  ) => number;
+  updateCustomFlashcard: (
+    id: string,
+    patch: Partial<Pick<CustomFlashcard, 'front' | 'back' | 'note' | 'deckName' | 'mastered'>>
+  ) => void;
+  removeCustomFlashcard: (id: string) => void;
+  recordCustomFlashcardReview: (id: string, knewIt: boolean) => void;
+  clearCustomFlashcards: (deckName?: string) => void;
   gameStats: Record<MiniGameId, GameStat>;
   friends: FriendRecord[];
   annotations: Record<string, VerseAnnotation>;
@@ -334,6 +349,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [settings, setSettings] = useState<AppSettings>(() => readCachedSettingsSync() ?? DEFAULT_SETTINGS);
   const [mistakes, setMistakes] = useState<MistakeItem[]>([]);
   const [srsCards, setSrsCards] = useState<SrsCard[]>([]);
+  const [customFlashcards, setCustomFlashcards] = useState<CustomFlashcard[]>([]);
   const [gameStats, setGameStats] = useState<Record<MiniGameId, GameStat>>({} as Record<MiniGameId, GameStat>);
   const [friends, setFriends] = useState<FriendRecord[]>([]);
   const [annotations, setAnnotations] = useState<Record<string, VerseAnnotation>>({});
@@ -382,11 +398,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   useEffect(() => {
     (async () => {
-      const [p, s, m, cards, stats, fr, annRows, circleRows] = await Promise.all([
+      const [p, s, m, cards, customCards, stats, fr, annRows, circleRows] = await Promise.all([
         loadStoredProfile(),
         loadStoredSettings(),
         db.mistakes.toArray(),
         db.srsCards.toArray(),
+        db.customFlashcards.toArray().catch(() => [] as CustomFlashcard[]),
         db.gameStats.toArray(),
         db.friends.toArray(),
         db.annotations.toArray().catch(() => [] as VerseAnnotation[]),
@@ -436,6 +453,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       setSoundEffectsEnabled(mergedSettings.soundEffects);
       setMistakes(m);
       setSrsCards(cards);
+      setCustomFlashcards(customCards.sort((a, b) => b.createdAt - a.createdAt));
 
       const statMap = {} as Record<MiniGameId, GameStat>;
       for (const st of stats) statMap[st.gameId] = st;
@@ -593,6 +611,44 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             }).catch(() => {});
             return upgraded;
           });
+        }
+        // Always union-merge permanent custom flashcards between local IndexedDB and Firestore account
+        try {
+          const [localCards, cloudCards] = await Promise.all([
+            db.customFlashcards.toArray().catch(() => [] as CustomFlashcard[]),
+            loadCustomFlashcardsFromFirestore(fbUser.uid),
+          ]);
+          const byId = new Map<string, CustomFlashcard>();
+          const byPair = new Set<string>();
+          for (const cc of cloudCards) {
+            byId.set(cc.id, cc);
+            byPair.add(`${cc.front.toLowerCase()}::${cc.back.toLowerCase()}`);
+          }
+          const toPushCloud: CustomFlashcard[] = [];
+          for (const lc of localCards) {
+            const pairKey = `${lc.front.toLowerCase()}::${lc.back.toLowerCase()}`;
+            const existingCloud = byId.get(lc.id);
+            if (existingCloud) {
+              if (lc.updatedAt > existingCloud.updatedAt) {
+                byId.set(lc.id, lc);
+                toPushCloud.push(lc);
+              }
+            } else if (!byPair.has(pairKey)) {
+              byId.set(lc.id, lc);
+              byPair.add(pairKey);
+              toPushCloud.push(lc);
+            }
+          }
+          const mergedCustom = Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
+          if (mergedCustom.length > 0) {
+            await db.customFlashcards.bulkPut(mergedCustom).catch(() => {});
+          }
+          setCustomFlashcards(mergedCustom);
+          if (toPushCloud.length > 0) {
+            upsertCustomFlashcardsToFirestore(fbUser.uid, toPushCloud).catch(() => {});
+          }
+        } catch {
+          // Non-blocking sync for custom flashcards
         }
       } catch {
         // Keep working smoothly with local IndexedDB cache
@@ -1681,6 +1737,146 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     });
   }, []);
 
+  const addCustomFlashcards = useCallback(
+    (drafts: Array<{front: string; back: string; note?: string; deckName?: string}>): number => {
+      const now = Date.now();
+      const existingPairs = new Set(
+        customFlashcards.map((c) => `${c.front.trim().toLowerCase()}::${c.back.trim().toLowerCase()}`)
+      );
+      const created: CustomFlashcard[] = [];
+      let seq = 0;
+      for (const d of drafts) {
+        const front = d.front.trim().slice(0, 300);
+        const back = d.back.trim().slice(0, 300);
+        if (!front || !back) continue;
+        const pairKey = `${front.toLowerCase()}::${back.toLowerCase()}`;
+        if (existingPairs.has(pairKey)) continue;
+        existingPairs.add(pairKey);
+        seq += 1;
+        created.push({
+          id: `cf_${now.toString(36)}_${seq}_${Math.random().toString(36).slice(2, 7)}`,
+          front,
+          back,
+          note: d.note?.trim() ? d.note.trim().slice(0, 300) : undefined,
+          deckName: d.deckName?.trim() ? d.deckName.trim().slice(0, 80) : undefined,
+          correctCount: 0,
+          reviewCount: 0,
+          mastered: false,
+          createdAt: now + seq,
+          updatedAt: now + seq,
+        });
+      }
+      if (created.length === 0) return 0;
+      db.customFlashcards.bulkPut(created).catch(() => {});
+      setCustomFlashcards((prev) => [...created.reverse(), ...prev]);
+      const liveUser = latestProfileRef.current;
+      if (!liveUser.isGuest && liveUser.uid) {
+        upsertCustomFlashcardsToFirestore(liveUser.uid, created).catch(() => {});
+      }
+      return created.length;
+    },
+    [customFlashcards]
+  );
+
+  const updateCustomFlashcard = useCallback(
+    (
+      id: string,
+      patch: Partial<Pick<CustomFlashcard, 'front' | 'back' | 'note' | 'deckName' | 'mastered'>>
+    ) => {
+      setCustomFlashcards((prev) => {
+        let updatedCard: CustomFlashcard | null = null;
+        const next = prev.map((c) => {
+          if (c.id !== id) return c;
+          updatedCard = {
+            ...c,
+            front: patch.front !== undefined ? patch.front.trim().slice(0, 300) || c.front : c.front,
+            back: patch.back !== undefined ? patch.back.trim().slice(0, 300) || c.back : c.back,
+            note: patch.note !== undefined ? (patch.note.trim() ? patch.note.trim().slice(0, 300) : undefined) : c.note,
+            deckName:
+              patch.deckName !== undefined
+                ? patch.deckName.trim()
+                  ? patch.deckName.trim().slice(0, 80)
+                  : undefined
+                : c.deckName,
+            mastered: patch.mastered !== undefined ? patch.mastered : c.mastered,
+            updatedAt: Date.now(),
+          };
+          return updatedCard;
+        });
+        if (updatedCard) {
+          const cardToSave: CustomFlashcard = updatedCard;
+          db.customFlashcards.put(cardToSave).catch(() => {});
+          const liveUser = latestProfileRef.current;
+          if (!liveUser.isGuest && liveUser.uid) {
+            upsertCustomFlashcardsToFirestore(liveUser.uid, [cardToSave]).catch(() => {});
+          }
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  const removeCustomFlashcard = useCallback((id: string) => {
+    db.customFlashcards.delete(id).catch(() => {});
+    setCustomFlashcards((prev) => prev.filter((c) => c.id !== id));
+    const liveUser = latestProfileRef.current;
+    if (!liveUser.isGuest && liveUser.uid) {
+      deleteCustomFlashcardFromFirestore(liveUser.uid, id).catch(() => {});
+    }
+  }, []);
+
+  const recordCustomFlashcardReview = useCallback(
+    (id: string, knewIt: boolean) => {
+      setCustomFlashcards((prev) => {
+        let updatedCard: CustomFlashcard | null = null;
+        const next = prev.map((c) => {
+          if (c.id !== id) return c;
+          const nextCorrect = knewIt ? c.correctCount + 1 : Math.max(0, c.correctCount - 1);
+          updatedCard = {
+            ...c,
+            correctCount: nextCorrect,
+            reviewCount: c.reviewCount + 1,
+            mastered: knewIt ? nextCorrect >= 2 : false,
+            updatedAt: Date.now(),
+          };
+          return updatedCard;
+        });
+        if (updatedCard) {
+          const cardToSave: CustomFlashcard = updatedCard;
+          db.customFlashcards.put(cardToSave).catch(() => {});
+          const liveUser = latestProfileRef.current;
+          if (!liveUser.isGuest && liveUser.uid) {
+            upsertCustomFlashcardsToFirestore(liveUser.uid, [cardToSave]).catch(() => {});
+          }
+        }
+        return next;
+      });
+      if (knewIt) awardXp(5);
+    },
+    [awardXp]
+  );
+
+  const clearCustomFlashcards = useCallback(
+    (deckName?: string) => {
+      const toDelete = deckName
+        ? customFlashcards.filter((c) => (c.deckName || 'Общая колода') === deckName)
+        : customFlashcards;
+      if (toDelete.length === 0) return;
+      const ids = toDelete.map((c) => c.id);
+      const idSet = new Set(ids);
+      db.customFlashcards.bulkDelete(ids).catch(() => {});
+      setCustomFlashcards((prev) => prev.filter((c) => !idSet.has(c.id)));
+      const liveUser = latestProfileRef.current;
+      if (!liveUser.isGuest && liveUser.uid) {
+        for (const id of ids) {
+          deleteCustomFlashcardFromFirestore(liveUser.uid, id).catch(() => {});
+        }
+      }
+    },
+    [customFlashcards]
+  );
+
   const importToughWordsToSrs = useCallback(() => {
     const existingIds = new Set(srsCards.map((c) => c.id));
     let added = 0;
@@ -1769,6 +1965,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
               t,
               mistakes,
               srsCards,
+              customFlashcards,
+              addCustomFlashcards,
+              updateCustomFlashcard,
+              removeCustomFlashcard,
+              recordCustomFlashcardReview,
+              clearCustomFlashcards,
               gameStats,
               friends,
               annotations,

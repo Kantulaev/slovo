@@ -35,6 +35,7 @@ import {AvatarCustomizer} from '../avatar/AvatarCustomizer';
 import {GamificationPanel} from '../gamification/GamificationPanel';
 import {
   MasterScroll66Modal,
+  SecretVerseRiddleCard,
   StrongsAtlasModal,
   summarizeWordMasteryTiers,
   WeeklyReportModal,
@@ -614,7 +615,8 @@ export const ProfileView: React.FC = () => {
             </section>
           )}
 
-          {/* Daily Manna & Gamification Hub */}
+          {/* Daily Secret Verse, Daily Manna & Gamification Hub */}
+          <SecretVerseRiddleCard />
           <DailyMannaCard />
           <GamificationPanel />
 

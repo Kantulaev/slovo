@@ -2,6 +2,7 @@ import Dexie, {Table} from 'dexie';
 import {
   AppSettings,
   BollsDictEntry,
+  CustomFlashcard,
   FriendRecord,
   GameStat,
   MistakeItem,
@@ -61,6 +62,7 @@ class SlovoDatabase extends Dexie {
   offlineDicts!: Table<OfflineDictMeta, string>;
   offlineDictEntries!: Table<OfflineDictRow, string>;
   srsCards!: Table<SrsCard, string>;
+  customFlashcards!: Table<CustomFlashcard, string>;
   mistakes!: Table<MistakeItem, string>;
   gameStats!: Table<GameStat, string>;
   friends!: Table<FriendRecord, string>;
@@ -101,6 +103,21 @@ class SlovoDatabase extends Dexie {
       offlineDicts: 'dict',
       offlineDictEntries: 'key, dict, topic',
       srsCards: 'id, type, nextReviewAt',
+      mistakes: 'id, coordKey, lastAttemptAt',
+      gameStats: 'gameId',
+      friends: 'uid, friendCode, status',
+      annotations: 'coordKey, book, highlight, favorite',
+      readingCircles: 'id, inviteCode',
+      audioCache: 'key, lastUsedAt',
+    });
+    this.version(4).stores({
+      kv: 'key',
+      offlineTranslations: 'shortName',
+      offlineVerses: 'key, [translation+book+chapter], translation',
+      offlineDicts: 'dict',
+      offlineDictEntries: 'key, dict, topic',
+      srsCards: 'id, type, nextReviewAt',
+      customFlashcards: 'id, deckName, updatedAt',
       mistakes: 'id, coordKey, lastAttemptAt',
       gameStats: 'gameId',
       friends: 'uid, friendCode, status',

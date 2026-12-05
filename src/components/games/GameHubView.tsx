@@ -16,6 +16,7 @@ import {
   Mic,
   PenTool,
   Play,
+  Plus,
   Puzzle,
   RotateCcw,
   ScrollText,
@@ -29,11 +30,10 @@ import {
   Zap,
 } from 'lucide-react';
 import {BibleVerseItem, MiniGameId} from '../../types';
-import {BRAIN_DOMAIN_META, GAMES_CATALOG, getDailyMixGames} from '../../data/gamesCatalog';
+import {BRAIN_DOMAIN_META, GAMES_CATALOG} from '../../data/gamesCatalog';
 import {SEED_VERSES} from '../../data/seedVerses';
 import {formatVerseRef} from '../../data/books';
 import {parseBollsVerseHtml} from '../../utils/htmlParser';
-import {getTodayKey} from '../../utils/srsAlgorithm';
 import {
   BrainDomain,
   computeStarRating,
@@ -42,10 +42,10 @@ import {
 } from '../../utils/gameLogic';
 import {useApp} from '../../store/AppContext';
 import {MiniGameEngine, MiniGameOutcome} from './MiniGameEngine';
+import {CustomFlashcardsGame} from './CustomFlashcardsGame';
 import {CyrillicSoundLab} from '../course/CyrillicSoundLab';
 import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
 import {SlavonicBridgeModal} from '../reader/SlavonicBridgeModal';
-import {SecretVerseRiddleCard} from '../gamification/GamificationShowcaseModals';
 import {playLessonCompleteFanfare, playTapSound} from '../../utils/soundEffects';
 
 const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
@@ -89,13 +89,12 @@ const DOMAIN_FILTERS: Array<'all' | BrainDomain> = ['all', 'memory', 'attention'
 const DIFFICULTIES: GameDifficulty[] = ['gentle', 'standard', 'scholar'];
 
 export const GameHubView: React.FC = () => {
-  const {gameStats, recordGameResult, profile, markDailyMixDone, settings, t} = useApp();
+  const {gameStats, recordGameResult, customFlashcards, settings, t} = useApp();
   const isRu = settings.uiLang === 'ru';
   const [activeGame, setActiveGame] = useState<MiniGameId | null>(null);
+  const [flashcardsMode, setFlashcardsMode] = useState<'play' | 'import' | null>(null);
   const [sessionSeed, setSessionSeed] = useState(0);
   const [activeVerses, setActiveVerses] = useState<BibleVerseItem[]>([]);
-  const [mixQueue, setMixQueue] = useState<MiniGameId[] | null>(null);
-  const [mixStep, setMixStep] = useState(0);
   const [domainFilter, setDomainFilter] = useState<'all' | BrainDomain>('all');
   const [difficulty, setDifficulty] = useState<GameDifficulty>('standard');
   const [lastResult, setLastResult] = useState<{
@@ -111,85 +110,28 @@ export const GameHubView: React.FC = () => {
   const [showSlavonicBridge, setShowSlavonicBridge] = useState(false);
   const [shadowVerse, setShadowVerse] = useState<BibleVerseItem | null>(null);
 
-  const today = getTodayKey();
-  const dailyMixIds = useMemo(() => getDailyMixGames(today), [today]);
-  const mixAlreadyDone = profile.dailyMixCompletedDate === today;
-
   const filteredGames = useMemo(
     () => (domainFilter === 'all' ? GAMES_CATALOG : GAMES_CATALOG.filter((g) => g.brainDomain === domainFilter)),
     [domainFilter]
   );
 
-  // Track plays per brain domain so learners see whole-brain balance
-  const domainProgress = useMemo(() => {
-    const map: Record<BrainDomain, {plays: number; gamesCount: number}> = {
-      memory: {plays: 0, gamesCount: 0},
-      attention: {plays: 0, gamesCount: 0},
-      auditory: {plays: 0, gamesCount: 0},
-      logic: {plays: 0, gamesCount: 0},
-    };
-    for (const g of GAMES_CATALOG) {
-      map[g.brainDomain].gamesCount += 1;
-      map[g.brainDomain].plays += gameStats[g.id]?.plays ?? 0;
-    }
-    return map;
-  }, [gameStats]);
-
   const launchSingle = (id: MiniGameId) => {
     playTapSound();
-    setMixQueue(null);
     setLastResult(null);
     setActiveVerses(pickSampleVerses(12));
     setSessionSeed((s) => s + 1);
     setActiveGame(id);
   };
 
-  const launchDailyMix = () => {
-    playTapSound();
-    setLastResult(null);
-    setMixQueue([...dailyMixIds]);
-    setMixStep(0);
-    setActiveVerses(pickSampleVerses(12));
-    setSessionSeed((s) => s + 1);
-    setActiveGame(dailyMixIds[0]);
-  };
-
   const handleComplete = (outcome: MiniGameOutcome) => {
     if (!activeGame) return;
-    const isMix = Boolean(mixQueue);
     const baseXp = Math.max(15, Math.round(outcome.score * 0.25));
-    const earnedXp = isMix ? Math.round(baseXp * 1.5) : baseXp;
     const accuracyPct = Math.round(
       (outcome.correctCount / Math.max(1, outcome.totalQuestions)) * 100
     );
     const stars = computeStarRating(accuracyPct);
 
-    recordGameResult(activeGame, outcome.score, earnedXp);
-
-    if (mixQueue) {
-      if (mixStep + 1 < mixQueue.length) {
-        const nextIdx = mixStep + 1;
-        setMixStep(nextIdx);
-        setActiveVerses(pickSampleVerses(12));
-        setSessionSeed((s) => s + 1);
-        setActiveGame(mixQueue[nextIdx]);
-        return;
-      }
-      if (!mixAlreadyDone) markDailyMixDone();
-      playLessonCompleteFanfare();
-      setLastResult({
-        gameId: null,
-        title: 'Daily Whole-Brain Mix (3 Regions)',
-        brainRegion: 'Memory · Speed · Listening · Logic',
-        score: outcome.score,
-        accuracyPct,
-        stars,
-        xp: earnedXp + 60,
-      });
-      setMixQueue(null);
-      setActiveGame(null);
-      return;
-    }
+    recordGameResult(activeGame, outcome.score, baseXp);
 
     playLessonCompleteFanfare();
     const meta = GAMES_CATALOG.find((g) => g.id === activeGame)!;
@@ -200,10 +142,19 @@ export const GameHubView: React.FC = () => {
       score: outcome.score,
       accuracyPct,
       stars,
-      xp: earnedXp,
+      xp: baseXp,
     });
     setActiveGame(null);
   };
+
+  if (flashcardsMode) {
+    return (
+      <CustomFlashcardsGame
+        initialView={flashcardsMode}
+        onBack={() => setFlashcardsMode(null)}
+      />
+    );
+  }
 
   if (activeGame) {
     const activeMeta = GAMES_CATALOG.find((g) => g.id === activeGame)!;
@@ -215,7 +166,6 @@ export const GameHubView: React.FC = () => {
             onClick={() => {
               playTapSound();
               setActiveGame(null);
-              setMixQueue(null);
             }}
             className="btn-ghost text-sm"
           >
@@ -226,19 +176,13 @@ export const GameHubView: React.FC = () => {
             <span className="text-[#6B766C] dark:text-[#98A69C]">
               {DIFFICULTY_CONFIGS[difficulty].label} Mode
             </span>
-            {mixQueue ? (
-              <span className="text-[#C7791C] dark:text-[#E7AD56] tabular-nums">
-                Daily Mix · {mixStep + 1} / {mixQueue.length}
-              </span>
-            ) : (
-              <span style={{color: activeMeta.accent}}>{isRu ? activeMeta.skillRu : activeMeta.brainDomainEn}</span>
-            )}
+            <span style={{color: activeMeta.accent}}>{isRu ? activeMeta.skillRu : activeMeta.brainDomainEn}</span>
           </div>
         </div>
 
         <div className="surface-card p-5 sm:p-6">
           <MiniGameEngine
-            key={`${activeGame}-${mixStep}-${sessionSeed}`}
+            key={`${activeGame}-${sessionSeed}`}
             gameId={activeGame}
             verses={activeVerses}
             difficulty={difficulty}
@@ -328,94 +272,75 @@ export const GameHubView: React.FC = () => {
         </section>
       )}
 
-      {/* Daily Whole-Brain Mix Banner (3 Distinct Cognitive Domains) */}
-      <section className="surface-card p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#C7791C] dark:text-[#E7AD56]">
-            <Sparkles className="w-4 h-4" />
-            <span>3 Distinct Cognitive Areas · +50% XP</span>
+      {/* Standalone Featured Card at Top: Custom Multilingual Flashcards */}
+      <section className="surface-card p-5 sm:p-6 bg-gradient-to-br from-[#FFFDF8] to-[#E9F5EE]/65 dark:from-[#19221D] dark:to-[#13291F] border-[#2D6A4F]/40 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+        <div className="space-y-2 max-w-2xl">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+            <Layers className="w-4 h-4" />
+            <span>{isRu ? 'Любые языки · Прямой и обратный режим · Автоозвучка РФ' : 'Any Languages · Forward & Reverse · Russian Voice'}</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#2D6A4F]/12 dark:bg-[#66BA93]/15 tabular-nums">
+              {customFlashcards.length} {isRu ? 'карт.' : 'cards'}
+            </span>
           </div>
-          <h2 className="font-serif text-2xl font-bold">{t('games.dailyMix')}</h2>
+          <h2 className="font-serif text-2xl font-bold">
+            {isRu ? 'Флешкарточки по вашим словам' : 'My Custom Flashcards'}
+          </h2>
           <p className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]">
-            {dailyMixIds
-              .map((id) => {
-                const g = GAMES_CATALOG.find((item) => item.id === id);
-                if (!g) return id;
-                return isRu
-                  ? `${g.titleRu} (${g.skillRu})`
-                  : `${g.titleEn} (${g.brainDomainEn.split('&')[0].trim()})`;
-              })
-              .join('  →  ')}
+            {isRu
+              ? 'Вставьте список слов в любом формате (например «Готовить 做饭») — карточки создадутся сами и сохранятся в аккаунт навсегда.'
+              : 'Paste word lists in any format (e.g. "Готовить 做饭") — cards auto-split and save permanently to your account.'}
           </p>
         </div>
 
-        <button type="button" onClick={launchDailyMix} className="btn-gold px-6 py-3 shrink-0">
-          <Play className="w-4 h-4" />
-          <span>{t('games.playNow')}</span>
-        </button>
-      </section>
-
-      {/* Daily Secret Verse Riddle */}
-      <SecretVerseRiddleCard />
-
-      {/* Whole-Brain Domain Coverage + Filter Bar */}
-      <section className="space-y-3">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {(['memory', 'attention', 'auditory', 'logic'] as BrainDomain[]).map((dom) => {
-            const info = BRAIN_DOMAIN_META[dom];
-            const stats = domainProgress[dom];
-            const active = domainFilter === dom;
-            return (
-              <button
-                key={dom}
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setDomainFilter(active ? 'all' : dom);
-                }}
-                className={`surface-card p-3.5 text-left transition cursor-pointer space-y-1 ${
-                  active ? 'ring-2 ring-[#2D6A4F] dark:ring-[#66BA93]' : 'hover:border-[#2D6A4F]/50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold" style={{color: info.color}}>
-                    {info.label}
-                  </span>
-                  <span className="text-[11px] font-semibold text-[#6B766C] dark:text-[#98A69C] tabular-nums">
-                    {stats.plays} plays
-                  </span>
-                </div>
-                <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] leading-snug">
-                  {info.subtitle}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {DOMAIN_FILTERS.map((f) => {
-            const active = domainFilter === f;
-            return (
-              <button
-                key={f}
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setDomainFilter(f);
-                }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer border ${
-                  active
-                    ? 'bg-[#2D6A4F] dark:bg-[#388663] text-white border-transparent'
-                    : 'bg-[#FFFDF8] dark:bg-[#1A201D] text-[#556157] dark:text-[#A4B2A8] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
-                }`}
-              >
-                {f === 'all' ? `All ${GAMES_CATALOG.length} Games` : BRAIN_DOMAIN_META[f].label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setFlashcardsMode('import');
+            }}
+            className="btn-secondary px-4 py-2.5 text-xs sm:text-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{isRu ? 'Добавить слова' : 'Paste Words'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setFlashcardsMode(customFlashcards.length > 0 ? 'play' : 'import');
+            }}
+            className="btn-primary px-5 py-2.5 text-xs sm:text-sm"
+          >
+            <Play className="w-4 h-4" />
+            <span>{isRu ? 'Открыть карточки' : 'Open Flashcards'}</span>
+          </button>
         </div>
       </section>
+
+      {/* Compact Domain Filter Bar */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {DOMAIN_FILTERS.map((f) => {
+          const active = domainFilter === f;
+          return (
+            <button
+              key={f}
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setDomainFilter(f);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer border ${
+                active
+                  ? 'bg-[#2D6A4F] dark:bg-[#388663] text-white border-transparent'
+                  : 'bg-[#FFFDF8] dark:bg-[#1A201D] text-[#556157] dark:text-[#A4B2A8] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
+              }`}
+            >
+              {f === 'all' ? `All ${GAMES_CATALOG.length} Games` : BRAIN_DOMAIN_META[f].label}
+            </button>
+          );
+        })}
+      </div>
 
       {/* 10 Mini-Games Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

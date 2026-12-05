@@ -775,10 +775,38 @@ test('Context-aware Chinese Pinyin corpus covers all 66 books of CUV & CNV with 
   assert.equal(multiWithoutPinyin, '创世记 1:1 — 起初，神创造天地。');
 });
 
+import {parseFlashcardInput, hasRussianText} from './flashcardParser';
 
+test('Smart flashcard parser handles any language pair and arbitrary pasted formats', () => {
+  const sample = `
+    Готовить 做饭
+    Готовить пищу 做饭 (zuò fàn)
+    1. Учиться — 学习
+    • Любить: 爱
+    Доброе утро\tGood morning
+    Мир = peace
+    | Слово | Перевод |
+    | --- | --- |
+    | Благодать | Grace |
+    Спасибо谢谢
+    Пить
+    喝
+  `;
+  const parsed = parseFlashcardInput(sample);
+  assert.equal(parsed.unparsedLines.length, 0);
+  const pairs = parsed.cards.map((c) => [c.front, c.back, c.note]);
+  assert.deepEqual(pairs, [
+    ['Готовить', '做饭', undefined],
+    ['Готовить пищу', '做饭', 'zuò fàn'],
+    ['Учиться', '学习', undefined],
+    ['Любить', '爱', undefined],
+    ['Доброе утро', 'Good morning', undefined],
+    ['Мир', 'peace', undefined],
+    ['Благодать', 'Grace', undefined],
+    ['Спасибо', '谢谢', undefined],
+    ['Пить', '喝', undefined],
+  ]);
 
-
-
-
-
-
+  assert.equal(hasRussianText('Готовить'), true);
+  assert.equal(hasRussianText('做饭'), false);
+});

@@ -159,6 +159,19 @@ export interface SrsCard {
   createdAt: number;
 }
 
+export interface CustomFlashcard {
+  id: string;
+  front: string;
+  back: string;
+  note?: string;
+  deckName?: string;
+  correctCount: number;
+  reviewCount: number;
+  mastered: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface GameStat {
   gameId: MiniGameId;
   bestScore: number;

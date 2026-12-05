@@ -59,11 +59,34 @@
       },
       "required": ["fromUid", "toUid", "fromName", "fromCode", "status", "createdAt", "updatedAt"]
     }
+    "CustomFlashcard": {
+      "title": "CustomFlashcard",
+      "description": "User-created multilingual flashcard permanently synced to their account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "front": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "back": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "note": { "type": "string", "maxLength": 300 },
+        "deckName": { "type": "string", "maxLength": 80 },
+        "correctCount": { "type": "integer" },
+        "reviewCount": { "type": "integer" },
+        "mastered": { "type": "boolean" },
+        "createdAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" }
+      },
+      "required": ["id", "uid", "front", "back", "correctCount", "reviewCount", "mastered", "createdAt", "updatedAt"]
+    }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserPrivateProfile" },
       "description": "Private user learning state strictly accessible only by owner."
+    },
+    "/users/{userId}/customFlashcards/{cardId}": {
+      "schema": { "$ref": "#/entities/CustomFlashcard" },
+      "description": "Permanent user-imported multilingual flashcards strictly isolated to owner."
     },
     "/publicProfiles/{userId}": {
       "schema": { "$ref": "#/entities/PublicProfile" },

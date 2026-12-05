@@ -26,12 +26,14 @@ import {
   updateDoc,
   onSnapshot,
   serverTimestamp,
+  limit,
+  writeBatch,
   Firestore,
 } from 'firebase/firestore';
 import {getAnalytics, isSupported as isAnalyticsSupported, logEvent, Analytics} from 'firebase/analytics';
 import {getPerformance} from 'firebase/performance';
 import firebaseConfig from '../../firebase-applet-config.json';
-import {AppSettings, FriendRecord, GameStat, MistakeItem, SrsCard, UserProfile} from '../types';
+import {AppSettings, CustomFlashcard, FriendRecord, GameStat, MistakeItem, SrsCard, UserProfile} from '../types';
 import {sanitizeAppSettings} from '../utils/settingsStorage';
 
 export enum OperationType {
@@ -514,5 +516,104 @@ export async function deleteCloudFriendRequest(reqId: string): Promise<void> {
     await deleteDoc(doc(firestore, FIRESTORE_COLLECTIONS.FRIEND_REQUESTS, reqId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `friendRequests/${reqId}`);
+  }
+}
+
+function toSafeCustomCardId(rawId: string): string {
+  const clean = rawId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+  return clean || `cf_${Date.now()}`;
+}
+
+export async function loadCustomFlashcardsFromFirestore(uid: string): Promise<CustomFlashcard[]> {
+  if (!firestore || !auth?.currentUser) return [];
+  try {
+    const q = query(
+      collection(firestore, FIRESTORE_COLLECTIONS.USERS, uid, FIRESTORE_COLLECTIONS.CUSTOM_FLASHCARDS),
+      limit(1000)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        const front = typeof data.front === 'string' ? data.front.trim() : '';
+        const back = typeof data.back === 'string' ? data.back.trim() : '';
+        if (!front || !back) return null;
+        const card: CustomFlashcard = {
+          id: toSafeCustomCardId(String(data.id ?? d.id)),
+          front,
+          back,
+          note: typeof data.note === 'string' && data.note.trim() ? data.note.trim() : undefined,
+          deckName: typeof data.deckName === 'string' && data.deckName.trim() ? data.deckName.trim() : undefined,
+          correctCount: typeof data.correctCount === 'number' ? Math.max(0, Math.floor(data.correctCount)) : 0,
+          reviewCount: typeof data.reviewCount === 'number' ? Math.max(0, Math.floor(data.reviewCount)) : 0,
+          mastered: Boolean(data.mastered),
+          createdAt: typeof data.createdAt === 'number' ? Math.max(0, Math.floor(data.createdAt)) : Date.now(),
+          updatedAt: typeof data.updatedAt === 'number' ? Math.max(0, Math.floor(data.updatedAt)) : Date.now(),
+        };
+        return card;
+      })
+      .filter((c): c is CustomFlashcard => c !== null);
+  } catch {
+    return [];
+  }
+}
+
+export async function upsertCustomFlashcardsToFirestore(
+  uid: string,
+  cards: CustomFlashcard[]
+): Promise<void> {
+  if (!firestore || !auth?.currentUser || cards.length === 0) return;
+  const CHUNK = 400;
+  for (let i = 0; i < cards.length; i += CHUNK) {
+    const slice = cards.slice(i, i + CHUNK);
+    const batch = writeBatch(firestore);
+    for (const c of slice) {
+      const safeId = toSafeCustomCardId(c.id);
+      const front = c.front.trim().slice(0, 300);
+      const back = c.back.trim().slice(0, 300);
+      if (!front || !back) continue;
+      const payload: Record<string, unknown> = {
+        id: safeId,
+        uid,
+        front,
+        back,
+        correctCount: Math.max(0, Math.min(100000, Math.floor(c.correctCount || 0))),
+        reviewCount: Math.max(0, Math.min(100000, Math.floor(c.reviewCount || 0))),
+        mastered: Boolean(c.mastered),
+        createdAt: Math.max(0, Math.floor(c.createdAt || Date.now())),
+        updatedAt: Math.max(0, Math.floor(c.updatedAt || Date.now())),
+      };
+      if (c.note && c.note.trim()) {
+        payload.note = c.note.trim().slice(0, 300);
+      }
+      if (c.deckName && c.deckName.trim()) {
+        payload.deckName = c.deckName.trim().slice(0, 80);
+      }
+      const ref = doc(
+        firestore,
+        FIRESTORE_COLLECTIONS.USERS,
+        uid,
+        FIRESTORE_COLLECTIONS.CUSTOM_FLASHCARDS,
+        safeId
+      );
+      batch.set(ref, payload, {merge: true});
+    }
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${uid}/customFlashcards`);
+    }
+  }
+}
+
+export async function deleteCustomFlashcardFromFirestore(uid: string, cardId: string): Promise<void> {
+  if (!firestore || !auth?.currentUser) return;
+  const safeId = toSafeCustomCardId(cardId);
+  try {
+    await deleteDoc(
+      doc(firestore, FIRESTORE_COLLECTIONS.USERS, uid, FIRESTORE_COLLECTIONS.CUSTOM_FLASHCARDS, safeId)
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}/customFlashcards/${safeId}`);
   }
 }
