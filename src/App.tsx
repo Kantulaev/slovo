@@ -14,12 +14,15 @@ const loadBibleMapView = () =>
   import('./components/map/BibleMapView').then((m) => ({default: m.BibleMapView}));
 const loadGameHubView = () =>
   import('./components/games/GameHubView').then((m) => ({default: m.GameHubView}));
+const loadCustomFlashcardsGame = () =>
+  import('./components/games/CustomFlashcardsGame').then((m) => ({default: m.CustomFlashcardsGame}));
 const loadProfileView = () =>
   import('./components/profile/ProfileView').then((m) => ({default: m.ProfileView}));
 
 const ParallelBibleView = lazy(loadParallelBibleView);
 const BibleMapView = lazy(loadBibleMapView);
 const GameHubView = lazy(loadGameHubView);
+const CustomFlashcardsView = lazy(loadCustomFlashcardsGame);
 const ProfileView = lazy(loadProfileView);
 
 const TabFallback: React.FC = () => (
@@ -47,6 +50,7 @@ export default function App() {
     const sectionTitles: Record<AppTab, {ru: string; en: string; zh: string}> = {
       course: {ru: 'Путь обучения A0–C1', en: 'Learn Path A0–C1', zh: '学习路径 A0–C1'},
       reader: {ru: 'Параллельная Библия', en: 'Parallel Bible Reader', zh: '双语平行圣经'},
+      cards: {ru: 'Мои флешкарточки', en: 'Custom Flashcards', zh: '自定义闪卡'},
       map: {ru: 'Библейский Атлас 2D', en: 'Interactive Bible Atlas', zh: '圣经历史地图'},
       games: {ru: 'Игры разума', en: 'Brain Gym Mini-Games', zh: '圣经俄语小游戏'},
       profile: {ru: 'Профиль и достижения', en: 'Profile & Mastery', zh: '个人档案与成就'},
@@ -54,8 +58,8 @@ export default function App() {
       updates: {ru: 'Летопись обновлений', en: 'Updates Chronicle', zh: '更新日志'},
       settings: {ru: 'Настройки и офлайн', en: 'Settings & Offline', zh: '设置与离线包'},
     };
-    const sub = sectionTitles[activeTab]?.[lang] ?? sectionTitles.course.ru;
-    document.title = activeTab === 'course' ? baseTitle : `${sub} · ${baseTitle}`;
+    const sub = sectionTitles[activeTab]?.[lang] ?? sectionTitles.reader.ru;
+    document.title = activeTab === 'reader' ? baseTitle : `${sub} · ${baseTitle}`;
   }, [activeTab, settings.uiLang]);
 
   // Optional ?tab=course|reader|map|games|updates|friends|profile|settings, ?book=&chapter=&verse=, and ?circle=CODE deep-link support
@@ -88,7 +92,7 @@ export default function App() {
       window.history.replaceState({}, '', nextUrl);
     } else if (
       tabParam &&
-      ['course', 'reader', 'map', 'games', 'updates', 'friends', 'profile', 'settings'].includes(
+      ['course', 'reader', 'cards', 'map', 'games', 'updates', 'friends', 'profile', 'settings'].includes(
         tabParam
       )
     ) {
@@ -99,6 +103,20 @@ export default function App() {
       joinReadingCircle(circleCode);
       setActiveTab('friends');
       params.delete('circle');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+    const deckParam = params.get('deck');
+    if (deckParam && deckParam.trim().length > 6) {
+      try {
+        sessionStorage.setItem('slovo_pending_shared_deck', deckParam.trim());
+      } catch {
+        // Ignore storage error
+      }
+      setActiveTab('cards');
+      window.dispatchEvent(new CustomEvent('slovo-shared-deck', {detail: deckParam.trim()}));
+      params.delete('deck');
+      params.delete('tab');
       const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
       window.history.replaceState({}, '', nextUrl);
     }
@@ -123,6 +141,7 @@ export default function App() {
     if (!ready) return;
     const timer = window.setTimeout(() => {
       void loadParallelBibleView();
+      void loadCustomFlashcardsGame();
       void loadGameHubView();
       void loadBibleMapView();
       void loadProfileView();
@@ -132,7 +151,7 @@ export default function App() {
 
   if (!ready) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
+      <div className="min-h-screen min-h-[100dvh] flex items-center justify-center bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="w-7 h-7 animate-spin text-[#2D6A4F] dark:text-[#66BA93]" />
           <p className="text-sm text-[#6B766C] dark:text-[#98A69C]">Opening SLOVO...</p>
@@ -160,6 +179,11 @@ export default function App() {
             {activeTab === 'reader' && (
               <ErrorBoundary name="Bible Reader">
                 <ParallelBibleView />
+              </ErrorBoundary>
+            )}
+            {activeTab === 'cards' && (
+              <ErrorBoundary name="Custom Flashcards">
+                <CustomFlashcardsView />
               </ErrorBoundary>
             )}
             {activeTab === 'map' && (

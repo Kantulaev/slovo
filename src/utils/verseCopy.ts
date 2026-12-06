@@ -136,3 +136,215 @@ export function formatMultiLangVerseCopyHtml(params: {
     .filter(Boolean)
     .join('');
 }
+
+export interface BatchVerseCopyInput {
+  book: number;
+  chapter: number;
+  verse: number;
+  entries: TrilingualVerseEntry[];
+}
+
+/**
+ * Compresses sorted verse numbers into compact dash-joined ranges (e.g. [1,2,3,5,6] -> "1–3, 5–6").
+ */
+export function formatVerseNumberRanges(nums: number[]): string {
+  const unique = Array.from(new Set(nums.filter((n) => Number.isInteger(n) && n > 0))).sort(
+    (a, b) => a - b
+  );
+  if (unique.length === 0) return '';
+  const ranges: string[] = [];
+  let start = unique[0];
+  let end = unique[0];
+  for (let i = 1; i < unique.length; i++) {
+    if (unique[i] === end + 1) {
+      end = unique[i];
+    } else {
+      ranges.push(start === end ? `${start}` : `${start}–${end}`);
+      start = unique[i];
+      end = unique[i];
+    }
+  }
+  ranges.push(start === end ? `${start}` : `${start}–${end}`);
+  return ranges.join(', ');
+}
+
+function formatChapterVerseRangeRef(
+  book: number,
+  chapter: number,
+  verses: number[],
+  langKey: ReturnType<typeof getBookLangForTranslation>
+): string {
+  const first = verses[0] ?? 1;
+  const base = formatVerseRef(book, chapter, first, langKey);
+  const rangeStr = formatVerseNumberRanges(verses);
+  const colonIdx = base.lastIndexOf(':');
+  if (colonIdx !== -1 && rangeStr) {
+    return `${base.slice(0, colonIdx + 1)}${rangeStr}`;
+  }
+  return base;
+}
+
+function joinLanguageParagraph(chunks: string[], isChinese: boolean): string {
+  const cleaned = chunks
+    .map((c) => c.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  if (cleaned.length === 0) return '';
+  if (!isChinese) return cleaned.join(' ');
+  let out = cleaned[0];
+  for (let i = 1; i < cleaned.length; i++) {
+    const prevLast = out[out.length - 1] ?? '';
+    const needsSpace = !/[。！？；：”」』）\s]/.test(prevLast);
+    out += (needsSpace ? ' ' : '') + cleaned[i];
+  }
+  return out;
+}
+
+/**
+ * Formats multiple selected verses grouped strictly by active translation order:
+ * one book+range reference at the start of each language block, and all verses
+ * joined continuously into one paragraph per language (no per-verse line breaks).
+ */
+export function formatMultipleVersesCopy(params: {
+  verses: BatchVerseCopyInput[];
+  includeChinesePinyin?: boolean;
+}): string {
+  const {verses, includeChinesePinyin = false} = params;
+  const sorted = [...verses].sort((a, b) =>
+    a.book !== b.book ? a.book - b.book : a.chapter !== b.chapter ? a.chapter - b.chapter : a.verse - b.verse
+  );
+  if (sorted.length === 0) return '';
+
+  // Collect distinct language codes in their exact selected column order
+  const orderedCodes: string[] = [];
+  for (const v of sorted) {
+    for (const entry of v.entries) {
+      if (entry.text.trim() && !orderedCodes.includes(entry.code)) {
+        orderedCodes.push(entry.code);
+      }
+    }
+  }
+
+  const languageBlocks: string[] = [];
+  for (const code of orderedCodes) {
+    const langKey = getBookLangForTranslation(code);
+    const isZh = isChineseTranslationCode(code);
+
+    // Group consecutively by (book, chapter) for this language
+    const chapterGroups: Array<{
+      book: number;
+      chapter: number;
+      verseNums: number[];
+      texts: string[];
+      pinyinChunks: string[];
+    }> = [];
+
+    for (const v of sorted) {
+      const hit = v.entries.find((e) => e.code === code);
+      const clean = hit?.text.replace(/\s+/g, ' ').trim() ?? '';
+      if (!clean) continue;
+
+      let group = chapterGroups.find((g) => g.book === v.book && g.chapter === v.chapter);
+      if (!group) {
+        group = {book: v.book, chapter: v.chapter, verseNums: [], texts: [], pinyinChunks: []};
+        chapterGroups.push(group);
+      }
+      group.verseNums.push(v.verse);
+      group.texts.push(clean);
+
+      if (includeChinesePinyin && isZh) {
+        const pyStr = getVersePinyinString(code, v.book, v.chapter, v.verse);
+        if (pyStr) {
+          const withPy = formatChineseWithPinyinForCopy(clean, pyStr);
+          const pyLine = withPy.includes('\n') ? withPy.split('\n').slice(1).join(' ').trim() : '';
+          if (pyLine) group.pinyinChunks.push(pyLine);
+        }
+      }
+    }
+
+    const groupStrings = chapterGroups.map((g) => {
+      const ref = formatChapterVerseRangeRef(g.book, g.chapter, g.verseNums, langKey);
+      const body = joinLanguageParagraph(g.texts, isZh);
+      if (includeChinesePinyin && isZh && g.pinyinChunks.length > 0) {
+        return `${ref} — ${body}\n${g.pinyinChunks.join(' ')}`;
+      }
+      return `${ref} — ${body}`;
+    });
+
+    if (groupStrings.length > 0) {
+      languageBlocks.push(groupStrings.join(' '));
+    }
+  }
+
+  return languageBlocks.filter(Boolean).join('\n\n');
+}
+
+/**
+ * Formats multiple selected verses grouped by language as rich HTML with `<ruby>` Chinese Pinyin when enabled.
+ */
+export function formatMultipleVersesCopyHtml(params: {
+  verses: BatchVerseCopyInput[];
+  includeChinesePinyin?: boolean;
+}): string {
+  const {verses, includeChinesePinyin = false} = params;
+  const esc = (s: string) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  const sorted = [...verses].sort((a, b) =>
+    a.book !== b.book ? a.book - b.book : a.chapter !== b.chapter ? a.chapter - b.chapter : a.verse - b.verse
+  );
+  if (sorted.length === 0) return '';
+
+  const orderedCodes: string[] = [];
+  for (const v of sorted) {
+    for (const entry of v.entries) {
+      if (entry.text.trim() && !orderedCodes.includes(entry.code)) {
+        orderedCodes.push(entry.code);
+      }
+    }
+  }
+
+  const blocks: string[] = [];
+  for (const code of orderedCodes) {
+    const langKey = getBookLangForTranslation(code);
+    const isZh = isChineseTranslationCode(code);
+
+    const chapterGroups: Array<{
+      book: number;
+      chapter: number;
+      verseNums: number[];
+      htmlSegments: string[];
+    }> = [];
+
+    for (const v of sorted) {
+      const hit = v.entries.find((e) => e.code === code);
+      const clean = hit?.text.replace(/\s+/g, ' ').trim() ?? '';
+      if (!clean) continue;
+
+      let group = chapterGroups.find((g) => g.book === v.book && g.chapter === v.chapter);
+      if (!group) {
+        group = {book: v.book, chapter: v.chapter, verseNums: [], htmlSegments: []};
+        chapterGroups.push(group);
+      }
+      group.verseNums.push(v.verse);
+
+      if (includeChinesePinyin && isZh) {
+        const pyStr = getVersePinyinString(code, v.book, v.chapter, v.verse);
+        group.htmlSegments.push(pyStr ? buildChineseRubyHtml(clean, pyStr) : esc(clean));
+      } else {
+        group.htmlSegments.push(esc(clean));
+      }
+    }
+
+    const groupHtml = chapterGroups
+      .map((g) => {
+        const ref = formatChapterVerseRangeRef(g.book, g.chapter, g.verseNums, langKey);
+        return `<p><strong>${esc(ref)}</strong> — ${g.htmlSegments.join(isZh ? '' : ' ')}</p>`;
+      })
+      .join('');
+    if (groupHtml) blocks.push(groupHtml);
+  }
+
+  return blocks.join('');
+}

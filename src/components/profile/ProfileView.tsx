@@ -24,6 +24,7 @@ import {
 import {useApp} from '../../store/AppContext';
 import {ProfileSection} from '../../types';
 import {getLeagueForXp, getLeagueName, getLevelInfo, getRankTitle, HERO_TITLES, MAX_LEVEL, RANKS} from '../../data/progression';
+import {BOOK_MAP} from '../../data/books';
 import {COURSE_NODES} from '../../data/curriculum365';
 import {DEVOTIONAL_JOURNEYS} from '../../data/studyData';
 import {computeBookMastery} from '../../utils/russianPhonetics';
@@ -49,9 +50,6 @@ const FriendsView = lazy(() =>
 );
 const SettingsView = lazy(() =>
   import('../settings/SettingsView').then((m) => ({default: m.SettingsView}))
-);
-const UpdatesChronicleView = lazy(() =>
-  import('../updates/UpdatesChronicleView').then((m) => ({default: m.UpdatesChronicleView}))
 );
 import {DailyMannaCard} from '../course/DailyMannaCard';
 
@@ -140,7 +138,6 @@ export const ProfileView: React.FC = () => {
   }> = [
     {id: 'overview', label: t('profile.overview'), icon: User},
     {id: 'fellowship', label: t('profile.fellowship'), icon: Users, badge: incomingFriendsCount},
-    {id: 'updates', label: t('nav.updates'), icon: Sparkles},
     {id: 'settings', label: t('profile.settings'), icon: Settings},
   ];
 
@@ -192,13 +189,6 @@ export const ProfileView: React.FC = () => {
       {profileSection === 'fellowship' && (
         <Suspense fallback={<SubViewFallback />}>
           <FriendsView />
-        </Suspense>
-      )}
-
-      {/* Updates Sub-View */}
-      {profileSection === 'updates' && (
-        <Suspense fallback={<SubViewFallback />}>
-          <UpdatesChronicleView />
         </Suspense>
       )}
 
@@ -275,12 +265,12 @@ export const ProfileView: React.FC = () => {
                   {profile.isGuest ? (
                     <>
                       <HardDrive className="w-3.5 h-3.5" />
-                      <span>Local Guest Mode (IndexedDB)</span>
+                      <span>{L('Local Guest Mode', 'Локальный режим гостя', '本地访客模式')}</span>
                     </>
                   ) : (
                     <>
                       <Cloud className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
-                      <span>Firebase Cloud Sync · {profile.email}</span>
+                      <span>{L('Cloud Sync', 'Облачная синхронизация', '云端同步')} · {profile.email}</span>
                     </>
                   )}
                 </div>
@@ -305,8 +295,8 @@ export const ProfileView: React.FC = () => {
                   type="button"
                   onClick={handleGoogleSignIn}
                   disabled={!isCloudEnabled}
-                  title="Sign in with Google"
-                  aria-label="Sign in with Google"
+                  title={L('Sign in with Google', 'Войти через Google', '使用 Google 登录')}
+                  aria-label={L('Sign in with Google', 'Войти через Google', '使用 Google 登录')}
                   className="btn-primary p-2.5 rounded-xl disabled:opacity-50"
                 >
                   <LogIn className="w-4 h-4" />
@@ -315,8 +305,8 @@ export const ProfileView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  title="Sign Out"
-                  aria-label="Sign Out"
+                  title={L('Sign Out', 'Выйти', '退出登录')}
+                  aria-label={L('Sign Out', 'Выйти', '退出登录')}
                   className="btn-secondary p-2.5 rounded-xl"
                 >
                   <LogOut className="w-4 h-4" />
@@ -416,20 +406,20 @@ export const ProfileView: React.FC = () => {
               </div>
               <div className="grid grid-cols-3 gap-3 pt-2 text-center">
                 <div className="p-3 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32]">
-                  <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">Today</div>
+                  <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">{L('Today', 'Сегодня', '今日')}</div>
                   <div className="text-lg font-bold tabular-nums mt-0.5">
                     {profile.todayXp} / {settings.dailyXpGoal}
                   </div>
                 </div>
                 <div className="p-3 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32]">
-                  <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">Streak</div>
+                  <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">{L('Streak', 'Серия', '连续')}</div>
                   <div className="text-lg font-bold text-[#C7791C] dark:text-[#E7AD56] tabular-nums mt-0.5 flex items-center justify-center gap-1">
                     <Flame className="w-4 h-4" />
-                    {profile.streak}d
+                    {profile.streak}{L('d', 'д', '天')}
                   </div>
                 </div>
                 <div className="p-3 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32]">
-                  <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">Grace Shields</div>
+                  <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">{L('Grace Shields', 'Щиты', '宽限护盾')}</div>
                   <div className="text-lg font-bold text-[#2D6A4F] dark:text-[#66BA93] tabular-nums mt-0.5 flex items-center justify-center gap-1">
                     <Shield className="w-4 h-4" />
                     {profile.graceShields} / 5
@@ -440,9 +430,9 @@ export const ProfileView: React.FC = () => {
 
             {/* 28-Day Streak Calendar */}
             <div className="surface-card p-5 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold">28-Day Devotional Calendar</span>
-                <span className="text-[#6B766C] dark:text-[#98A69C] tabular-nums">Best: {profile.bestStreak}d</span>
+              <div className="flex items-center justify-between text-xs gap-2">
+                <span className="font-semibold truncate">{L('28-Day Devotional Calendar', 'Календарь за 28 дней', '28天学习日历')}</span>
+                <span className="text-[#6B766C] dark:text-[#98A69C] tabular-nums shrink-0">{L('Best:', 'Макс:', '最佳:')} {profile.bestStreak}{L('d', 'д', '天')}</span>
               </div>
               <div className="grid grid-cols-7 gap-1.5">
                 {last28.map((dateKey) => {
@@ -451,7 +441,7 @@ export const ProfileView: React.FC = () => {
                   return (
                     <div
                       key={dateKey}
-                      title={`${dateKey}${isActive ? ' · Completed study' : isShielded ? ' · Protected by Grace Shield' : ''}`}
+                      title={`${dateKey}${isActive ? L(' · Completed study', ' · Занятие выполнено', ' · 已完成学习') : isShielded ? L(' · Protected by Grace Shield', ' · Защита Щитом благодати', ' · 宽限护盾保护') : ''}`}
                       className={`aspect-square rounded-lg border text-[10px] font-mono flex items-center justify-center tabular-nums ${
                         isActive
                           ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white font-bold'
@@ -467,10 +457,11 @@ export const ProfileView: React.FC = () => {
               </div>
               <div className="flex items-center gap-3 text-[11px] text-[#6B766C] dark:text-[#98A69C]">
                 <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded bg-[#2D6A4F] inline-block" /> Active
+                  <span className="w-2.5 h-2.5 rounded bg-[#2D6A4F] inline-block" /> {L('Active', 'Активно', '已学习')}
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded bg-[#E7AD56] inline-block" /> Grace Shield
+                  <span className="w-2.5 h-2.5 rounded bg-[#E7AD56] inline-block" />{' '}
+                  {L('Grace Shield', 'Щит благодати', '宽限护盾')}
                 </span>
               </div>
             </div>
@@ -528,7 +519,7 @@ export const ProfileView: React.FC = () => {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-serif font-bold text-sm truncate">
-                        {isRu ? b.nameRu : b.nameEn}
+                        {lang === 'zh' ? BOOK_MAP.get(b.bookId)?.nameZh ?? b.nameEn : isRu ? b.nameRu : b.nameEn}
                       </div>
                       <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] truncate">
                         {isRu ? b.subtitleRu : b.subtitleEn}
@@ -546,7 +537,7 @@ export const ProfileView: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-[#6B766C] dark:text-[#98A69C]">
                     <span className="tabular-nums">
-                      ~{b.knownVocabCount} / {b.totalKeyVocab} {isRu ? 'слов' : 'words'}
+                      ~{b.knownVocabCount} / {b.totalKeyVocab} {L('words', 'слов', '词')}
                     </span>
                     <button
                       type="button"
@@ -557,7 +548,7 @@ export const ProfileView: React.FC = () => {
                       className="font-semibold hover:underline cursor-pointer"
                       style={{color: b.accent}}
                     >
-                      {isRu ? 'Читать →' : 'Read →'}
+                      {L('Read →', 'Читать →', '阅读 →')}
                     </button>
                   </div>
                 </div>
@@ -656,7 +647,9 @@ export const ProfileView: React.FC = () => {
           <section className="surface-card p-5 space-y-3">
             <div className="flex items-center gap-2">
               <BookOpen className="w-5 h-5 text-[#2D6A4F] dark:text-[#66BA93]" />
-              <h2 className="font-serif text-lg font-bold">7-Day Journey Badges</h2>
+              <h2 className="font-serif text-lg font-bold">
+                {L('7-Day Journey Badges', 'Значки 7-дневных маршрутов', '7日阅读路线徽章')}
+              </h2>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {DEVOTIONAL_JOURNEYS.map((j) => {

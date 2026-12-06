@@ -45,9 +45,14 @@ function getAiClient(apiVersion: 'v1beta' | 'v1alpha' = 'v1beta'): GoogleGenAI |
   });
 }
 
-// Shared server-side LRU cache for Russian word grammar breakdowns
+// Shared server-side LRU cache for Russian word grammar breakdowns & flashcard enrichment
 const wordInsightCache = new Map<string, Record<string, unknown>>();
 const MAX_WORD_CACHE = 300;
+const flashcardEnrichCache = new Map<
+  string,
+  {front: string; back: string; thirdLang?: string; note?: string}
+>();
+const MAX_FLASHCARD_CACHE = 1000;
 
 function lruGet<T>(cache: Map<string, T>, key: string): T | undefined {
   const val = cache.get(key);
@@ -363,6 +368,195 @@ async function createServer() {
         textQuotaCooldownUntil = Date.now() + 15 * 60_000;
       }
       return res.status(503).json({error: 'Word insight temporarily unavailable.'});
+    }
+  });
+
+  /**
+   * POST /api/gemini/flashcard-enrich
+   * Adds accurate Russian acute stress (\u0301) on multi-syllable Russian words and
+   * automatically provides a 3rd-language bridge translation:
+   * - Russian + Chinese -> adds English in thirdLang
+   * - Russian + English -> adds Simplified Chinese in thirdLang (and optional pinyin note)
+   */
+  app.post('/api/gemini/flashcard-enrich', defaultJson, async (req, res) => {
+    try {
+      const rawItems = Array.isArray(req.body?.items) ? (req.body.items as unknown[]) : [];
+      if (rawItems.length === 0 || rawItems.length > 40) {
+        return res.status(400).json({error: 'Provide between 1 and 40 flashcards.'});
+      }
+
+      interface EnrichItemPayload {
+        front: string;
+        back: string;
+        thirdLang: string;
+        note: string;
+      }
+      interface EnrichItemResult {
+        front: string;
+        back: string;
+        thirdLang?: string;
+        note?: string;
+      }
+
+      const items: EnrichItemPayload[] = rawItems.map((raw: unknown): EnrichItemPayload => {
+        const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+        return {
+          front: typeof obj.front === 'string' ? obj.front.trim().slice(0, 300) : '',
+          back: typeof obj.back === 'string' ? obj.back.trim().slice(0, 300) : '',
+          thirdLang: typeof obj.thirdLang === 'string' ? obj.thirdLang.trim().slice(0, 300) : '',
+          note: typeof obj.note === 'string' ? obj.note.trim().slice(0, 300) : '',
+        };
+      });
+
+      const cacheKeys = items.map(
+        (it: EnrichItemPayload) =>
+          `${it.front.replace(/\u0301/g, '').toLowerCase()}||${it.back.replace(/\u0301/g, '').toLowerCase()}||${it.thirdLang.toLowerCase()}`
+      );
+      const output: Array<EnrichItemResult | null> = items.map((_it: EnrichItemPayload, idx: number) => {
+        const hit = lruGet(flashcardEnrichCache, cacheKeys[idx]);
+        return hit ? {...hit} : null;
+      });
+
+      const missingIndices: number[] = [];
+      for (let i = 0; i < items.length; i++) {
+        if (!output[i] && items[i].front) {
+          missingIndices.push(i);
+        }
+      }
+
+      if (missingIndices.length === 0) {
+        return res.json({
+          items: output.map((o: EnrichItemResult | null, i: number) => o ?? items[i]),
+        });
+      }
+
+      if (isRateLimited(`fc-enrich:${getClientIp(req)}`, 30, 60_000)) {
+        return res.status(429).json({error: 'RATE_LIMITED'});
+      }
+
+      const ai = getAiClient('v1beta');
+      if (!ai || Date.now() < textQuotaCooldownUntil) {
+        return res.status(503).json({error: 'GEMINI_UNAVAILABLE'});
+      }
+
+      const batchPayload = missingIndices.map((origIdx, batchPos) => ({
+        idx: batchPos,
+        front: items[origIdx].front.replace(/\u0301/g, ''),
+        back: items[origIdx].back.replace(/\u0301/g, ''),
+        thirdLang: items[origIdx].thirdLang,
+        note: items[origIdx].note,
+      }));
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.1-flash-lite',
+        contents: JSON.stringify(batchPayload),
+        config: {
+          thinkingConfig: {thinkingLevel: ThinkingLevel.MINIMAL},
+          systemInstruction: [
+            'You are an authoritative Russian orthoepy lexicographer and trilingual translator (Russian, Simplified Chinese, English).',
+            'Process each input flashcard object in the JSON array cleanly:',
+            '1) RUSSIAN STRESS: For both "front" and "back", if the text contains Russian Cyrillic letters, insert the Unicode combining acute accent U+0301 immediately AFTER the stressed vowel of every multi-syllable Russian word (e.g. "Гото́вить", "Учи́ться", "Любо́вь", "Споко́йной но́чи").',
+            '   - NEVER add U+0301 to single-syllable Russian words (e.g. "мир", "дом", "он", "да", "хлеб").',
+            '   - NEVER add U+0301 to words containing "ё" or "Ё" (since ё is always stressed).',
+            '   - NEVER change spelling, capitalization, punctuation, or non-Russian words.',
+            '   - Use the pair translation and note to disambiguate Russian homographs accurately (e.g. "му́ка" torment vs "мука́" flour, "за́мок" castle vs "замо́к" lock).',
+            '2) LONE RUSSIAN WORD OR PHRASE (when input "back" is empty and "front" contains Russian Cyrillic letters):',
+            '   - Stress "front" accurately per rule (1).',
+            '   - Set "back" to a concise, natural Simplified Chinese translation (Hanzi only, no parentheses).',
+            '   - Set "thirdLang" (if empty) to a concise, natural English translation (no parentheses).',
+            '   - If "note" is empty, optionally put clean tone-marked Pinyin in "note".',
+            '3) 3RD LANGUAGE BRIDGE (when input "back" is non-empty and "thirdLang" is empty):',
+            '   - If one side is Russian and the other side is Chinese (Hanzi), set "thirdLang" to a concise, natural English translation (without parentheses).',
+            '   - If one side is Russian and the other side is English (Latin letters), set "thirdLang" to a concise, natural Simplified Chinese translation (Hanzi only), and if "note" is empty you may optionally put clean tone-marked Pinyin in "note".',
+            '   - If "thirdLang" is already non-empty or neither RU+ZH nor RU+EN applies, keep "thirdLang" unchanged.',
+            'Return ONLY a JSON array matching the input order and length with keys: idx, front, back, thirdLang, note.',
+          ].join('\n'),
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                idx: {type: Type.INTEGER},
+                front: {type: Type.STRING},
+                back: {type: Type.STRING},
+                thirdLang: {type: Type.STRING},
+                note: {type: Type.STRING},
+              },
+              required: ['idx', 'front', 'back'],
+            },
+          },
+        },
+      });
+
+      const rawArr = JSON.parse((response.text ?? '[]').trim());
+      if (Array.isArray(rawArr)) {
+        for (const entry of rawArr) {
+          if (!entry || typeof entry !== 'object') continue;
+          const batchPos = Number((entry as Record<string, unknown>).idx);
+          if (!Number.isInteger(batchPos) || batchPos < 0 || batchPos >= missingIndices.length) continue;
+          const origIdx = missingIndices[batchPos];
+          const orig = items[origIdx];
+          const candFront =
+            typeof (entry as Record<string, unknown>).front === 'string'
+              ? ((entry as Record<string, unknown>).front as string).trim()
+              : orig.front;
+          const candBack =
+            typeof (entry as Record<string, unknown>).back === 'string'
+              ? ((entry as Record<string, unknown>).back as string).trim()
+              : orig.back;
+
+          // Integrity guard: stripping U+0301 must preserve exact original spelling
+          const safeFront =
+            candFront.replace(/\u0301/g, '').toLowerCase() ===
+            orig.front.replace(/\u0301/g, '').toLowerCase()
+              ? candFront
+              : orig.front;
+          const safeBack = !orig.back
+            ? candBack.slice(0, 300)
+            : candBack.replace(/\u0301/g, '').toLowerCase() ===
+                orig.back.replace(/\u0301/g, '').toLowerCase()
+              ? candBack
+              : orig.back;
+
+          const candThird =
+            orig.thirdLang ||
+            (typeof (entry as Record<string, unknown>).thirdLang === 'string'
+              ? ((entry as Record<string, unknown>).thirdLang as string).trim().slice(0, 300)
+              : '');
+          const candNote =
+            orig.note ||
+            (typeof (entry as Record<string, unknown>).note === 'string'
+              ? ((entry as Record<string, unknown>).note as string).trim().slice(0, 300)
+              : '');
+
+          const enriched = {
+            front: safeFront,
+            back: safeBack,
+            thirdLang: candThird || undefined,
+            note: candNote || undefined,
+          };
+          output[origIdx] = enriched;
+          lruSet(flashcardEnrichCache, cacheKeys[origIdx], enriched, MAX_FLASHCARD_CACHE);
+        }
+      }
+
+      return res.json({
+        items: output.map(
+          (o: EnrichItemResult | null, i: number): EnrichItemResult =>
+            o ?? {
+              front: items[i].front,
+              back: items[i].back,
+              thirdLang: items[i].thirdLang || undefined,
+              note: items[i].note || undefined,
+            }
+        ),
+      });
+    } catch (err: unknown) {
+      if (isQuotaError(err)) {
+        textQuotaCooldownUntil = Date.now() + 15 * 60_000;
+      }
+      return res.status(503).json({error: 'Flashcard enrichment temporarily unavailable.'});
     }
   });
 

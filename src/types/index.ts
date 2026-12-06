@@ -1,7 +1,7 @@
 export type CEFRLevel = 'A0' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
 export type UILanguage = 'en' | 'ru' | 'zh';
-export type AppTab = 'course' | 'reader' | 'map' | 'games' | 'updates' | 'friends' | 'profile' | 'settings';
-export type ProfileSection = 'overview' | 'fellowship' | 'updates' | 'settings';
+export type AppTab = 'course' | 'reader' | 'cards' | 'games' | 'map' | 'updates' | 'friends' | 'profile' | 'settings';
+export type ProfileSection = 'overview' | 'fellowship' | 'settings';
 
 export type MiniGameId =
   | 'verse-mosaic'
@@ -163,6 +163,7 @@ export interface CustomFlashcard {
   id: string;
   front: string;
   back: string;
+  thirdLang?: string;
   note?: string;
   deckName?: string;
   correctCount: number;

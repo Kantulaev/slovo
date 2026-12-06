@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
+  ArrowLeft,
   BookOpen,
   CheckCircle2,
   ChevronLeft,
@@ -51,7 +52,7 @@ function escapeHtml(raw: string): string {
 }
 
 export const BibleMapView: React.FC = () => {
-  const {settings, updateSettings, awardXp, jumpToBibleChapter, notify} = useApp();
+  const {settings, updateSettings, awardXp, jumpToBibleChapter, setActiveTab, notify} = useApp();
   const lang = settings.uiLang;
 
   const [data, setData] = useState<BibleMapPayload | null>(null);
@@ -619,6 +620,18 @@ export const BibleMapView: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setActiveTab('reader');
+              }}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#2D6A4F] text-[#4F5B52] dark:text-[#B1BDB4] transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{pickL(lang, 'Bible', 'К Библии', '返回圣经')}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {

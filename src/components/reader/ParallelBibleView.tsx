@@ -19,6 +19,7 @@ import {
   Highlighter,
   Languages,
   Layers,
+  ListChecks,
   Loader2,
   Maximize2,
   Minimize2,
@@ -27,9 +28,7 @@ import {
   Play,
   Repeat,
   Rows2,
-  Search,
   Share2,
-  Shuffle,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -46,16 +45,12 @@ import {
   ALLOWED_BIBLE_CODES,
   ALLOWED_RU_CODES,
   FALLBACK_TRANSLATIONS,
-  fetchBatchVerses,
   fetchBollsTranslations,
   fetchChapterRaw,
   fetchParallelChapter,
-  fetchRandomVerse,
   fetchVerseMultiTranslation,
-  searchBollsBibleFull,
 } from '../../services/bollsApi';
 import {
-  buildStressInsensitiveHighlightRegex,
   getLoadedVerseByCoord,
   getManifestFileHash,
   packCoord,
@@ -79,6 +74,8 @@ import {detectTextDirection, parseBollsVerseHtml} from '../../utils/htmlParser';
 import {
   formatMultiLangVerseCopy,
   formatMultiLangVerseCopyHtml,
+  formatMultipleVersesCopy,
+  formatMultipleVersesCopyHtml,
   resolveSelectedCopyCodes,
   resolveTrilingualCopyCodes,
 } from '../../utils/verseCopy';
@@ -94,9 +91,9 @@ import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
 import {VerseCardModal} from '../common/VerseCardModal';
 import {OfflineManagerModal} from './OfflineManagerModal';
 import {ChineseRubyText} from './ChineseRubyText';
-import {SlavonicBridgeModal} from './SlavonicBridgeModal';
 import {ChapterRetellingModal} from './ChapterRetellingModal';
 import {ScholarTab, ScholarWorkbench} from './ScholarWorkbench';
+import {BibleNavigatorModal, NavigatorStep} from './BibleNavigatorModal';
 import {pickL} from '../../utils/i18n';
 import {
   analyzeChapterVocabulary,
@@ -134,43 +131,7 @@ const HIGHLIGHT_STYLES: Record<HighlightColor, {label: string; labelRu: string; 
   },
 };
 
-const TOPIC_CHIPS = [
-  {label: 'Love', labelRu: 'Любовь', labelZh: '爱', queryRu: 'любовь'},
-  {label: 'Peace', labelRu: 'Мир', labelZh: '平安', queryRu: 'мир'},
-  {label: 'Light', labelRu: 'Свет', labelZh: '光', queryRu: 'свет'},
-  {label: 'Faith', labelRu: 'Вера', labelZh: '信心', queryRu: 'вера'},
-  {label: 'Joy', labelRu: 'Радость', labelZh: '喜乐', queryRu: 'радость'},
-  {label: 'Hope', labelRu: 'Надежда', labelZh: '盼望', queryRu: 'надежда'},
-];
-
-type SearchScope = 'all' | 'ot' | 'nt' | 'gospels' | 'psalms';
 type JournalFilter = 'all' | 'favorite' | 'note' | HighlightColor;
-
-const SEARCH_SCOPES: Array<{id: SearchScope; label: string; labelRu: string; labelZh: string}> = [
-  {id: 'all', label: 'All Bible', labelRu: 'Вся Библия', labelZh: '整本圣经'},
-  {id: 'ot', label: 'Old Testament', labelRu: 'Ветхий Завет', labelZh: '旧约'},
-  {id: 'nt', label: 'New Testament', labelRu: 'Новый Завет', labelZh: '新约'},
-  {id: 'gospels', label: 'Gospels', labelRu: 'Евангелия', labelZh: '福音书'},
-  {id: 'psalms', label: 'Psalms', labelRu: 'Псалтирь', labelZh: '诗篇'},
-];
-
-function renderHighlightedSnippet(text: string, query: string): React.ReactNode {
-  const rx = buildStressInsensitiveHighlightRegex(query);
-  if (!rx) return text;
-  const parts = text.split(rx);
-  return parts.map((part, idx) =>
-    idx % 2 === 1 ? (
-      <mark
-        key={idx}
-        className="bg-[#FCE8B2] dark:bg-[#4A3815] text-[#222B24] dark:text-[#FFF2CC] rounded px-0.5 font-semibold"
-      >
-        {part}
-      </mark>
-    ) : (
-      <React.Fragment key={idx}>{part}</React.Fragment>
-    )
-  );
-}
 
 export const ParallelBibleView: React.FC = () => {
   const {
@@ -200,23 +161,30 @@ export const ParallelBibleView: React.FC = () => {
   );
   const [bookId, setBookId] = useState(readerTarget?.bookId ?? initialLastRead?.bookId ?? 43);
   const [chapter, setChapter] = useState(readerTarget?.chapter ?? initialLastRead?.chapter ?? 1);
+  // Only auto-scroll to a specific verse when explicitly jumped to inside the app (never on cold start)
   const [pendingScrollVerse, setPendingScrollVerse] = useState<number | null>(
-    readerTarget?.verse ?? initialLastRead?.verse ?? null
+    readerTarget?.verse ?? null
   );
   const localBookmarkTimerRef = useRef<number | null>(null);
   const lastAppliedCloudRef = useRef<string | null>(profile.lastReadRef ?? null);
+  const mountedAtRef = useRef<number>(Date.now());
   const preservedJumpVerseRef = useRef<number>(
-    readerTarget?.verse ?? initialLastRead?.verse ?? 1
+    readerTarget?.verse ?? 1
   );
   const [verses, setVerses] = useState<BibleVerseItem[]>([]);
   const [secondaryRuMap, setSecondaryRuMap] = useState<Record<number, string>>({});
   const [thirdMap, setThirdMap] = useState<Record<number, {text: string; dir: 'ltr' | 'rtl'}>>({});
-  const [randomVerseExtra, setRandomVerseExtra] = useState<Array<{code: string; text: string; dir: 'ltr' | 'rtl'}>>([]);
   const [loading, setLoading] = useState(true);
   const [translations, setTranslations] = useState<BollsTranslationMeta[]>(FALLBACK_TRANSLATIONS);
   const [copiedVerseNum, setCopiedVerseNum] = useState<number | null>(null);
   const [highlightedJumpVerse, setHighlightedJumpVerse] = useState<number | null>(null);
   const [pinyinVersion, setPinyinVersion] = useState(0);
+
+  const [navigatorOpen, setNavigatorOpen] = useState(false);
+  const [navigatorInitialStep, setNavigatorInitialStep] = useState<NavigatorStep>('book');
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
+  const lastToggledVerseRef = useRef<number | null>(null);
 
   const [showTypography, setShowTypography] = useState(false);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
@@ -236,7 +204,6 @@ export const ParallelBibleView: React.FC = () => {
   // Persisted reading aids (Syllables 0.7x, Dim Known Words, Tough Words panel, XP Palettes)
   const syllableMode = settings.syllableMode;
   const dimKnownWords = settings.dimKnownWords;
-  const [showSlavonicModal, setShowSlavonicModal] = useState(false);
   const [showRetellingModal, setShowRetellingModal] = useState(false);
   const showToughWords = settings.showToughWords;
   const readerPalette = settings.readerPalette;
@@ -348,16 +315,6 @@ export const ParallelBibleView: React.FC = () => {
   const chapterSpeedRef = useRef(chapterSpeed);
   chapterSpeedRef.current = chapterSpeed;
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [searchLangUsed, setSearchLangUsed] = useState<string>('');
-  const [searchScope, setSearchScope] = useState<SearchScope>('all');
-  const [searchTotalCount, setSearchTotalCount] = useState<number>(0);
-  const [searchResults, setSearchResults] = useState<
-    Array<{book: number; chapter: number; verse: number; text: string}>
-  >([]);
-  const [randomVerse, setRandomVerse] = useState<BibleVerseItem | null>(null);
-
   useEffect(() => {
     warmupOfflineBibleEngine(settings.ruTranslation, settings.parallelTranslation);
   }, [settings.ruTranslation, settings.parallelTranslation]);
@@ -402,7 +359,10 @@ export const ParallelBibleView: React.FC = () => {
     preservedJumpVerseRef.current = remote.verse;
     setBookId(remote.bookId);
     setChapter(remote.chapter);
-    setPendingScrollVerse(remote.verse);
+    // Avoid scrolling the viewport down during initial cloud hydration on app startup
+    if (Date.now() - mountedAtRef.current > 5000) {
+      setPendingScrollVerse(remote.verse);
+    }
   }, [profile.lastReadRef]);
 
   // Smooth scroll & spotlight jumped or synced verse once chapter loads
@@ -530,6 +490,9 @@ export const ParallelBibleView: React.FC = () => {
     slowNextByVerseRef.current = {};
     setSpeakingSlow(false);
     setLoading(true);
+    setSelectedVerses([]);
+    setSelectMode(false);
+    lastToggledVerseRef.current = null;
     setSecondaryRuMap({});
     setThirdMap({});
 
@@ -664,7 +627,6 @@ export const ParallelBibleView: React.FC = () => {
     preservedJumpVerseRef.current = 1;
     setBookId(nextBookId);
     setChapter(1);
-    setRandomVerse(null);
   };
 
   const handlePrevChapter = () => {
@@ -689,53 +651,6 @@ export const ParallelBibleView: React.FC = () => {
     } else if (bookId < 66) {
       setBookId(bookId + 1);
       setChapter(1);
-    }
-  };
-
-  const runSmartSearch = async (rawTerm: string, scopeOverride?: SearchScope) => {
-    const term = rawTerm.trim();
-    if (term.length < 2 && !/[\u4e00-\u9fff]/.test(term)) return;
-    playTapSound();
-    setSearching(true);
-    const activeScope = scopeOverride ?? searchScope;
-    const isCyrillic = /[а-яА-ЯёЁ]/.test(term);
-    const targetTr = isCyrillic ? settings.ruTranslation : settings.parallelTranslation;
-    setSearchLangUsed(targetTr);
-    const res = await searchBollsBibleFull(targetTr, term, activeScope, 120);
-    setSearchResults(res.hits);
-    setSearchTotalCount(res.stats.total || res.hits.length);
-    setSearching(false);
-  };
-
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await runSmartSearch(searchQuery);
-  };
-
-  const handlePracticeSearchHit = async (hit: {book: number; chapter: number; verse: number}) => {
-    playTapSound();
-    const loaded = await fetchBatchVerses(
-      [[hit.book, hit.chapter, hit.verse]],
-      settings.ruTranslation,
-      settings.parallelTranslation
-    );
-    if (loaded[0]) {
-      setShadowVerse(loaded[0]);
-    }
-  };
-
-  const handleRandom = async () => {
-    playTapSound();
-    const parCode =
-      settings.parallelTranslation === 'NONE' ? settings.ruTranslation : settings.parallelTranslation;
-    const v = await fetchRandomVerse(settings.ruTranslation, parCode);
-    setRandomVerse(v);
-    const extraCodes = [settings.secondaryRuTranslation, settings.thirdTranslation].filter(Boolean);
-    if (extraCodes.length > 0) {
-      const extras = await fetchVerseMultiTranslation(v.book, v.chapter, v.verse, extraCodes);
-      setRandomVerseExtra(extras);
-    } else {
-      setRandomVerseExtra([]);
     }
   };
 
@@ -949,6 +864,164 @@ export const ParallelBibleView: React.FC = () => {
     }
   };
 
+  const toggleVerseSelection = (verseNum: number, shiftKey = false) => {
+    playTapSound();
+    setSelectedVerses((prev) => {
+      if (shiftKey && lastToggledVerseRef.current !== null && prev.length > 0) {
+        const start = Math.min(lastToggledVerseRef.current, verseNum);
+        const end = Math.max(lastToggledVerseRef.current, verseNum);
+        const set = new Set(prev);
+        for (const row of verses) {
+          if (row.verse >= start && row.verse <= end) set.add(row.verse);
+        }
+        return Array.from(set).sort((a, b) => a - b);
+      }
+      lastToggledVerseRef.current = verseNum;
+      if (prev.includes(verseNum)) {
+        return prev.filter((n) => n !== verseNum);
+      }
+      return [...prev, verseNum].sort((a, b) => a - b);
+    });
+  };
+
+  const fillSelectedRange = () => {
+    if (selectedVerses.length < 2) return;
+    playTapSound();
+    const min = Math.min(...selectedVerses);
+    const max = Math.max(...selectedVerses);
+    const filled = verses.filter((v) => v.verse >= min && v.verse <= max).map((v) => v.verse);
+    setSelectedVerses(filled);
+  };
+
+  const handleCopyMultipleSelectedVerses = async () => {
+    const picked = verses.filter((v) => selectedVerses.includes(v.verse));
+    if (picked.length === 0) return;
+    playTapSound();
+
+    const targetCodes = resolveSelectedCopyCodes({
+      ruTranslation: settings.ruTranslation,
+      secondaryRuTranslation: settings.secondaryRuTranslation,
+      parallelTranslation: settings.parallelTranslation,
+      thirdTranslation: settings.thirdTranslation,
+    });
+    if (targetCodes.length === 0) return;
+
+    if (settings.showChinesePinyin) {
+      const zhCodes = targetCodes.filter((c) => isChineseTranslationCode(c));
+      if (zhCodes.length > 0) {
+        await Promise.all(
+          zhCodes.map((c) => preloadChinesePinyin(c, getManifestFileHash(`/data/pinyin-${c}.json.gz`)))
+        );
+      }
+    }
+
+    const batchInputs = await Promise.all(
+      picked.map(async (v) => {
+        const resolvedMap = new Map<string, string>();
+        const missingCodes: string[] = [];
+
+        for (const code of targetCodes) {
+          let hit: string | null = null;
+          if (code === settings.ruTranslation) {
+            hit = settings.showStressMarks ? applyStressToSentence(v.ruText) : stripStress(v.ruText);
+          } else if (code === settings.secondaryRuTranslation && secondaryRuMap[v.verse]) {
+            hit = settings.showStressMarks
+              ? applyStressToSentence(secondaryRuMap[v.verse])
+              : stripStress(secondaryRuMap[v.verse]);
+          } else if (code === settings.parallelTranslation && v.parallelText) {
+            hit = ALLOWED_RU_CODES.has(code)
+              ? settings.showStressMarks
+                ? applyStressToSentence(v.parallelText)
+                : stripStress(v.parallelText)
+              : v.parallelText;
+          } else if (code === settings.thirdTranslation && thirdMap[v.verse]?.text) {
+            const rawThird = thirdMap[v.verse].text;
+            hit = ALLOWED_RU_CODES.has(code)
+              ? settings.showStressMarks
+                ? applyStressToSentence(rawThird)
+                : stripStress(rawThird)
+              : rawThird;
+          } else {
+            const preloaded = getLoadedVerseByCoord(packCoord(v.book, v.chapter, v.verse), code, '');
+            if (preloaded?.ru) {
+              hit = ALLOWED_RU_CODES.has(code)
+                ? settings.showStressMarks
+                  ? applyStressToSentence(preloaded.ru)
+                  : stripStress(preloaded.ru)
+                : preloaded.ru;
+            }
+          }
+          if (hit) resolvedMap.set(code, hit);
+          else missingCodes.push(code);
+        }
+
+        if (missingCodes.length > 0) {
+          const fetched = await fetchVerseMultiTranslation(v.book, v.chapter, v.verse, missingCodes);
+          for (const row of fetched) {
+            resolvedMap.set(
+              row.code,
+              ALLOWED_RU_CODES.has(row.code)
+                ? settings.showStressMarks
+                  ? applyStressToSentence(row.text)
+                  : stripStress(row.text)
+                : row.text
+            );
+          }
+        }
+
+        return {
+          book: v.book,
+          chapter: v.chapter,
+          verse: v.verse,
+          entries: targetCodes
+            .map((code) => ({code, text: resolvedMap.get(code) ?? ''}))
+            .filter((item) => item.text.trim().length > 0),
+        };
+      })
+    );
+
+    const payload = formatMultipleVersesCopy({
+      verses: batchInputs,
+      includeChinesePinyin: settings.showChinesePinyin,
+    });
+    if (!payload) return;
+
+    try {
+      if (
+        settings.showChinesePinyin &&
+        typeof ClipboardItem !== 'undefined' &&
+        typeof navigator.clipboard?.write === 'function'
+      ) {
+        const htmlPayload = formatMultipleVersesCopyHtml({
+          verses: batchInputs,
+          includeChinesePinyin: true,
+        });
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': new Blob([payload], {type: 'text/plain'}),
+            'text/html': new Blob([htmlPayload], {type: 'text/html'}),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(payload);
+      }
+      playCorrectSound();
+      notify(
+        pickL(
+          lang,
+          `Copied ${picked.length} verses`,
+          `Скопировано стихов: ${picked.length}`,
+          `已复制 ${picked.length} 节经文`
+        ),
+        'success'
+      );
+      setSelectedVerses([]);
+      setSelectMode(false);
+    } catch {
+      notify(pickL(lang, 'Could not copy automatically', 'Не удалось скопировать', '无法自动复制'), 'info');
+    }
+  };
+
   const handleParallelTrChange = (shortName: string) => {
     updateSettings({
       parallelTranslation: shortName,
@@ -976,17 +1049,6 @@ export const ParallelBibleView: React.FC = () => {
       return refStr.includes(q) || item.note.toLowerCase().includes(q);
     });
   }, [allAnnotationsList, journalFilter, journalSearch]);
-
-  const filteredSearchResults = useMemo(() => {
-    return searchResults.filter((hit) => {
-      if (searchScope === 'all') return true;
-      if (searchScope === 'ot') return hit.book >= 1 && hit.book <= 39;
-      if (searchScope === 'nt') return hit.book >= 40 && hit.book <= 66;
-      if (searchScope === 'gospels') return hit.book >= 40 && hit.book <= 43;
-      if (searchScope === 'psalms') return hit.book === 19;
-      return true;
-    });
-  }, [searchResults, searchScope]);
 
   const chapterAnnotatedCount = useMemo(
     () =>
@@ -1059,100 +1121,87 @@ export const ParallelBibleView: React.FC = () => {
         </div>
       ) : (
       /* Reader Header & Navigation Controls */
-      <section className="surface-card p-4 sm:p-5 space-y-3.5">
+      <section className="surface-card p-3.5 sm:p-5 space-y-3">
         <div className="space-y-2.5">
-          {/* Book + Chapter Pickers */}
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Choose Bible book"
-              value={bookId}
-              onChange={(e) => handleBookChange(Number(e.target.value))}
-              className="px-3 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-sm font-semibold focus:outline-none focus:border-[#2D6A4F] max-w-full"
+          {/* Interactive Book · Chapter · Verse Navigator */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setNavigatorInitialStep('book');
+                setNavigatorOpen(true);
+              }}
+              className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 px-3 h-10 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] hover:border-[#2D6A4F] text-sm font-semibold transition cursor-pointer min-w-0"
+              aria-label={pickL(lang, 'Choose Book', 'Выбрать книгу', '选择书卷')}
             >
-              <optgroup
-                label={pickL(
-                  settings.uiLang,
-                  'Old Testament (39 Books)',
-                  'Ветхий Завет (39 книг)',
-                  '旧约 (39卷)'
-                )}
-              >
-                {BIBLE_BOOKS.filter((b) => b.testament === 'OT').map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {settings.uiLang === 'ru'
-                      ? b.nameRu
-                      : settings.uiLang === 'zh'
-                        ? b.nameZh
-                        : b.nameEn}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup
-                label={pickL(
-                  settings.uiLang,
-                  'New Testament (27 Books)',
-                  'Новый Завет (27 книг)',
-                  '新约 (27卷)'
-                )}
-              >
-                {BIBLE_BOOKS.filter((b) => b.testament === 'NT').map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {settings.uiLang === 'ru'
-                      ? b.nameRu
-                      : settings.uiLang === 'zh'
-                        ? b.nameZh
-                        : b.nameEn}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <BookOpen className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93] shrink-0" />
+                <span className="truncate">
+                  {lang === 'zh' ? currentBook.nameZh : isRuUi ? currentBook.nameRu : currentBook.nameEn}
+                </span>
+              </span>
+              <span className="text-[10px] font-mono uppercase whitespace-nowrap shrink-0 px-1.5 py-0.5 rounded bg-[#E7DEC9]/80 dark:bg-[#243029] text-[#5C665E] dark:text-[#A4B2A8]">
+                {currentBook.testament === 'OT'
+                  ? pickL(lang, 'OT', 'ВЗ', '旧约')
+                  : pickL(lang, 'NT', 'НЗ', '新约')}
+              </span>
+            </button>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center justify-between sm:justify-start gap-1.5 w-full sm:w-auto">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handlePrevChapter}
+                  className="w-10 h-10 flex items-center justify-center rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+                  aria-label={t('bible.prevChapter')}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setNavigatorInitialStep('chapter');
+                    setNavigatorOpen(true);
+                  }}
+                  className="px-3.5 h-10 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] hover:border-[#2D6A4F] text-sm font-semibold tabular-nums whitespace-nowrap transition cursor-pointer"
+                  aria-label={pickL(lang, 'Choose Chapter', 'Выбрать главу', '选择章')}
+                >
+                  {lang === 'ru' ? `Гл. ${chapter}` : lang === 'zh' ? `第${chapter}章` : `Ch. ${chapter}`}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextChapter}
+                  className="w-10 h-10 flex items-center justify-center rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+                  aria-label={t('bible.nextChapter')}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={handlePrevChapter}
-                className="p-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
-                aria-label="Previous chapter"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <select
-                aria-label="Choose chapter"
-                value={chapter}
-                onChange={(e) => {
-                  preservedJumpVerseRef.current = 1;
-                  setChapter(Number(e.target.value));
+                onClick={() => {
+                  playTapSound();
+                  setNavigatorInitialStep('verse');
+                  setNavigatorOpen(true);
                 }}
-                className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-sm font-semibold tabular-nums focus:outline-none focus:border-[#2D6A4F]"
+                className="px-3.5 h-10 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] hover:border-[#2D6A4F] text-xs sm:text-sm font-semibold text-[#2D6A4F] dark:text-[#66BA93] tabular-nums whitespace-nowrap shrink-0 transition cursor-pointer"
+                aria-label={pickL(lang, 'Jump to verse', 'Перейти к стиху', '跳转到节')}
               >
-                {Array.from({length: currentBook.chapters}, (_, i) => i + 1).map((ch) => (
-                  <option key={ch} value={ch}>
-                    {settings.uiLang === 'ru'
-                      ? `Гл. ${ch}`
-                      : settings.uiLang === 'zh'
-                        ? `第${ch}章`
-                        : `Ch. ${ch}`}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={handleNextChapter}
-                className="p-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
-                aria-label="Next chapter"
-              >
-                <ChevronRight className="w-4 h-4" />
+                {pickL(lang, 'Verse', 'Стих', '选节')}
               </button>
             </div>
           </div>
 
-          {/* Translation Selectors: Any language in any column, mutually exclusive */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Translation Selectors: Tidy 2x2 Grid on Mobile, 4-in-Row on Tablet/Desktop */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             <select
-              aria-label="Primary translation"
+              aria-label={pickL(lang, 'Primary translation', 'Основной перевод', '主译本')}
               value={settings.ruTranslation}
               onChange={(e) => updateSettings({ruTranslation: e.target.value})}
-              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
+              className="w-full min-w-0 h-9 px-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
               {allowedTranslations
                 .filter(
@@ -1170,10 +1219,10 @@ export const ParallelBibleView: React.FC = () => {
             </select>
 
             <select
-              aria-label="Second translation"
+              aria-label={pickL(lang, 'Second translation', 'Второй перевод', '第二译本')}
               value={settings.secondaryRuTranslation}
               onChange={(e) => updateSettings({secondaryRuTranslation: e.target.value})}
-              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#D98A2B]"
+              className="w-full min-w-0 h-9 px-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#D98A2B]"
             >
               <option value="">
                 {pickL(settings.uiLang, '+2: Off', '+2: Выкл', '+2: 关')}
@@ -1194,10 +1243,10 @@ export const ParallelBibleView: React.FC = () => {
             </select>
 
             <select
-              aria-label="Parallel translation"
+              aria-label={pickL(lang, 'Parallel translation', 'Параллельный перевод', '对照译本')}
               value={settings.parallelTranslation}
               onChange={(e) => handleParallelTrChange(e.target.value)}
-              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
+              className="w-full min-w-0 h-9 px-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
               <option value="NONE">
                 {pickL(settings.uiLang, '2nd: Off', 'Парал.: Выкл', '对照: 关')}
@@ -1218,10 +1267,10 @@ export const ParallelBibleView: React.FC = () => {
             </select>
 
             <select
-              aria-label="Third reading language"
+              aria-label={pickL(lang, 'Third translation', 'Третий язык', '第三译本')}
               value={settings.thirdTranslation}
               onChange={(e) => updateSettings({thirdTranslation: e.target.value})}
-              className="px-2.5 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
+              className="w-full min-w-0 h-9 px-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
               <option value="">
                 {pickL(settings.uiLang, '+3: Off', '+3: Выкл', '+3: 关')}
@@ -1243,31 +1292,26 @@ export const ParallelBibleView: React.FC = () => {
           </div>
         </div>
 
-        {/* Secondary Compact Icon-Only Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EFE7D4] dark:border-[#25312A]">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {activeColsCount > 1 && (
-              <div className="hidden md:inline-flex items-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    playTapSound();
-                    updateSettings({
-                      readerMode: settings.readerMode === 'columns' ? 'stacked' : 'columns',
-                    });
-                  }}
-                  title={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
-                  aria-label={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
-                  className="btn-secondary p-2"
-                >
-                  {settings.readerMode === 'columns' ? (
-                    <Columns2 className="w-4 h-4" />
-                  ) : (
-                    <Rows2 className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            )}
+        {/* Breathable Secondary Toolbar: Essential Reading Controls + View & Tools Drawer */}
+        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#EFE7D4] dark:border-[#25312A]">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
+            <button
+              type="button"
+              onClick={handleToggleChapterPlay}
+              disabled={loading || verses.length === 0}
+              title={chapterPlaying ? pickL(lang, 'Pause', 'Пауза', '暂停') : t('bible.listenChapter')}
+              aria-label={chapterPlaying ? pickL(lang, 'Pause', 'Пауза', '暂停') : t('bible.listenChapter')}
+              className={`inline-flex items-center gap-1.5 px-2.5 h-9 rounded-xl border text-xs font-semibold shrink-0 transition cursor-pointer ${
+                chapterPlaying
+                  ? 'bg-[#2D6A4F] border-[#2D6A4F] text-white'
+                  : 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/40 text-[#2D6A4F] dark:text-[#66BA93]'
+              }`}
+            >
+              {chapterPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              <span className="hidden sm:inline">
+                {chapterPlaying ? pickL(lang, 'Pause', 'Пауза', '暂停') : pickL(lang, 'Listen', 'Слушать', '朗读')}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -1279,28 +1323,11 @@ export const ParallelBibleView: React.FC = () => {
               aria-label={t('bible.stress')}
               className={`p-2 rounded-xl border transition cursor-pointer ${
                 settings.showStressMarks
-                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
+                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
               <Type className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                updateSettings({showPhonetics: !settings.showPhonetics});
-              }}
-              title={`${t('bible.phonetics')}: ${settings.showPhonetics ? t('bible.on') : t('bible.off')}`}
-              aria-label={t('bible.phonetics')}
-              className={`p-2 rounded-xl border transition cursor-pointer ${
-                settings.showPhonetics
-                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
-                  : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
-              }`}
-            >
-              <Languages className="w-4 h-4" />
             </button>
 
             {(isChineseTranslationCode(settings.parallelTranslation) ||
@@ -1319,9 +1346,9 @@ export const ParallelBibleView: React.FC = () => {
                 )}
                 aria-label={pickL(lang, 'Toggle Chinese Pinyin', 'Пиньинь', '切换中文拼音')}
                 aria-pressed={settings.showChinesePinyin}
-                className={`px-2 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
                   settings.showChinesePinyin
-                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
+                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
                     : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
                 }`}
               >
@@ -1329,21 +1356,53 @@ export const ParallelBibleView: React.FC = () => {
               </button>
             )}
 
+            {activeColsCount > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({
+                    readerMode: settings.readerMode === 'columns' ? 'stacked' : 'columns',
+                  });
+                }}
+                title={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
+                aria-label={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
+                className="hidden md:inline-flex items-center justify-center p-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#556157] dark:text-[#A4B2A8] hover:border-[#2D6A4F] transition cursor-pointer"
+              >
+                {settings.readerMode === 'columns' ? (
+                  <Columns2 className="w-4 h-4" />
+                ) : (
+                  <Rows2 className="w-4 h-4" />
+                )}
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={handleToggleChapterPlay}
-              disabled={loading || verses.length === 0}
-              title={chapterPlaying ? pickL(lang, 'Pause', 'Пауза', '暂停') : t('bible.listenChapter')}
-              aria-label={chapterPlaying ? pickL(lang, 'Pause', 'Пауза', '暂停') : t('bible.listenChapter')}
-              className={`p-2 rounded-xl border transition cursor-pointer inline-flex items-center justify-center ${
-                chapterPlaying
-                  ? 'bg-[#2D6A4F] border-[#2D6A4F] text-white'
-                  : 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
+              onClick={() => {
+                playTapSound();
+                if (selectMode) {
+                  setSelectMode(false);
+                  setSelectedVerses([]);
+                } else {
+                  setSelectMode(true);
+                }
+              }}
+              className={`px-2.5 py-2 rounded-xl border transition cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold ${
+                selectMode || selectedVerses.length > 0
+                  ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white shadow-xs'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#556157] dark:text-[#A4B2A8] hover:border-[#2D6A4F]'
               }`}
+              title={pickL(lang, 'Select multiple verses to copy', 'Выбрать несколько стихов для копирования', '多选经文复制')}
+              aria-label={pickL(lang, 'Select verses', 'Выбрать стихи', '多选经文')}
             >
-              {chapterPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              <ListChecks className="w-4 h-4" />
+              <span className="hidden sm:inline">{pickL(lang, 'Select', 'Выбрать', '多选')}</span>
+              {selectedVerses.length > 0 && <span className="tabular-nums">{selectedVerses.length}</span>}
             </button>
+          </div>
 
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -1355,7 +1414,7 @@ export const ParallelBibleView: React.FC = () => {
               className={`p-2 rounded-xl border transition cursor-pointer inline-flex items-center gap-1 text-xs font-semibold ${
                 showJournal
                   ? 'bg-[#FDF2DF] dark:bg-[#2E2414] border-[#D98A2B] text-[#9A5E14] dark:text-[#F2B84B]'
-                  : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C] hover:border-[#2D6A4F]'
               }`}
             >
               <BookMarked className="w-4 h-4" />
@@ -1366,201 +1425,18 @@ export const ParallelBibleView: React.FC = () => {
               type="button"
               onClick={() => {
                 playTapSound();
-                updateSettings({onlyAnnotated: !onlyAnnotated});
-              }}
-              title={pickL(
-                lang,
-                `Highlights (${chapterAnnotatedCount})`,
-                `Выделения (${chapterAnnotatedCount})`,
-                `已高亮经文 (${chapterAnnotatedCount})`
-              )}
-              aria-label={pickL(lang, 'Filter highlighted verses', 'Фильтр выделений', '筛选高亮经文')}
-              className={`p-2 rounded-xl border transition cursor-pointer inline-flex items-center gap-1 text-xs font-semibold ${
-                onlyAnnotated
-                  ? 'bg-[#FDF2DF] dark:bg-[#2E2414] border-[#D98A2B] text-[#9A5E14] dark:text-[#F2B84B]'
-                  : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
-              }`}
-            >
-              <Highlighter className="w-4 h-4" />
-              {chapterAnnotatedCount > 0 && <span className="tabular-nums">{chapterAnnotatedCount}</span>}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
                 setShowTypography((v) => !v);
               }}
-              title={t('bible.fonts')}
-              aria-label={t('bible.fonts')}
-              className="btn-secondary p-2"
+              title={pickL(lang, 'Reading view & study tools', 'Вид текста и инструменты', '字体与阅读工具')}
+              aria-label={pickL(lang, 'Reading view & study tools', 'Вид текста и инструменты', '字体与阅读工具')}
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                showTypography
+                  ? 'bg-[#2D6A4F] border-[#2D6A4F] text-white'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#556157] dark:text-[#A4B2A8] hover:border-[#2D6A4F]'
+              }`}
             >
               <SlidersHorizontal className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleRandom}
-              title={t('bible.random')}
-              aria-label={t('bible.random')}
-              className="btn-secondary p-2"
-            >
-              <Shuffle className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setShowOfflineModal(true);
-              }}
-              title={t('bible.offlinePacks')}
-              aria-label={t('bible.offlinePacks')}
-              className="btn-secondary p-2"
-            >
-              <HardDrive className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                updateSettings({scholarMode: !scholarMode});
-              }}
-              className={`p-2 rounded-xl border transition cursor-pointer inline-flex items-center justify-center ${
-                scholarMode
-                  ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white shadow-xs'
-                  : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#2D6A4F] dark:text-[#66BA93] hover:border-[#2D6A4F]'
-              }`}
-              title={`${t('bible.scholarMode')}: ${scholarMode ? t('bible.on') : t('bible.off')}`}
-              aria-label={t('bible.scholarMode')}
-            >
-              <GraduationCap className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setFocusMode(true);
-              }}
-              className="btn-secondary p-2"
-              title={t('bible.focus')}
-              aria-label={t('bible.focus')}
-            >
-              <Maximize2 className="w-4 h-4" />
-            </button>
-          </div>
-
-          <form onSubmit={handleSearch} className="flex items-center gap-1.5 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-60">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#7D877E]" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('bible.searchPlaceholder')}
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] text-xs focus:outline-none focus:border-[#2D6A4F]"
-              />
-            </div>
-            <button type="submit" disabled={searching} className="btn-primary text-xs py-1.5 px-3">
-              {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t('bible.search')}
-            </button>
-          </form>
-        </div>
-
-        {/* Smart Topic Quick-Chips + Creative Study Toggles */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[#6B766C] dark:text-[#98A69C] mr-1">
-              {pickL(lang, 'Explore:', 'Темы:', '主题检索：')}
-            </span>
-            {TOPIC_CHIPS.map((chip) => (
-              <button
-                key={chip.label}
-                type="button"
-                onClick={() => {
-                  setSearchQuery(chip.queryRu);
-                  runSmartSearch(chip.queryRu);
-                }}
-                className="px-2.5 py-1 rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#2D6A4F] text-[#4F5B52] dark:text-[#B1BDB4] font-medium transition cursor-pointer"
-              >
-                {pickL(lang, chip.label, chip.labelRu, chip.labelZh)} · {chip.queryRu}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                updateSettings({syllableMode: !syllableMode});
-              }}
-              title={pickL(
-                lang,
-                'Syllable rhythm mode with stressed vowel glow (0.7×)',
-                'Разбиение на слоги с подсветкой ударного слога (0.7×)',
-                '按音节拆分并高亮重读元音 (0.7×)'
-              )}
-              className={`px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
-                syllableMode
-                  ? 'bg-[#D98A2B] text-white border-transparent'
-                  : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4] hover:border-[#D98A2B]'
-              }`}
-            >
-              <span>{pickL(lang, 'Syllables 0.7×', 'По слогам 0.7×', '音节慢读 0.7×')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                updateSettings({dimKnownWords: !dimKnownWords});
-              }}
-              title={pickL(
-                lang,
-                'Dim A1 & mastered SRS words to spotlight new vocabulary',
-                'Приглушить знакомые слова A1/SRS, чтобы видеть только новую лексику',
-                '淡化已掌握的 A1/SRS 熟词，突出显示生词'
-              )}
-              className={`px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
-                dimKnownWords
-                  ? 'bg-[#2D6A4F] text-white border-transparent'
-                  : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4] hover:border-[#2D6A4F]'
-              }`}
-            >
-              {dimKnownWords ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              <span>{pickL(lang, 'Focus New Words', 'Скрыть знакомые', '聚焦生词')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setShowSlavonicModal(true);
-              }}
-              className="px-2.5 py-1 rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#9A5E14] text-[#9A5E14] dark:text-[#F2C16B] font-semibold transition cursor-pointer inline-flex items-center gap-1"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>{pickL(lang, 'Slavonic Bridge', 'Славянизмы', '斯拉夫语词桥')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                updateSettings({showToughWords: !showToughWords});
-              }}
-              className={`px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
-                showToughWords
-                  ? 'bg-[#2D6A4F] text-white border-transparent'
-                  : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4] hover:border-[#2D6A4F]'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{pickL(lang, 'Tough Words', 'Трудные слова', '生词难词本')}</span>
-              {toughWords.length > 0 && <span className="tabular-nums">({toughWords.length})</span>}
+              <span>{pickL(lang, 'View', 'Вид', '视图')}</span>
             </button>
           </div>
         </div>
@@ -1623,242 +1499,264 @@ export const ParallelBibleView: React.FC = () => {
           </div>
         )}
 
-        {/* Collapsible Independent Typography Controls (3 Languages) */}
+        {/* Collapsible View Drawer: Study Tools + Independent Typography Controls */}
         {showTypography && (
-          <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="space-y-2">
-              <div className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
-                1 · {settings.ruTranslation}
-              </div>
-              <div className="flex items-center gap-2.5">
-                <select
-                  value={settings.ruFontFamily}
-                  onChange={(e) => updateSettings({ruFontFamily: e.target.value})}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] max-w-[165px]"
-                >
-                  {RU_FONT_OPTIONS.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
-                <label className="flex items-center gap-2 flex-1 min-w-0">
-                  <span className="tabular-nums w-9 shrink-0">{settings.ruFontSize}px</span>
-                  <input
-                    type="range"
-                    min={15}
-                    max={30}
-                    value={settings.ruFontSize}
-                    onChange={(e) => updateSettings({ruFontSize: Number(e.target.value)})}
-                    className="flex-1 min-w-0 accent-[#2D6A4F]"
-                  />
-                </label>
-              </div>
+          <div className="pt-4 border-t border-[#EFE7D4] dark:border-[#25312A] space-y-4 text-xs">
+            {/* Organized Study & Focus Toggles */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({showPhonetics: !settings.showPhonetics});
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  settings.showPhonetics
+                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
+                    : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
+                }`}
+              >
+                <Languages className="w-3.5 h-3.5" />
+                <span>{t('bible.phonetics')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({onlyAnnotated: !onlyAnnotated});
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  onlyAnnotated
+                    ? 'bg-[#FDF2DF] dark:bg-[#2E2414] border-[#D98A2B] text-[#9A5E14] dark:text-[#F2B84B]'
+                    : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
+                }`}
+              >
+                <Highlighter className="w-3.5 h-3.5" />
+                <span>
+                  {pickL(lang, 'Highlights', 'Выделения', '高亮')}
+                  {chapterAnnotatedCount > 0 ? ` (${chapterAnnotatedCount})` : ''}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({scholarMode: !scholarMode});
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  scholarMode
+                    ? 'bg-[#2D6A4F] border-transparent text-white'
+                    : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
+                }`}
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>{t('bible.scholarMode')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({syllableMode: !syllableMode});
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  syllableMode
+                    ? 'bg-[#D98A2B] text-white border-transparent'
+                    : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
+                }`}
+              >
+                <span>{pickL(lang, 'Syllables 0.7×', 'По слогам 0.7×', '音节慢读 0.7×')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({dimKnownWords: !dimKnownWords});
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  dimKnownWords
+                    ? 'bg-[#2D6A4F] text-white border-transparent'
+                    : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
+                }`}
+              >
+                {dimKnownWords ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>{pickL(lang, 'Focus New Words', 'Скрыть знакомые', '聚焦生词')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({showToughWords: !showToughWords});
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  showToughWords
+                    ? 'bg-[#2D6A4F] text-white border-transparent'
+                    : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {pickL(lang, 'Tough Words', 'Трудные слова', '生词难词本')}
+                  {toughWords.length > 0 ? ` (${toughWords.length})` : ''}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setFocusMode(true);
+                }}
+                className="px-2.5 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4] hover:border-[#2D6A4F] font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>{t('bible.focus')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setShowOfflineModal(true);
+                }}
+                className="px-2.5 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4] hover:border-[#2D6A4F] font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <HardDrive className="w-3.5 h-3.5" />
+                <span>{t('bible.offlinePacks')}</span>
+              </button>
             </div>
 
-            <div className="space-y-2">
-              <div className="font-semibold text-[#C7791C] dark:text-[#E7AD56]">
-                2 · {settings.parallelTranslation === 'NONE' ? pickL(lang, 'Off', 'Выкл', '关闭') : settings.parallelTranslation}
-              </div>
-              <div className="flex items-center gap-2.5">
-                <select
-                  value={settings.parallelFontFamily}
-                  onChange={(e) =>
-                    updateSettings({
-                      parallelFontFamily: e.target.value,
-                    })
-                  }
-                  className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] max-w-[165px]"
-                >
-                  <optgroup label="English / Latin">
-                    {EN_FONT_OPTIONS.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="中文 (Chinese)">
-                    {ZH_FONT_OPTIONS.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-                <label className="flex items-center gap-2 flex-1 min-w-0">
-                  <span className="tabular-nums w-9 shrink-0">{settings.parallelFontSize}px</span>
-                  <input
-                    type="range"
-                    min={14}
-                    max={28}
-                    value={settings.parallelFontSize}
-                    onChange={(e) => updateSettings({parallelFontSize: Number(e.target.value)})}
-                    className="flex-1 min-w-0 accent-[#D98A2B]"
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="font-semibold text-[#3B82A6] dark:text-[#6EB5D9]">
-                3 · {settings.thirdTranslation || pickL(lang, 'Off', 'Выкл', '关闭')}
-              </div>
-              <div className="flex items-center gap-2.5">
-                <select
-                  value={settings.thirdFontFamily}
-                  onChange={(e) =>
-                    updateSettings({
-                      thirdFontFamily: e.target.value,
-                    })
-                  }
-                  className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] max-w-[165px]"
-                >
-                  <optgroup label="中文 (Chinese)">
-                    {ZH_FONT_OPTIONS.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="English / Latin">
-                    {EN_FONT_OPTIONS.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Русский (Russian)">
+            <div className="pt-3 border-t border-[#EFE7D4] dark:border-[#25312A] grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <div className="font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+                  1 · {settings.ruTranslation}
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <select
+                    value={settings.ruFontFamily}
+                    onChange={(e) => updateSettings({ruFontFamily: e.target.value})}
+                    className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] min-w-0 flex-1 sm:max-w-[175px]"
+                  >
                     {RU_FONT_OPTIONS.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.label}
                       </option>
                     ))}
-                  </optgroup>
-                </select>
-                <label className="flex items-center gap-2 flex-1 min-w-0">
-                  <span className="tabular-nums w-9 shrink-0">{settings.thirdFontSize}px</span>
-                  <input
-                    type="range"
-                    min={14}
-                    max={28}
-                    value={settings.thirdFontSize}
-                    onChange={(e) => updateSettings({thirdFontSize: Number(e.target.value)})}
-                    className="flex-1 min-w-0 accent-[#3B82A6]"
-                  />
-                </label>
+                  </select>
+                  <label className="flex items-center gap-2 flex-1 min-w-0">
+                    <span className="tabular-nums w-9 shrink-0">{settings.ruFontSize}px</span>
+                    <input
+                      type="range"
+                      min={15}
+                      max={30}
+                      value={settings.ruFontSize}
+                      onChange={(e) => updateSettings({ruFontSize: Number(e.target.value)})}
+                      className="flex-1 min-w-0 accent-[#2D6A4F]"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="font-semibold text-[#C7791C] dark:text-[#E7AD56]">
+                  2 · {settings.parallelTranslation === 'NONE' ? pickL(lang, 'Off', 'Выкл', '关闭') : settings.parallelTranslation}
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <select
+                    value={settings.parallelFontFamily}
+                    onChange={(e) =>
+                      updateSettings({
+                        parallelFontFamily: e.target.value,
+                      })
+                    }
+                    className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] min-w-0 flex-1 sm:max-w-[175px]"
+                  >
+                    <optgroup label="English / Latin">
+                      {EN_FONT_OPTIONS.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="中文 (Chinese)">
+                      {ZH_FONT_OPTIONS.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                  <label className="flex items-center gap-2 flex-1 min-w-0">
+                    <span className="tabular-nums w-9 shrink-0">{settings.parallelFontSize}px</span>
+                    <input
+                      type="range"
+                      min={14}
+                      max={28}
+                      value={settings.parallelFontSize}
+                      onChange={(e) => updateSettings({parallelFontSize: Number(e.target.value)})}
+                      className="flex-1 min-w-0 accent-[#D98A2B]"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="font-semibold text-[#3B82A6] dark:text-[#6EB5D9]">
+                  3 · {settings.thirdTranslation || pickL(lang, 'Off', 'Выкл', '关闭')}
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <select
+                    value={settings.thirdFontFamily}
+                    onChange={(e) =>
+                      updateSettings({
+                        thirdFontFamily: e.target.value,
+                      })
+                    }
+                    className="px-2.5 py-1.5 rounded-lg border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] min-w-0 flex-1 sm:max-w-[175px]"
+                  >
+                    <optgroup label="中文 (Chinese)">
+                      {ZH_FONT_OPTIONS.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="English / Latin">
+                      {EN_FONT_OPTIONS.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Русский (Russian)">
+                      {RU_FONT_OPTIONS.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                  <label className="flex items-center gap-2 flex-1 min-w-0">
+                    <span className="tabular-nums w-9 shrink-0">{settings.thirdFontSize}px</span>
+                    <input
+                      type="range"
+                      min={14}
+                      max={28}
+                      value={settings.thirdFontSize}
+                      onChange={(e) => updateSettings({thirdFontSize: Number(e.target.value)})}
+                      className="flex-1 min-w-0 accent-[#3B82A6]"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
           </div>
         )}
       </section>
-      )}
-
-      {/* Random Verse Spotlight */}
-      {randomVerse && (
-        <section className="surface-card p-5 bg-[#FDF4E2]/70 dark:bg-[#261F13] border-[#E7AD56]/60 space-y-3">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#9A5E14] dark:text-[#E7AD56]">
-              {pickL(lang, 'Random Verse', 'Случайный стих', '随机经文')} ·{' '}
-              {formatVerseRef(randomVerse.book, randomVerse.chapter, randomVerse.verse, refLang)}
-            </span>
-            <button
-              type="button"
-              onClick={() => setRandomVerse(null)}
-              className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
-              aria-label="Hide random verse"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <p
-            className="text-lg leading-relaxed"
-            style={{fontFamily: getFontCssFamily(settings.ruFontFamily, 'serif')}}
-          >
-            {settings.showStressMarks
-              ? applyStressToSentence(randomVerse.ruText)
-              : stripStress(randomVerse.ruText)}
-          </p>
-          {hasParallelTranslation && randomVerse.parallelText && (
-            <p
-              dir={randomVerse.parallelDir}
-              className="text-sm text-[#4F5B52] dark:text-[#B1BDB4]"
-              style={{fontFamily: getFontCssFamily(settings.parallelFontFamily, 'serif')}}
-            >
-              {isChineseTranslationCode(settings.parallelTranslation) ? (
-                <ChineseRubyText
-                  text={randomVerse.parallelText}
-                  code={settings.parallelTranslation}
-                  book={randomVerse.book}
-                  chapter={randomVerse.chapter}
-                  verse={randomVerse.verse}
-                  showPinyin={settings.showChinesePinyin}
-                  pinyinVersion={pinyinVersion}
-                />
-              ) : (
-                randomVerse.parallelText
-              )}
-            </p>
-          )}
-          {randomVerseExtra.map((ex) => (
-            <p
-              key={ex.code}
-              dir={ex.dir}
-              className="text-sm text-[#4F5B52] dark:text-[#B1BDB4] pt-1 border-t border-[#E7DEC9]/60 dark:border-[#3A301E]"
-            >
-              <span className="font-mono text-[10px] font-bold mr-2 text-[#9A5E14] dark:text-[#E7AD56]">
-                {ex.code}
-              </span>
-              {ALLOWED_RU_CODES.has(ex.code) ? (
-                settings.showStressMarks ? (
-                  applyStressToSentence(ex.text)
-                ) : (
-                  stripStress(ex.text)
-                )
-              ) : isChineseTranslationCode(ex.code) ? (
-                <ChineseRubyText
-                  text={ex.text}
-                  code={ex.code}
-                  book={randomVerse.book}
-                  chapter={randomVerse.chapter}
-                  verse={randomVerse.verse}
-                  showPinyin={settings.showChinesePinyin}
-                  pinyinVersion={pinyinVersion}
-                />
-              ) : (
-                ex.text
-              )}
-            </p>
-          ))}
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setBookId(randomVerse.book);
-                setChapter(randomVerse.chapter);
-                setRandomVerse(null);
-              }}
-              className="btn-secondary text-xs py-1.5 px-3"
-            >
-              {pickL(lang, 'Open Chapter', 'Открыть главу', '打开本章')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSpeakVerse(randomVerse)}
-              className="btn-secondary text-xs py-1.5 px-3"
-            >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>{t('bible.listen')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCardVerse(randomVerse)}
-              className="btn-secondary text-xs py-1.5 px-3"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>{pickL(lang, 'Verse Card', 'Карточка стиха', '经文卡片')}</span>
-            </button>
-          </div>
-        </section>
       )}
 
       {/* Cross-Book Study Journal Drawer */}
@@ -2001,104 +1899,6 @@ export const ParallelBibleView: React.FC = () => {
         </section>
       )}
 
-      {/* Smart Bilingual Search Results Drawer with Scope Filters & Match Highlighting */}
-      {searchResults.length > 0 && (
-        <section className="surface-card p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold">
-              {pickL(
-                lang,
-                `Search Results in ${searchLangUsed || settings.ruTranslation} for “${searchQuery}” (${filteredSearchResults.length} of ${searchTotalCount || searchResults.length})`,
-                `Результаты поиска в ${searchLangUsed || settings.ruTranslation} по «${searchQuery}» (${filteredSearchResults.length} из ${searchTotalCount || searchResults.length})`,
-                `在 ${searchLangUsed || settings.ruTranslation} 中搜索“${searchQuery}”的结果 (${filteredSearchResults.length} / ${searchTotalCount || searchResults.length})`
-              )}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchResults([]);
-                setSearchTotalCount(0);
-              }}
-              className="text-[#6B766C] hover:text-[#222B24] dark:hover:text-white cursor-pointer"
-            >
-              {pickL(lang, 'Clear', 'Очистить', '清除')}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            {SEARCH_SCOPES.map((sc) => (
-              <button
-                key={sc.id}
-                type="button"
-                onClick={() => {
-                  setSearchScope(sc.id);
-                  void runSmartSearch(searchQuery, sc.id);
-                }}
-                className={`px-2.5 py-1 rounded-lg font-semibold border transition cursor-pointer ${
-                  searchScope === sc.id
-                    ? 'bg-[#2D6A4F] border-[#2D6A4F] text-white'
-                    : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
-                }`}
-              >
-                {pickL(lang, sc.label, sc.labelRu, sc.labelZh)}
-              </button>
-            ))}
-          </div>
-
-          <div className="max-h-64 overflow-y-auto divide-y divide-[#EFE7D4] dark:divide-[#25312A]">
-            {filteredSearchResults.length === 0 ? (
-              <p className="py-4 text-center text-xs text-[#6B766C] dark:text-[#98A69C]">
-                {pickL(
-                  lang,
-                  'No matches inside this scope. Try “All Bible”.',
-                  'Нет совпадений в этом разделе. Попробуйте «Вся Библия».',
-                  '此范围内暂无匹配结果，请尝试选择“整本圣经”。'
-                )}
-              </p>
-            ) : (
-              filteredSearchResults.map((hit, idx) => (
-                <div
-                  key={`${hit.book}-${hit.chapter}-${hit.verse}-${idx}`}
-                  className="py-2.5 px-2 flex items-start justify-between gap-3 hover:bg-[#F7F1E4] dark:hover:bg-[#151C18] rounded-lg transition"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBookId(hit.book);
-                      setChapter(hit.chapter);
-                      setPendingScrollVerse(hit.verse);
-                      setSearchResults([]);
-                    }}
-                    className="text-left flex-1 min-w-0 cursor-pointer"
-                  >
-                    <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
-                      {formatVerseRef(hit.book, hit.chapter, hit.verse, refLang)}
-                    </div>
-                    <div className="text-sm line-clamp-2 mt-0.5">
-                      {renderHighlightedSnippet(
-                        settings.showStressMarks ? hit.text : stripStress(hit.text),
-                        searchQuery
-                      )}
-                    </div>
-                  </button>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handlePracticeSearchHit(hit)}
-                      className="btn-secondary text-[11px] py-1.5 px-2.5"
-                      title={pickL(lang, 'Practice this verse in Shadowing Studio', 'Потренировать этот стих в студии теневого чтения', '在跟读工作室练习此经文')}
-                    >
-                      <Sparkles className="w-3 h-3 text-[#D98A2B]" />
-                      <span>{pickL(lang, 'Practice', 'Практика', '练习')}</span>
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-      )}
-
       {/* Chapter Title & Subtle Reading Progress */}
       <div className="space-y-2 px-1">
         <ChapterHeader
@@ -2226,6 +2026,7 @@ export const ParallelBibleView: React.FC = () => {
                 const isEditingNote = editingNoteKey === coordKey;
                 const isScholarSelected = scholarMode && scholarVerse?.verse === v.verse;
                 const isJumpHighlighted = highlightedJumpVerse === v.verse;
+                const isSelectedVerse = selectedVerses.includes(v.verse);
                 const showOrigInCard = scholarMode && showOriginalColumn && Boolean(originalText);
 
                 return (
@@ -2233,7 +2034,9 @@ export const ParallelBibleView: React.FC = () => {
                     id={`bible-verse-${v.verse}`}
                     key={v.verse}
                     className={`rounded-2xl border p-4 sm:p-5 space-y-3.5 transition ${
-                      isJumpHighlighted
+                      isSelectedVerse
+                        ? 'border-[#2D6A4F] dark:border-[#66BA93] ring-2 ring-[#2D6A4F]/35 bg-[#ECF7F1]/80 dark:bg-[#142920]/85'
+                        : isJumpHighlighted
                         ? 'border-[#D98A2B] ring-2 ring-[#D98A2B]/45 bg-[#FEF7E2]/70 dark:bg-[#2B2414]/70'
                         : isSpeaking
                         ? 'border-[#2D6A4F] dark:border-[#66BA93] ring-1 ring-[#2D6A4F]/30 bg-[#F4FAF6] dark:bg-[#15241D]'
@@ -2249,9 +2052,27 @@ export const ParallelBibleView: React.FC = () => {
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <div className="inline-flex items-center gap-2">
-                            <span className="inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-lg bg-[#E9F5EE] dark:bg-[#162C21] text-xs font-mono font-bold text-[#2D6A4F] dark:text-[#66BA93] tabular-nums">
-                              {v.verse}
-                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => toggleVerseSelection(v.verse, e.shiftKey)}
+                              title={pickL(
+                                lang,
+                                'Tap to select verse (Shift+Click for range)',
+                                'Нажмите, чтобы выбрать стих (Shift+клик — диапазон)',
+                                '点击选择经文（按住 Shift 点击可连选范围）'
+                              )}
+                              aria-pressed={isSelectedVerse}
+                              className={`inline-flex items-center justify-center gap-1 min-w-[26px] h-6 px-1.5 rounded-lg text-xs font-mono font-bold tabular-nums transition cursor-pointer ${
+                                isSelectedVerse
+                                  ? 'bg-[#2D6A4F] text-white'
+                                  : selectMode
+                                    ? 'bg-[#E9F5EE] dark:bg-[#162C21] border border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
+                                    : 'bg-[#E9F5EE] dark:bg-[#162C21] text-[#2D6A4F] dark:text-[#66BA93] hover:ring-1 hover:ring-[#2D6A4F]/50'
+                              }`}
+                            >
+                              {isSelectedVerse && <Check className="w-3 h-3 shrink-0" />}
+                              <span>{v.verse}</span>
+                            </button>
                             <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93]">
                               {settings.ruTranslation}
                             </span>
@@ -3237,10 +3058,6 @@ export const ParallelBibleView: React.FC = () => {
         <OfflineManagerModal translations={translations} onClose={() => setShowOfflineModal(false)} />
       )}
 
-      {showSlavonicModal && (
-        <SlavonicBridgeModal onClose={() => setShowSlavonicModal(false)} />
-      )}
-
       {showRetellingModal && verses.length > 0 && (
         <ChapterRetellingModal
           bookId={bookId}
@@ -3250,6 +3067,111 @@ export const ParallelBibleView: React.FC = () => {
           onClose={() => setShowRetellingModal(false)}
         />
       )}
+
+      {/* Floating Multi-Verse Selection & Batch Copy Bar */}
+      {(selectMode || selectedVerses.length > 0) && (
+        <div
+          role="region"
+          aria-label={pickL(lang, 'Batch verse copy bar', 'Панель копирования стихов', '批量复制经文栏')}
+          className={`fixed ${
+            chapterPlayerOpen ? 'bottom-36 lg:bottom-24' : 'bottom-16 lg:bottom-5'
+          } left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-2xl rounded-2xl border border-[#2D6A4F]/50 bg-[#FFFDF8]/95 dark:bg-[#17211C]/95 backdrop-blur-md shadow-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5`}
+        >
+          <div className="min-w-0 flex items-center gap-2">
+            <span className="inline-flex items-center justify-center min-w-[26px] h-6 px-2 rounded-lg bg-[#2D6A4F] text-white text-xs font-mono font-bold tabular-nums">
+              {selectedVerses.length}
+            </span>
+            <div className="text-xs font-semibold text-[#222B24] dark:text-[#F4EFE6] truncate">
+              {selectedVerses.length === 0
+                ? pickL(lang, 'Tap verse numbers to select', 'Нажмите на номера стихов', '点击节号选择经文')
+                : (() => {
+                    const minV = Math.min(...selectedVerses);
+                    const maxV = Math.max(...selectedVerses);
+                    const bName = lang === 'zh' ? currentBook.nameZh : isRuUi ? currentBook.nameRu : currentBook.nameEn;
+                    return minV === maxV ? `${bName} ${chapter}:${minV}` : `${bName} ${chapter}:${minV}–${maxV}`;
+                  })()}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {selectedVerses.length >= 2 &&
+              Math.max(...selectedVerses) - Math.min(...selectedVerses) + 1 > selectedVerses.length && (
+                <button
+                  type="button"
+                  onClick={fillSelectedRange}
+                  className="btn-secondary text-xs py-1.5 px-2.5"
+                >
+                  {pickL(
+                    lang,
+                    `Range ${Math.min(...selectedVerses)}–${Math.max(...selectedVerses)}`,
+                    `Диапазон ${Math.min(...selectedVerses)}–${Math.max(...selectedVerses)}`,
+                    `连选 ${Math.min(...selectedVerses)}–${Math.max(...selectedVerses)}`
+                  )}
+                </button>
+              )}
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setSelectedVerses(verses.map((v) => v.verse));
+              }}
+              className="btn-secondary text-xs py-1.5 px-2.5"
+            >
+              {pickL(lang, 'All', 'Все', '全选')}
+            </button>
+
+            <button
+              type="button"
+              disabled={selectedVerses.length === 0}
+              onClick={handleCopyMultipleSelectedVerses}
+              className="btn-primary text-xs py-1.5 px-3.5 disabled:opacity-45"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>
+                {pickL(
+                  lang,
+                  `Copy (${selectedVerses.length})`,
+                  `Копировать (${selectedVerses.length})`,
+                  `复制 (${selectedVerses.length})`
+                )}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setSelectedVerses([]);
+                setSelectMode(false);
+              }}
+              className="p-1.5 rounded-xl text-[#6B766C] hover:text-rose-600 hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+              aria-label={pickL(lang, 'Clear selection', 'Сбросить выбор', '取消选择')}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <BibleNavigatorModal
+        open={navigatorOpen}
+        initialStep={navigatorInitialStep}
+        currentBookId={bookId}
+        currentChapter={chapter}
+        currentChapterVerseCount={verses.length}
+        ruTranslation={settings.ruTranslation}
+        uiLang={lang}
+        onSelectLocation={(nextBookId, nextChapter, nextVerse) => {
+          preservedJumpVerseRef.current = nextVerse ?? 1;
+          setBookId(nextBookId);
+          setChapter(nextChapter);
+          if (nextVerse) {
+            setPendingScrollVerse(nextVerse);
+          }
+        }}
+        onClose={() => setNavigatorOpen(false)}
+      />
     </div>
   );
 };

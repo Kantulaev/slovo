@@ -295,7 +295,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
           </div>
 
           {/* Category Tabs */}
-          <div className="inline-flex gap-1 p-1 rounded-xl bg-[#F3ECD9] dark:bg-[#222C26] overflow-x-auto max-w-full">
+          <div className="inline-flex gap-1 p-1 rounded-xl bg-[#F3ECD9] dark:bg-[#222C26] overflow-x-auto no-scrollbar max-w-full">
             {TABS.map((t) => (
               <button
                 key={t.key}

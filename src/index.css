@@ -42,6 +42,7 @@
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
+    overflow-x: hidden;
     overflow-x: clip;
   }
 
@@ -56,7 +57,9 @@
   body {
     background-color: #FCF9F2;
     color: #24211C;
+    min-height: 100vh;
     min-height: 100dvh;
+    overflow-x: hidden;
     overflow-x: clip;
     touch-action: manipulation;
     -webkit-font-smoothing: antialiased;

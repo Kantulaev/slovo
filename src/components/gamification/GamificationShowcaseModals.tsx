@@ -23,6 +23,7 @@ import {COURSE_NODES} from '../../data/curriculum365';
 import {STRONGS_ROOT_QUIZ_ITEMS} from '../../data/advancedGamesData';
 import {computeBookMastery} from '../../utils/russianPhonetics';
 import {getTodayKey} from '../../utils/srsAlgorithm';
+import {pickL} from '../../utils/i18n';
 import {speakRussian} from '../../services/speechService';
 import {
   getStrongsAtlasRoots,
@@ -726,7 +727,7 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
             </div>
 
             {/* Theme Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {THEME_FILTERS.map((th) => (
                 <button
                   key={th.id}
@@ -968,7 +969,8 @@ const SECRET_RIDDLES = [
 
 export const SecretVerseRiddleCard: React.FC = () => {
   const {settings, awardXp, notify} = useApp();
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
+  const L = (en: string, ru: string, zh: string) => pickL(lang, en, ru, zh);
   const today = getTodayKey();
   const storageKey = `slovo_secret_riddle_${today}`;
 
@@ -999,8 +1001,15 @@ export const SecretVerseRiddleCard: React.FC = () => {
       } catch {
         // Ignore
       }
-      awardXp(40, isRu ? 'Секретный стих дня' : 'Daily Secret Verse', 20);
-      notify(isRu ? 'Секретный стих разгадан! +40 XP и +20 талантов' : 'Secret Verse solved! +40 XP & +20 Talents', 'gold');
+      awardXp(40, L('Daily Secret Verse', 'Секретный стих дня', '每日隐藏经文'), 20);
+      notify(
+        L(
+          'Secret Verse solved! +40 XP & +20 Talents',
+          'Секретный стих разгадан! +40 XP и +20 талантов',
+          '今日隐藏经文解锁！+40 XP 与 +20 金币'
+        ),
+        'gold'
+      );
       speakRussian(riddle.maskedRu.replace('____', riddle.answer), {
         rate: 0.9,
         voiceName: settings.ttsVoiceName,
@@ -1016,11 +1025,11 @@ export const SecretVerseRiddleCard: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#9A5E14] dark:text-[#F2C16B]">
           <Sparkles className="w-4 h-4" />
-          <span>{isRu ? 'Секретный стих дня' : 'Daily Secret Verse'}</span>
+          <span>{L('Daily Secret Verse', 'Секретный стих дня', '每日隐藏经文')}</span>
           <span className="font-normal text-[#7A857C]">· {riddle.ref}</span>
         </div>
         <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#FDF4E2] dark:bg-[#352812] text-[#9A5E14] dark:text-[#F2C16B]">
-          {solved ? (isRu ? '✓ Разгадан' : '✓ Solved') : '+40 XP · +20 🪙'}
+          {solved ? L('✓ Solved', '✓ Разгадан', '✓ 已解锁') : '+40 XP · +20 🪙'}
         </span>
       </div>
 

@@ -139,7 +139,8 @@ export function findCrossVerseExamples(
 /** Splits a Russian verse into short rhythmic phrases for Shadowing Studio */
 export function splitVerseIntoPhrases(ruText: string): string[] {
   const rawParts = ruText
-    .split(/(?<=[,;:.!?—])\s+/)
+    .replace(/([,;:.!?—])\s+/g, '$1\u0000')
+    .split('\u0000')
     .map((p) => p.trim())
     .filter(Boolean);
   if (rawParts.length >= 2) return rawParts.slice(0, 4);

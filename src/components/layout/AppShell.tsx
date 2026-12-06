@@ -4,17 +4,11 @@ import {
   Compass,
   BookOpen,
   Gamepad2,
-  MapPin,
+  Layers,
   User,
   Settings,
-  Flame,
-  Shield,
-  Sun,
-  Moon,
   Download,
   WifiOff,
-  Volume2,
-  VolumeX,
   BookHeart,
   Bell,
   Search,
@@ -33,7 +27,6 @@ import {playTapSound} from '../../utils/soundEffects';
 import {QuickJumpModal} from '../common/QuickJumpModal';
 import {UnitGuidebookModal} from '../course/UnitGuidebookModal';
 import {LevelUpModal} from '../gamification/LevelUpModal';
-import {Coins} from 'lucide-react';
 
 import {I18nKey} from '../../utils/i18n';
 
@@ -44,13 +37,13 @@ const NAV_ITEMS: Array<{
 }> = [
   {id: 'course', labelKey: 'nav.learn', icon: Compass},
   {id: 'reader', labelKey: 'nav.bible', icon: BookOpen},
-  {id: 'map', labelKey: 'nav.map', icon: MapPin},
+  {id: 'cards', labelKey: 'nav.cards', icon: Layers},
   {id: 'games', labelKey: 'nav.games', icon: Gamepad2},
   {id: 'profile', labelKey: 'nav.profile', icon: User},
 ];
 
 export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
-  const {activeTab, setActiveTab, profile, settings, updateSettings, toasts, t} = useApp();
+  const {activeTab, setActiveTab, profile, settings, toasts, t} = useApp();
   const {level, rank} = getLevelInfo(profile.xp);
   const dailyPct = Math.min(100, Math.round((profile.todayXp / settings.dailyXpGoal) * 100));
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
@@ -102,11 +95,11 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col lg:flex-row overflow-x-clip bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
+    <div className="min-h-screen min-h-[100dvh] flex flex-col lg:flex-row overflow-x-clip bg-[#FCF9F2] dark:bg-[#121614] text-[#222B24] dark:text-[#F4EFE6]">
       {/* Desktop Sidebar (Expanded / Slim Icon Rail / Hidden) */}
       {sidebarMode !== 'hidden' && (
         <aside
-          className={`hidden lg:flex lg:flex-col shrink-0 border-r border-[#E7DEC9] dark:border-[#27332C] bg-[#FFFDF8] dark:bg-[#171E1A] sticky top-0 h-[100dvh] transition-all duration-200 ${
+          className={`hidden lg:flex lg:flex-col shrink-0 border-r border-[#E7DEC9] dark:border-[#27332C] bg-[#FFFDF8] dark:bg-[#171E1A] sticky top-0 h-screen h-[100dvh] transition-all duration-200 ${
             sidebarMode === 'rail' ? 'lg:w-[74px] p-3 items-center' : 'lg:w-64 p-5'
           }`}
         >
@@ -281,33 +274,25 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
-        {/* Clean Single-Row Top Bar */}
-        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-2.5 sm:px-4 lg:px-8 min-h-14 flex items-center justify-between gap-1.5 sm:gap-4">
-          <div className="flex items-center gap-1.5 sm:gap-2 lg:hidden min-w-0 shrink-0">
+        {/* Clean Minimal Top Bar — Search Only */}
+        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-3 sm:px-5 lg:px-8 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 lg:hidden min-w-0 shrink-0">
             <button
               type="button"
-              onClick={() => switchTab('course')}
-              className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0 cursor-pointer"
+              onClick={() => switchTab('reader')}
+              className="flex items-center gap-2 min-w-0 shrink-0 cursor-pointer"
               aria-label="SLOVO Home"
             >
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
                 <BookHeart className="w-4 h-4" />
               </div>
-              <span className="font-serif font-bold text-sm sm:text-base whitespace-nowrap shrink-0">SLOVO</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => switchTab('profile')}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#EFE7D4]/80 dark:bg-[#222C26] text-[10px] font-bold text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
-              title={`${profile.displayName} · ${pickL(settings.uiLang, 'Lvl', 'Ур.', '级')} ${level}`}
-            >
-              <span>{pickL(settings.uiLang, 'Lvl', 'Ур.', '级')} {level}</span>
+              <span className="font-serif font-bold text-base whitespace-nowrap shrink-0">SLOVO</span>
             </button>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2.5 text-xs text-[#6B766C] dark:text-[#98A69C] whitespace-nowrap">
+          <div className="hidden lg:flex items-center gap-2">
             {sidebarMode === 'hidden' && (
-              <div className="flex items-center gap-1 mr-1">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => updateSidebarMode('rail')}
@@ -335,148 +320,24 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 ))}
               </div>
             )}
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono font-semibold text-[#222B24] dark:text-[#F4EFE6]">
-                {settings.ruTranslation}
-              </span>
-              <span aria-hidden="true">/</span>
-              <span className="font-mono font-semibold text-[#222B24] dark:text-[#F4EFE6]">
-                {settings.parallelTranslation}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setShowQuickJump(true);
-              }}
-              className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-[#5C665E] dark:text-[#A4B2A8] transition cursor-pointer"
-              aria-label="Open Quick Jump (Cmd+K)"
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>{t('nav.quickJump')}</span>
-              <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F3ECD9] dark:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C]">
-                ⌘K
-              </kbd>
-            </button>
           </div>
 
-          {/* Unboxed Clean Numeric Metrics + Sound + Theme Switch */}
-          <div className="flex items-center gap-1 sm:gap-3 text-xs font-semibold tabular-nums shrink-0">
-            <div
-              className="flex items-center gap-1 sm:gap-1.5 text-[#C7791C] dark:text-[#E7AD56]"
-              title={pickL(settings.uiLang, 'Daily Study Streak', 'Серия дней', '每日连续学习')}
-            >
-              <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span>{profile.streak}</span>
-            </div>
-            <span aria-hidden="true" className="hidden min-[380px]:inline text-[#DDD2B8] dark:text-[#334239]">
-              ·
-            </span>
-            <div
-              className="flex items-center gap-1 sm:gap-1.5 text-[#2D6A4F] dark:text-[#66BA93]"
-              title={pickL(settings.uiLang, 'Grace Shields', 'Щиты благодати', '恩典护盾')}
-            >
-              <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span>{profile.graceShields}</span>
-            </div>
-            <span aria-hidden="true" className="hidden sm:inline text-[#DDD2B8] dark:text-[#334239]">
-              ·
-            </span>
-            <div className="hidden sm:block text-[#222B24] dark:text-[#F4EFE6]">
-              {profile.xp} XP
-            </div>
-            <span aria-hidden="true" className="hidden sm:inline text-[#DDD2B8] dark:text-[#334239]">
-              ·
-            </span>
-            <div
-              className="hidden sm:flex items-center gap-1 text-[#B87A24] dark:text-[#F3C86B]"
-              title={pickL(settings.uiLang, 'Talents', 'Таланты', '金币')}
-            >
-              <Coins className="w-3.5 h-3.5" />
-              <span>{profile.talents ?? 0}</span>
-            </div>
-
-            {!isInstalled && (isInstallable || isIOS) && (
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  if (isInstallable) install();
-                  else setShowIOSGuide(true);
-                }}
-                className="lg:hidden p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#2D6A4F] dark:text-[#66BA93] transition cursor-pointer"
-                aria-label={t('nav.installApp')}
-                title={t('nav.installApp')}
-              >
-                <Download className="w-4 h-4" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setShowQuickJump(true);
-              }}
-              className="lg:hidden p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
-              aria-label={t('nav.quickJump')}
-              title={t('nav.quickJump')}
-            >
-              <Search className="w-4 h-4 text-[#556157] dark:text-[#B1BDB4]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next = !settings.soundEffects;
-                updateSettings({soundEffects: next});
-                if (next) playTapSound();
-              }}
-              className="p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
-              aria-label={
-                settings.soundEffects
-                  ? pickL(settings.uiLang, 'Mute sound effects', 'Выключить звуки', '关闭音效')
-                  : pickL(settings.uiLang, 'Enable sound effects', 'Включить звуки', '开启音效')
-              }
-              title={
-                settings.soundEffects
-                  ? pickL(settings.uiLang, 'Sound effects on', 'Звуки включены', '音效已开启')
-                  : pickL(settings.uiLang, 'Sound effects muted', 'Звуки выключены', '音效已静音')
-              }
-            >
-              {settings.soundEffects ? (
-                <Volume2 className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93]" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-[#8C968E]" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                updateSettings({theme: settings.theme === 'dark' ? 'light' : 'dark'});
-              }}
-              className="p-1.5 sm:p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
-              aria-label={
-                settings.theme === 'dark'
-                  ? pickL(settings.uiLang, 'Switch to light theme', 'Светлая тема', '切换为浅色主题')
-                  : pickL(settings.uiLang, 'Switch to dark theme', 'Тёмная тема', '切换为深色主题')
-              }
-              title={
-                settings.theme === 'dark'
-                  ? pickL(settings.uiLang, 'Switch to light theme', 'Светлая тема', '切换为浅色主题')
-                  : pickL(settings.uiLang, 'Switch to dark theme', 'Тёмная тема', '切换为深色主题')
-              }
-            >
-              {settings.theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-[#E7AD56]" />
-              ) : (
-                <Moon className="w-4 h-4 text-[#556157]" />
-              )}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setShowQuickJump(true);
+            }}
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-xs font-semibold text-[#5C665E] dark:text-[#A4B2A8] transition cursor-pointer shrink-0"
+            aria-label={t('nav.quickJump')}
+            title={t('nav.quickJump')}
+          >
+            <Search className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
+            <span>{t('nav.quickJump')}</span>
+            <kbd className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F3ECD9] dark:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C]">
+              ⌘K
+            </kbd>
+          </button>
         </header>
 
         {showDailyReminder && (

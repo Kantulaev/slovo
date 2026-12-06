@@ -810,3 +810,99 @@ test('Smart flashcard parser handles any language pair and arbitrary pasted form
   assert.equal(hasRussianText('Готовить'), true);
   assert.equal(hasRussianText('做饭'), false);
 });
+
+import {formatMultipleVersesCopy, formatVerseNumberRanges} from './verseCopy';
+import {buildDeckShareUrl, decodeSharedDeckInput, encodeDeckShareCode} from './flashcardDeckShare';
+import {detectSystemUiLang} from './settingsStorage';
+import {hasUnstressedRussianWord, needsBridgeThirdLang, needsFullTranslation} from './flashcardEnricher';
+
+test('Batch multi-verse copy groups by language, formats verse range once, and merges into single text', () => {
+  assert.equal(formatVerseNumberRanges([1, 2, 3, 5, 6, 9]), '1–3, 5–6, 9');
+
+  const out = formatMultipleVersesCopy({
+    verses: [
+      {
+        book: 43,
+        chapter: 1,
+        verse: 2,
+        entries: [
+          {code: 'BTI', text: 'Оно было в начале у Бога.'},
+          {code: 'CUV', text: '这道太初与神同在。'},
+        ],
+      },
+      {
+        book: 43,
+        chapter: 1,
+        verse: 1,
+        entries: [
+          {code: 'BTI', text: 'В начале было Слово.'},
+          {code: 'CUV', text: '太初有道。'},
+        ],
+      },
+    ],
+  });
+  const blocks = out.split('\n\n');
+  assert.equal(blocks.length, 2);
+  assert.equal(
+    blocks[0],
+    'От Иоанна 1:1–2 — В начале было Слово. Оно было в начале у Бога.'
+  );
+  assert.equal(blocks[1], '约翰福音 1:1–2 — 太初有道。这道太初与神同在。');
+});
+
+test('Flashcard deck share encode/decode round-trips JSON, SLOVO1 code, and URL with Cyrillic & Hanzi', () => {
+  const sampleCards = [
+    {front: 'Гото́вить', back: '做饭', thirdLang: 'to cook', note: 'zuò fàn'},
+    {front: 'Учи́ться', back: '学习', thirdLang: 'to study'},
+  ];
+  const code = encodeDeckShareCode('Глаголы', sampleCards);
+  assert.ok(code.startsWith('SLOVO1:'));
+
+  const fromCode = decodeSharedDeckInput(code);
+  assert.ok(fromCode);
+  assert.equal(fromCode.name, 'Глаголы');
+  assert.equal(fromCode.cards.length, 2);
+  assert.equal(fromCode.cards[0].thirdLang, 'to cook');
+
+  const url = buildDeckShareUrl('Глаголы', sampleCards, 'https://example.com');
+  const fromUrl = decodeSharedDeckInput(url);
+  assert.ok(fromUrl);
+  assert.equal(fromUrl.cards[1].back, '学习');
+
+  const fromJson = decodeSharedDeckInput(JSON.stringify(fromCode));
+  assert.ok(fromJson);
+  assert.equal(fromJson.name, 'Глаголы');
+});
+
+test('Flashcard enricher detects unstressed Russian words, lone Russian entries, and bridge needs', () => {
+  assert.equal(hasUnstressedRussianWord('Готовить'), true);
+  assert.equal(hasUnstressedRussianWord('Гото́вить'), false);
+  assert.equal(hasUnstressedRussianWord('дом'), false);
+  assert.equal(hasUnstressedRussianWord('ёлка'), false);
+
+  assert.equal(needsBridgeThirdLang({front: 'Готовить', back: '做饭'}), true);
+  assert.equal(needsBridgeThirdLang({front: 'Готовить', back: 'to cook'}), true);
+  assert.equal(
+    needsBridgeThirdLang({front: 'Готовить', back: '做饭', thirdLang: 'to cook'}),
+    false
+  );
+  assert.equal(needsBridgeThirdLang({front: 'to cook', back: '做饭'}), false);
+
+  assert.equal(needsFullTranslation({front: 'Готовить', back: ''}), true);
+  assert.equal(needsFullTranslation({front: 'Доброе утро', back: '   '}), true);
+  assert.equal(needsFullTranslation({front: 'Готовить', back: '做饭'}), false);
+  assert.equal(needsFullTranslation({front: 'hello', back: ''}), false);
+
+  const loneParsed = parseFlashcardInput('Готовить\nДоброе утро\nСвет — light');
+  assert.equal(loneParsed.unparsedLines.length, 0);
+  assert.deepEqual(
+    loneParsed.cards.map((c) => [c.front, c.back]),
+    [
+      ['Свет', 'light'],
+      ['Готовить', ''],
+      ['Доброе утро', ''],
+    ]
+  );
+
+  assert.ok(['ru', 'en', 'zh'].includes(detectSystemUiLang()));
+});

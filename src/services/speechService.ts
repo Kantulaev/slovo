@@ -15,6 +15,32 @@ export function setAudioPlayedListener(fn: (() => void) | null): void {
   audioPlayedListener = fn;
 }
 
+export type SpeechIssueReason = 'muted' | 'no-voice' | 'playback-blocked';
+let speechIssueListener: ((reason: SpeechIssueReason) => void) | null = null;
+let lastIssueNotifiedAt = 0;
+let lastSpokenClean = '';
+let lastSpokenAt = 0;
+
+export function setSpeechIssueListener(fn: ((reason: SpeechIssueReason) => void) | null): void {
+  speechIssueListener = fn;
+}
+
+function emitSpeechIssue(reason: SpeechIssueReason) {
+  if (!speechIssueListener) return;
+  const now = Date.now();
+  if (now - lastIssueNotifiedAt < 25_000) return;
+  lastIssueNotifiedAt = now;
+  speechIssueListener(reason);
+}
+
+const isMobileTouchDevice = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.matchMedia?.('(pointer: coarse)')?.matches ||
+      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+  );
+};
+
 // Safari / WebKit detection for speechSynthesis & MediaRecorder quirks
 const isWebKitSafari = (): boolean => {
   if (typeof navigator === 'undefined') return false;
@@ -26,6 +52,7 @@ const isWebKitSafari = (): boolean => {
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let activeFallbackTimer: number | null = null;
 let activeWatchdogTimer: number | null = null;
+let activeStartProbeTimer: number | null = null;
 let activeSpeakToken = 0;
 // Self-calibrating ms/char pace (default 57ms fits Google Russian TTS natural speech cadence)
 let adaptiveMsPerChar = 57;
@@ -38,6 +65,10 @@ function clearPlaybackTimers() {
   if (activeWatchdogTimer !== null) {
     window.clearTimeout(activeWatchdogTimer);
     activeWatchdogTimer = null;
+  }
+  if (activeStartProbeTimer !== null) {
+    window.clearTimeout(activeStartProbeTimer);
+    activeStartProbeTimer = null;
   }
 }
 
@@ -67,6 +98,7 @@ export function getRussianVoices(): SpeechSynthesisVoice[] {
 
 function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, token: number) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    emitSpeechIssue('playback-blocked');
     opts?.onWordIndex?.(-1);
     opts?.onEnd?.();
     return;
@@ -100,15 +132,31 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
       voices.find((v) => v.lang.toLowerCase().startsWith('ru') && /google/i.test(v.name)) ||
       voices.find((v) => v.lang.toLowerCase().startsWith('ru') && /milena|yuri|katya|siri|irina/i.test(v.name)) ||
       voices.find((v) => v.lang.toLowerCase().startsWith('ru'));
-    if (preferred) utterance.voice = preferred;
+    if (preferred) {
+      utterance.voice = preferred;
+    } else if (voices.length > 0 && isMobileTouchDevice()) {
+      emitSpeechIssue('no-voice');
+    }
 
     activeUtterance = utterance;
 
     let sawBoundary = false;
     let startedAt = 0;
 
+    // Detect mobile/WebKit stalled speech (e.g. silent mode / blocked engine)
+    activeStartProbeTimer = window.setTimeout(() => {
+      if (token !== activeSpeakToken || startedAt > 0) return;
+      if (!synth.speaking && !synth.pending) {
+        emitSpeechIssue('playback-blocked');
+      }
+    }, 1150);
+
     utterance.onstart = () => {
       if (token !== activeSpeakToken) return;
+      if (activeStartProbeTimer !== null) {
+        window.clearTimeout(activeStartProbeTimer);
+        activeStartProbeTimer = null;
+      }
       startedAt = performance.now();
       opts?.onStart?.();
       if (words.length > 0) opts?.onWordIndex?.(0);
@@ -150,11 +198,16 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
     };
 
     let finished = false;
-    const finish = () => {
+    const finish = (errored = false, errorCode = '') => {
       if (finished || token !== activeSpeakToken) return;
       finished = true;
-      if (startedAt > 0 && !sawBoundary) {
+      if (errored && errorCode !== 'canceled' && errorCode !== 'interrupted') {
+        emitSpeechIssue('playback-blocked');
+      } else if (startedAt > 0 && !sawBoundary) {
         const actualMs = performance.now() - startedAt;
+        if (actualMs < 150 && clean.length >= 6) {
+          emitSpeechIssue('muted');
+        }
         const speakableLen = Math.max(4, clean.replace(/[\s«»"()[\]—–]/g, '').length);
         if (actualMs > 600 && speakableLen >= 10) {
           const measured = (actualMs * rate) / speakableLen;
@@ -162,6 +215,8 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
             adaptiveMsPerChar = Math.round(adaptiveMsPerChar * 0.55 + measured * 0.45);
           }
         }
+      } else if (startedAt === 0 && !errored && clean.length >= 3 && isMobileTouchDevice()) {
+        emitSpeechIssue('muted');
       }
       clearPlaybackTimers();
       activeUtterance = null;
@@ -169,13 +224,20 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
       opts?.onEnd?.();
     };
 
-    utterance.onend = finish;
-    utterance.onerror = finish;
+    utterance.onend = () => finish(false);
+    utterance.onerror = (ev) => finish(true, (ev as SpeechSynthesisErrorEvent)?.error ?? '');
 
     // iOS Safari safety watchdog: guarantees UI never stays stuck on "Speaking..." if WebKit drops onend
     const estMaxMs = Math.max(4500, Math.round((clean.length * 115) / rate) + 4500);
-    activeWatchdogTimer = window.setTimeout(finish, estMaxMs);
+    activeWatchdogTimer = window.setTimeout(() => finish(false), estMaxMs);
 
+    if (synth.paused) {
+      try {
+        synth.resume();
+      } catch {
+        // Ignore resume failure
+      }
+    }
     synth.speak(utterance);
   };
 
@@ -200,6 +262,15 @@ export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promis
     opts?.onEnd?.();
     return 'web-speech';
   }
+
+  // On mobile phones, if the user taps Listen on the same word/verse twice rapidly (e.g. silent mode / volume 0),
+  // surface a helpful silent-mode reminder banner gently.
+  const now = Date.now();
+  if (isMobileTouchDevice() && clean === lastSpokenClean && now - lastSpokenAt > 250 && now - lastSpokenAt < 3500) {
+    emitSpeechIssue('muted');
+  }
+  lastSpokenClean = clean;
+  lastSpokenAt = now;
 
   audioPlayedListener?.();
   speakWithWebSpeech(clean, opts, token);

@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {Suspense, lazy, useEffect, useState} from 'react';
 import {
   Bell,
   Download,
@@ -23,6 +23,10 @@ import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
 import {pickL, UI_LANGUAGE_MAP, UI_LANGUAGES} from '../../utils/i18n';
 import {downloadSlovoPinyinFont} from '../../utils/fontDownload';
 import {OfflineManagerModal} from '../reader/OfflineManagerModal';
+
+const UpdatesChronicleView = lazy(() =>
+  import('../updates/UpdatesChronicleView').then((m) => ({default: m.UpdatesChronicleView}))
+);
 
 const DAILY_GOALS = [30, 50, 100, 150];
 
@@ -643,6 +647,19 @@ export const SettingsView: React.FC = () => {
             </div>
           )}
         </div>
+      </section>
+
+      {/* Updates Chronicle at the Very Bottom of Settings */}
+      <section id="settings-updates" className="pt-2 border-t border-[#E7DEC9] dark:border-[#27332C]">
+        <Suspense
+          fallback={
+            <div className="surface-card p-6">
+              <div className="h-5 w-40 rounded-lg skeleton-shimmer" />
+            </div>
+          }
+        >
+          <UpdatesChronicleView />
+        </Suspense>
       </section>
 
       {showOfflineModal && (

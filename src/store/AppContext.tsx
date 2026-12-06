@@ -28,7 +28,8 @@ import {
   getLevelInfo,
 } from '../data/progression';
 import {AvatarItem} from '../types';
-import {setAudioPlayedListener} from '../services/speechService';
+import {setAudioPlayedListener, setSpeechIssueListener} from '../services/speechService';
+import {I18nKey, pickL, translate} from '../utils/i18n';
 import {fireLessonConfetti} from '../utils/celebrationFx';
 import {
   DEFAULT_SETTINGS,
@@ -75,7 +76,6 @@ import {
   setSoundEffectsEnabled,
 } from '../utils/soundEffects';
 import {setAmbientVolume, startAmbientSound, stopAmbientSound} from '../utils/ambientAudio';
-import {I18nKey, translate} from '../utils/i18n';
 import {AuthContext, ProgressContext, SettingsContext} from './domainHooks';
 
 export interface ToastMsg {
@@ -233,12 +233,18 @@ interface AppContextValue {
   srsCards: SrsCard[];
   customFlashcards: CustomFlashcard[];
   addCustomFlashcards: (
-    drafts: Array<{front: string; back: string; note?: string; deckName?: string}>
+    drafts: Array<{front: string; back: string; thirdLang?: string; note?: string; deckName?: string}>
   ) => number;
   updateCustomFlashcard: (
     id: string,
-    patch: Partial<Pick<CustomFlashcard, 'front' | 'back' | 'note' | 'deckName' | 'mastered'>>
+    patch: Partial<Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note' | 'deckName' | 'mastered'>>
   ) => void;
+  batchUpdateCustomFlashcards: (
+    updates: Array<{
+      id: string;
+      patch: Partial<Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note' | 'deckName' | 'mastered'>>;
+    }>
+  ) => number;
   removeCustomFlashcard: (id: string) => void;
   recordCustomFlashcardReview: (id: string, knewIt: boolean) => void;
   clearCustomFlashcards: (deckName?: string) => void;
@@ -321,7 +327,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
   const [ready, setReady] = useState(false);
-  const [activeTab, setActiveTabRaw] = useState<AppTab>('course');
+  const [activeTab, setActiveTabRaw] = useState<AppTab>('reader');
   const [profileSection, setProfileSection] = useState<ProfileSection>('overview');
   const [profile, setProfile] = useState<UserProfile>(createFreshProfile);
 
@@ -331,12 +337,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       setActiveTabRaw('profile');
       return;
     }
-    if (tab === 'updates') {
-      setProfileSection('updates');
-      setActiveTabRaw('profile');
-      return;
-    }
-    if (tab === 'settings') {
+    if (tab === 'updates' || tab === 'settings') {
       setProfileSection('settings');
       setActiveTabRaw('profile');
       return;
@@ -398,17 +399,18 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   useEffect(() => {
     (async () => {
-      const [p, s, m, cards, customCards, stats, fr, annRows, circleRows] = await Promise.all([
-        loadStoredProfile(),
-        loadStoredSettings(),
-        db.mistakes.toArray(),
-        db.srsCards.toArray(),
-        db.customFlashcards.toArray().catch(() => [] as CustomFlashcard[]),
-        db.gameStats.toArray(),
-        db.friends.toArray(),
-        db.annotations.toArray().catch(() => [] as VerseAnnotation[]),
-        db.readingCircles.toArray().catch(() => [] as ReadingCircle[]),
-      ]);
+      try {
+        const [p, s, m, cards, customCards, stats, fr, annRows, circleRows] = await Promise.all([
+          loadStoredProfile().catch(() => null),
+          loadStoredSettings().catch(() => null),
+          db.mistakes.toArray().catch(() => [] as MistakeItem[]),
+          db.srsCards.toArray().catch(() => [] as SrsCard[]),
+          db.customFlashcards.toArray().catch(() => [] as CustomFlashcard[]),
+          db.gameStats.toArray().catch(() => [] as GameStat[]),
+          db.friends.toArray().catch(() => [] as FriendRecord[]),
+          db.annotations.toArray().catch(() => [] as VerseAnnotation[]),
+          db.readingCircles.toArray().catch(() => [] as ReadingCircle[]),
+        ]);
 
       const today = getTodayKey();
       const fresh = createFreshProfile();
@@ -478,9 +480,16 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         setCircles(circleRows);
       }
 
-      if (!p) await saveStoredProfile(baseProfile);
-      await saveStoredSettings(mergedSettings);
-      setReady(true);
+        if (!p) await saveStoredProfile(baseProfile).catch(() => {});
+        await saveStoredSettings(mergedSettings).catch(() => {});
+      } catch {
+        // Fallback safely to cached/default state if IndexedDB is restricted (e.g. Safari Private mode)
+        const cached = readCachedSettingsSync() ?? sanitizeAppSettings(null);
+        setSettings(cached);
+        setSoundEffectsEnabled(cached.soundEffects);
+      } finally {
+        setReady(true);
+      }
     })();
   }, []);
 
@@ -851,6 +860,34 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     });
     return () => setAudioPlayedListener(null);
   }, [persistProfile]);
+
+  useEffect(() => {
+    setSpeechIssueListener((reason) => {
+      const uiLang = latestSyncExtrasRef.current.settings.uiLang;
+      if (reason === 'no-voice') {
+        notify(
+          pickL(
+            uiLang,
+            'No sound? Check device volume or install a Russian voice in Settings.',
+            'Нет звука? Включите громкость на телефоне или проверьте русский голос в настройках.',
+            '听不到声音？请调大设备音量或在系统设置中开启俄语语音包。'
+          ),
+          'gold'
+        );
+      } else {
+        notify(
+          pickL(
+            uiLang,
+            'No sound detected — turn up volume & switch off Silent Mode to hear Russian audio.',
+            'Нет звука — включите звук и выключите беззвучный режим на телефоне.',
+            '当前处于静音或无声状态 — 请调大手机音量并关闭静音模式。'
+          ),
+          'gold'
+        );
+      }
+    });
+    return () => setSpeechIssueListener(null);
+  }, [notify]);
 
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
@@ -1738,7 +1775,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   }, []);
 
   const addCustomFlashcards = useCallback(
-    (drafts: Array<{front: string; back: string; note?: string; deckName?: string}>): number => {
+    (
+      drafts: Array<{front: string; back: string; thirdLang?: string; note?: string; deckName?: string}>
+    ): number => {
       const now = Date.now();
       const existingPairs = new Set(
         customFlashcards.map((c) => `${c.front.trim().toLowerCase()}::${c.back.trim().toLowerCase()}`)
@@ -1757,6 +1796,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           id: `cf_${now.toString(36)}_${seq}_${Math.random().toString(36).slice(2, 7)}`,
           front,
           back,
+          thirdLang: d.thirdLang?.trim() ? d.thirdLang.trim().slice(0, 300) : undefined,
           note: d.note?.trim() ? d.note.trim().slice(0, 300) : undefined,
           deckName: d.deckName?.trim() ? d.deckName.trim().slice(0, 80) : undefined,
           correctCount: 0,
@@ -1781,7 +1821,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const updateCustomFlashcard = useCallback(
     (
       id: string,
-      patch: Partial<Pick<CustomFlashcard, 'front' | 'back' | 'note' | 'deckName' | 'mastered'>>
+      patch: Partial<
+        Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note' | 'deckName' | 'mastered'>
+      >
     ) => {
       setCustomFlashcards((prev) => {
         let updatedCard: CustomFlashcard | null = null;
@@ -1791,6 +1833,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             ...c,
             front: patch.front !== undefined ? patch.front.trim().slice(0, 300) || c.front : c.front,
             back: patch.back !== undefined ? patch.back.trim().slice(0, 300) || c.back : c.back,
+            thirdLang:
+              patch.thirdLang !== undefined
+                ? patch.thirdLang.trim()
+                  ? patch.thirdLang.trim().slice(0, 300)
+                  : undefined
+                : c.thirdLang,
             note: patch.note !== undefined ? (patch.note.trim() ? patch.note.trim().slice(0, 300) : undefined) : c.note,
             deckName:
               patch.deckName !== undefined
@@ -1813,6 +1861,67 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         }
         return next;
       });
+    },
+    []
+  );
+
+  const batchUpdateCustomFlashcards = useCallback(
+    (
+      updates: Array<{
+        id: string;
+        patch: Partial<
+          Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note' | 'deckName' | 'mastered'>
+        >;
+      }>
+    ): number => {
+      if (updates.length === 0) return 0;
+      const patchMap = new Map(updates.map((u) => [u.id, u.patch]));
+      let touched: CustomFlashcard[] = [];
+      setCustomFlashcards((prev) => {
+        const changed: CustomFlashcard[] = [];
+        const now = Date.now();
+        const next = prev.map((c) => {
+          const patch = patchMap.get(c.id);
+          if (!patch) return c;
+          const updated: CustomFlashcard = {
+            ...c,
+            front: patch.front !== undefined ? patch.front.trim().slice(0, 300) || c.front : c.front,
+            back: patch.back !== undefined ? patch.back.trim().slice(0, 300) || c.back : c.back,
+            thirdLang:
+              patch.thirdLang !== undefined
+                ? patch.thirdLang.trim()
+                  ? patch.thirdLang.trim().slice(0, 300)
+                  : undefined
+                : c.thirdLang,
+            note:
+              patch.note !== undefined
+                ? patch.note.trim()
+                  ? patch.note.trim().slice(0, 300)
+                  : undefined
+                : c.note,
+            deckName:
+              patch.deckName !== undefined
+                ? patch.deckName.trim()
+                  ? patch.deckName.trim().slice(0, 80)
+                  : undefined
+                : c.deckName,
+            mastered: patch.mastered !== undefined ? patch.mastered : c.mastered,
+            updatedAt: now,
+          };
+          changed.push(updated);
+          return updated;
+        });
+        touched = changed;
+        if (changed.length > 0) {
+          db.customFlashcards.bulkPut(changed).catch(() => {});
+          const liveUser = latestProfileRef.current;
+          if (!liveUser.isGuest && liveUser.uid) {
+            upsertCustomFlashcardsToFirestore(liveUser.uid, changed).catch(() => {});
+          }
+        }
+        return next;
+      });
+      return touched.length;
     },
     []
   );
@@ -1968,6 +2077,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
               customFlashcards,
               addCustomFlashcards,
               updateCustomFlashcard,
+              batchUpdateCustomFlashcards,
               removeCustomFlashcard,
               recordCustomFlashcardReview,
               clearCustomFlashcards,

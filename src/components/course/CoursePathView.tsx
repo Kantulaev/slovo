@@ -209,13 +209,6 @@ export const CoursePathView: React.FC = () => {
     [profile.completedRounds]
   );
 
-  const nextFrontierRoundIndex = useMemo(() => {
-    const doneSet = new Set(profile.completedRounds[currentFrontierNode.id] ?? []);
-    const rounds = getNodeRounds(currentFrontierNode);
-    const nextIdx = rounds.findIndex((_, idx) => !doneSet.has(idx));
-    return nextIdx >= 0 ? nextIdx : 0;
-  }, [currentFrontierNode, profile.completedRounds]);
-
   const groupedUnits = useMemo(() => {
     const levels: CEFRLevel[] = selectedLevel === 'ALL' ? ['A0', 'A1', 'A2', 'B1', 'B2', 'C1'] : [selectedLevel];
     return levels.map((lvl) => ({
@@ -287,8 +280,8 @@ export const CoursePathView: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            {selectedLevel !== currentFrontierNode.level && (
+          {selectedLevel !== currentFrontierNode.level && (
+            <div className="flex items-center gap-1.5 shrink-0 self-start md:self-auto">
               <button
                 type="button"
                 onClick={focusCurrentProgress}
@@ -308,25 +301,13 @@ export const CoursePathView: React.FC = () => {
               >
                 <Compass className="w-4 h-4" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setActiveLesson({node: currentFrontierNode, roundIndex: nextFrontierRoundIndex});
-              }}
-              title={completedLessonsCount === 0 ? t('course.startLesson') : t('course.continuePath')}
-              aria-label={completedLessonsCount === 0 ? t('course.startLesson') : t('course.continuePath')}
-              className="btn-primary p-2.5"
-            >
-              <Play className="w-4 h-4" />
-            </button>
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Compact Single-Row Unit Switcher + Icon-Only Quick Study Tools */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-0.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {CEFR_FILTERS.map((lvl) => {
               const active = selectedLevel === lvl;
               const isCurrentUnit = lvl === currentFrontierNode.level;
@@ -354,7 +335,7 @@ export const CoursePathView: React.FC = () => {
             })}
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 text-xs">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs">
             <button
               type="button"
               onClick={() => {

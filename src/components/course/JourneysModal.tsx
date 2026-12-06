@@ -115,7 +115,7 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
           </div>
 
           {/* Day strip */}
-          <div className="flex items-center gap-1.5 mb-4 overflow-x-auto pb-1">
+          <div className="flex items-center gap-1.5 mb-4 overflow-x-auto no-scrollbar">
             {activeJourney.days.map((d) => {
               const done = doneDays.includes(d.day);
               const isCur = d.day === selectedDay;

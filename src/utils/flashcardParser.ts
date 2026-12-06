@@ -1,6 +1,7 @@
 export interface ParsedFlashcardDraft {
   front: string;
   back: string;
+  thirdLang?: string;
   note?: string;
 }
 
@@ -298,9 +299,10 @@ function parseSingleLinePair(rawLine: string): ParsedFlashcardDraft | null {
     }
   }
 
-  // 8. Two plain space-separated words in the same script as last resort (e.g. "hola hello")
+  // 8. Two plain space-separated words in the same script as last resort (e.g. "hola hello"),
+  //    excluding Cyrillic so 2-word Russian phrases ("Доброе утро") stay intact for auto-translation.
   const words = line.split(/\s+/).filter(Boolean);
-  if (words.length === 2) {
+  if (words.length === 2 && detectDominantScript(line) !== 'cyrillic') {
     return {
       front: cleanField(words[0]),
       back: cleanField(words[1]),
@@ -366,10 +368,15 @@ export function parseFlashcardInput(rawText: string): {
     }
   }
 
-  // If all remaining orphans form even pairs (same script fallback, e.g. alternating EN/ES lines)
+  // Promote standalone Russian words/phrases (no translation supplied) so Gemini auto-translates them to ZH + EN
   const unparsedLines: string[] = [];
   for (let i = 0; i < pendingOrphanLines.length; i++) {
-    unparsedLines.push(pendingOrphanLines[i].raw);
+    const orphan = pendingOrphanLines[i];
+    if (hasRussianText(orphan.clean)) {
+      cards.push({front: orphan.clean, back: ''});
+    } else {
+      unparsedLines.push(orphan.raw);
+    }
   }
 
   // Deduplicate exact pairs within this import batch while preserving order

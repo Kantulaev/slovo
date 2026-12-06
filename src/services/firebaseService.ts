@@ -542,6 +542,10 @@ export async function loadCustomFlashcardsFromFirestore(uid: string): Promise<Cu
           id: toSafeCustomCardId(String(data.id ?? d.id)),
           front,
           back,
+          thirdLang:
+            typeof data.thirdLang === 'string' && data.thirdLang.trim()
+              ? data.thirdLang.trim()
+              : undefined,
           note: typeof data.note === 'string' && data.note.trim() ? data.note.trim() : undefined,
           deckName: typeof data.deckName === 'string' && data.deckName.trim() ? data.deckName.trim() : undefined,
           correctCount: typeof data.correctCount === 'number' ? Math.max(0, Math.floor(data.correctCount)) : 0,
@@ -583,6 +587,9 @@ export async function upsertCustomFlashcardsToFirestore(
         createdAt: Math.max(0, Math.floor(c.createdAt || Date.now())),
         updatedAt: Math.max(0, Math.floor(c.updatedAt || Date.now())),
       };
+      if (c.thirdLang && c.thirdLang.trim()) {
+        payload.thirdLang = c.thirdLang.trim().slice(0, 300);
+      }
       if (c.note && c.note.trim()) {
         payload.note = c.note.trim().slice(0, 300);
       }

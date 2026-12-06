@@ -236,7 +236,7 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
           </div>
 
           {/* Horizontal Language Flag Filter Ribbon */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => {

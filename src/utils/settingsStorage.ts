@@ -1,6 +1,23 @@
 import {CORE_ALLOWED_CODES} from '../config/translations';
-import {AppSettings} from '../types';
+import {AppSettings, UILanguage} from '../types';
 import {UI_LANGUAGE_MAP} from './i18n';
+
+export function detectSystemUiLang(): UILanguage {
+  if (typeof navigator === 'undefined') return 'en';
+  const candidates: string[] = Array.isArray(navigator.languages) && navigator.languages.length > 0
+    ? [...navigator.languages]
+    : navigator.language
+      ? [navigator.language]
+      : [];
+  for (const rawLocale of candidates) {
+    const lc = String(rawLocale || '').toLowerCase();
+    if (!lc) continue;
+    if (lc.startsWith('zh')) return 'zh';
+    if (/^(ru|uk|be|kk|ky|tg|uz|az|hy|ka)(-|$)/.test(lc)) return 'ru';
+    if (lc.startsWith('en')) return 'en';
+  }
+  return 'en';
+}
 
 export const SETTINGS_LOCAL_CACHE_KEY = 'slovo_settings_cache_v1';
 export const LEGACY_PALETTE_KEY = 'slovo_reader_palette';
@@ -29,7 +46,7 @@ const VALID_AMBIENT = new Set<AppSettings['ambientSound']>([
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
-  uiLang: 'en',
+  uiLang: detectSystemUiLang(),
   ruTranslation: 'BTI',
   secondaryRuTranslation: '',
   parallelTranslation: 'BSB',
@@ -109,13 +126,14 @@ export function sanitizeAppSettings(
   raw?: Partial<AppSettings> | null,
   legacyPalette?: AppSettings['readerPalette'] | null
 ): AppSettings {
+  const sysLang = detectSystemUiLang();
   if (!raw || typeof raw !== 'object') {
     const palette = legacyPalette && VALID_PALETTES.has(legacyPalette) ? legacyPalette : DEFAULT_SETTINGS.readerPalette;
-    return {...DEFAULT_SETTINGS, readerPalette: palette};
+    return {...DEFAULT_SETTINGS, uiLang: sysLang, readerPalette: palette};
   }
 
   const validUiLang =
-    raw.uiLang && UI_LANGUAGE_MAP.has(raw.uiLang) ? raw.uiLang : DEFAULT_SETTINGS.uiLang;
+    raw.uiLang && UI_LANGUAGE_MAP.has(raw.uiLang) ? raw.uiLang : sysLang;
 
   const ruTr =
     typeof raw.ruTranslation === 'string' && CORE_ALLOWED_CODES.has(raw.ruTranslation)
