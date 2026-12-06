@@ -318,6 +318,8 @@ export const ScholarWorkbench: React.FC<Props> = ({
       'NRT',
       settings.parallelTranslation,
       'BSB',
+      'NIV',
+      'ESV',
       'CUV',
       'CNV',
       originalCodeUsed,

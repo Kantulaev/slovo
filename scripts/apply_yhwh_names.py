@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 
-from lib.bible_io import ACUTE, ROOT, load_bible, save_bible
+from lib.bible_io import ACUTE, BIBLES_DIR, ROOT, load_bible, save_bible
 
 # Explicit capitalization required (`Г`), preventing false hits on lowercase plural `господа мои / себе господа`
 RU_ANY_YHWH_CAND_RE = re.compile(
@@ -391,20 +391,123 @@ def normalize_en_yahweh(t: str) -> str:
     return new_t
 
 
+def _build_wlca_bsb_yhwh_counts() -> tuple[dict[tuple[int, int, int], int], dict[tuple[int, int, int], int]]:
+    wlca_counts: dict[tuple[int, int, int], int] = {}
+    bsb_counts: dict[tuple[int, int, int], int] = {}
+    if (BIBLES_DIR / "WLCa.json.gz").exists():
+        for b, c, v, t in load_bible("WLCa"):
+            if b <= 39:
+                cnt = len(re.findall(r"<S>\s*H?(?:3068|3069)\s*</S>", t, re.I))
+                if cnt:
+                    wlca_counts[(b, c, v)] = cnt
+    if (BIBLES_DIR / "BSB.json.gz").exists():
+        for b, c, v, t in load_bible("BSB"):
+            if b <= 39:
+                cnt = len(re.findall(r"\bYahweh\b", t, re.I))
+                if cnt:
+                    bsb_counts[(b, c, v)] = cnt
+    return wlca_counts, bsb_counts
+
+
+def _expected_ot_yhwh_count(
+    b: int,
+    c: int,
+    v: int,
+    wlca_counts: dict[tuple[int, int, int], int],
+    bsb_counts: dict[tuple[int, int, int], int],
+) -> int:
+    if (b, c, v) in bsb_counts:
+        return bsb_counts[(b, c, v)]
+    if (b, c, v) in wlca_counts:
+        return wlca_counts[(b, c, v)]
+    # Check small versification shifts (e.g. Psalm superscriptions or Malachi/Joel/Numbers chapter splits)
+    for dc in (0, 1, -1):
+        for dv in (0, 1, -1, 2, -2):
+            k = (b, c + dc, v + dv)
+            if k in bsb_counts:
+                return bsb_counts[k]
+            if k in wlca_counts:
+                return wlca_counts[k]
+    return 0
+
+
+def normalize_niv_yahweh(
+    b: int,
+    c: int,
+    v: int,
+    t: str,
+    wlca_counts: dict[tuple[int, int, int], int],
+    bsb_counts: dict[tuple[int, int, int], int],
+) -> str:
+    clean = re.sub(r"\s+([,;:.?!])", r"\1", t)
+    clean = re.sub(r" {2,}", " ", clean).strip()
+    if b > 39:
+        return clean
+    clean = normalize_en_yahweh(clean)
+    clean = re.sub(r"\bSovereign\s+Lord\b", "Sovereign Yahweh", clean)
+    yhwh_cnt = _expected_ot_yhwh_count(b, c, v, wlca_counts, bsb_counts)
+    matches = list(re.finditer(r"\b(?:([Tt]he)\s+)?Lord\b", clean))
+    if not matches or yhwh_cnt <= 0:
+        return clean
+    already = len(re.findall(r"\bYahweh\b", clean))
+    needed = max(0, yhwh_cnt - already)
+    if needed <= 0:
+        return clean
+    replace_indices: set[int] = set()
+    for idx, m in enumerate(matches):
+        if m.group(1) and len(replace_indices) < needed:
+            replace_indices.add(idx)
+    if len(replace_indices) < needed:
+        for idx, m in enumerate(matches):
+            if idx not in replace_indices and len(replace_indices) < needed:
+                prefix = clean[max(0, m.start() - 6) : m.start()].lower()
+                if len(matches) > needed and any(w in prefix for w in ("my ", "our ", "your ", "his ")):
+                    continue
+                replace_indices.add(idx)
+    if not replace_indices:
+        return clean
+    out = []
+    last = 0
+    for idx, m in enumerate(matches):
+        out.append(clean[last : m.start()])
+        out.append("Yahweh" if idx in replace_indices else m.group(0))
+        last = m.end()
+    out.append(clean[last:])
+    res = "".join(out)
+    res = re.sub(r"\bYahweh\s+Yahweh\b", "Yahweh", res)
+    return res
+
+
 def process_english():
-    """Replace YHWH (LORD / the LORD / GOD in Lord GOD) with Yahweh across BSB OT (books 1..39)."""
-    rows = load_bible("BSB")
-    changed = 0
-    for row in rows:
-        b, _c, _v, t = row
-        if b > 39:
+    """Replace YHWH (LORD / the LORD / GOD in Lord GOD) with Yahweh across BSB, ESV, and NIV OT (books 1..39)."""
+    for code in ("BSB", "ESV"):
+        if not (BIBLES_DIR / f"{code}.json.gz").exists():
             continue
-        new_t = normalize_en_yahweh(t)
-        if new_t != t:
-            row[3] = new_t
-            changed += 1
-    print(f"BSB: replaced YHWH (LORD/GOD) with Yahweh in {changed} OT verses.")
-    save_bible("BSB", rows)
+        rows = load_bible(code)
+        changed = 0
+        for row in rows:
+            b, _c, _v, t = row
+            if b > 39:
+                continue
+            new_t = normalize_en_yahweh(t)
+            if new_t != t:
+                row[3] = new_t
+                changed += 1
+        print(f"{code}: replaced YHWH (LORD/GOD) with Yahweh in {changed} OT verses.")
+        save_bible(code, rows)
+
+    if (BIBLES_DIR / "NIV.json.gz").exists():
+        wlca_counts, bsb_counts = _build_wlca_bsb_yhwh_counts()
+        niv_rows = load_bible("NIV")
+        niv_changed = 0
+        for row in niv_rows:
+            b, c, v, t = row
+            new_t = normalize_niv_yahweh(b, c, v, t, wlca_counts, bsb_counts)
+            if new_t != t:
+                row[3] = new_t
+                niv_changed += 1
+        print(f"NIV: replaced YHWH (Lord/Sovereign Lord) with Yahweh in {niv_changed} OT verses.")
+        save_bible("NIV", niv_rows)
 
 
 def update_app_data_files():

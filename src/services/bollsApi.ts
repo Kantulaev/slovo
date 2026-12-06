@@ -46,23 +46,25 @@ interface RawBollsVerse {
 export const ALLOWED_RU_CODES = CORE_RU_CODES;
 export const ALLOWED_BIBLE_CODES = CORE_ALLOWED_CODES;
 
-// Strictly curated Bible catalog: 3 Russian + Berean Standard Bible (EN) + 和合本 / 新译本 (ZH)
+// Curated Bible catalog: 3 Russian + 3 English (BSB, NIV, ESV) + 和合本 / 新译本 (ZH)
 export const FALLBACK_TRANSLATIONS: BollsTranslationMeta[] = [
   {short_name: 'BTI', full_name: 'Библия под редакцией Кулакова (БТИ)', language: 'Russian', updated: 0, dir: 'ltr'},
   {short_name: 'SYNOD', full_name: 'Синодальный перевод', language: 'Russian', updated: 0, dir: 'ltr'},
   {short_name: 'NRT', full_name: 'Новый русский перевод (НРП)', language: 'Russian', updated: 0, dir: 'ltr'},
-  {short_name: 'BSB', full_name: 'The Holy Bible, Berean Standard Bible', language: 'English', updated: 0, dir: 'ltr'},
+  {short_name: 'BSB', full_name: 'Berean Standard Bible (BSB)', language: 'English', updated: 0, dir: 'ltr'},
+  {short_name: 'NIV', full_name: 'New International Version (NIV)', language: 'English', updated: 0, dir: 'ltr'},
+  {short_name: 'ESV', full_name: 'English Standard Version (ESV)', language: 'English', updated: 0, dir: 'ltr'},
   {short_name: 'CUV', full_name: '和合本', language: 'Chinese', updated: 0, dir: 'ltr'},
   {short_name: 'CNV', full_name: '新译本', language: 'Chinese', updated: 0, dir: 'ltr'},
 ];
 
 let cachedLanguages: BollsTranslationMeta[] | null = null;
 
-/** Returns strictly the curated 6 Bible translations (BTI, SYNOD, NRT, BSB, CUV 和合本, CNV 新译本) */
+/** Returns curated 8 Bible translations (BTI, SYNOD, NRT, BSB, NIV, ESV, CUV 和合本, CNV 新译本) */
 export async function fetchBollsTranslations(): Promise<BollsTranslationMeta[]> {
   if (cachedLanguages) return cachedLanguages;
   cachedLanguages = FALLBACK_TRANSLATIONS;
-  db.kv.put({key: 'bolls_languages_v3', value: FALLBACK_TRANSLATIONS}).catch(() => {});
+  db.kv.put({key: 'bolls_languages_v4', value: FALLBACK_TRANSLATIONS}).catch(() => {});
   return FALLBACK_TRANSLATIONS;
 }
 

@@ -1292,9 +1292,9 @@ export const ParallelBibleView: React.FC = () => {
           </div>
         </div>
 
-        {/* Breathable Secondary Toolbar: Essential Reading Controls + View & Tools Drawer */}
-        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#EFE7D4] dark:border-[#25312A]">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
+        {/* Breathable Secondary Toolbar (Zero sideways scroll, icon-compact on small screens) */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2.5 border-t border-[#EFE7D4] dark:border-[#25312A]">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <button
               type="button"
               onClick={handleToggleChapterPlay}
@@ -1321,7 +1321,7 @@ export const ParallelBibleView: React.FC = () => {
               }}
               title={`${t('bible.stress')}: ${settings.showStressMarks ? t('bible.on') : t('bible.off')}`}
               aria-label={t('bible.stress')}
-              className={`p-2 rounded-xl border transition cursor-pointer ${
+              className={`h-9 w-9 flex items-center justify-center rounded-xl border transition cursor-pointer ${
                 settings.showStressMarks
                   ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
@@ -1346,7 +1346,7 @@ export const ParallelBibleView: React.FC = () => {
                 )}
                 aria-label={pickL(lang, 'Toggle Chinese Pinyin', 'Пиньинь', '切换中文拼音')}
                 aria-pressed={settings.showChinesePinyin}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                className={`h-9 px-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
                   settings.showChinesePinyin
                     ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
                     : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C]'
@@ -1367,7 +1367,7 @@ export const ParallelBibleView: React.FC = () => {
                 }}
                 title={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
                 aria-label={settings.readerMode === 'columns' ? t('bible.columns') : t('bible.stacked')}
-                className="hidden md:inline-flex items-center justify-center p-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#556157] dark:text-[#A4B2A8] hover:border-[#2D6A4F] transition cursor-pointer"
+                className="hidden md:inline-flex items-center justify-center h-9 w-9 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#556157] dark:text-[#A4B2A8] hover:border-[#2D6A4F] transition cursor-pointer"
               >
                 {settings.readerMode === 'columns' ? (
                   <Columns2 className="w-4 h-4" />
@@ -1388,7 +1388,7 @@ export const ParallelBibleView: React.FC = () => {
                   setSelectMode(true);
                 }
               }}
-              className={`px-2.5 py-2 rounded-xl border transition cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold ${
+              className={`h-9 px-2.5 rounded-xl border transition cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold ${
                 selectMode || selectedVerses.length > 0
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white shadow-xs'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#556157] dark:text-[#A4B2A8] hover:border-[#2D6A4F]'
@@ -1402,7 +1402,7 @@ export const ParallelBibleView: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -1411,7 +1411,7 @@ export const ParallelBibleView: React.FC = () => {
               }}
               title={`${t('bible.journal')} (${allAnnotationsList.length})`}
               aria-label={t('bible.journal')}
-              className={`p-2 rounded-xl border transition cursor-pointer inline-flex items-center gap-1 text-xs font-semibold ${
+              className={`h-9 px-2.5 rounded-xl border transition cursor-pointer inline-flex items-center gap-1 text-xs font-semibold ${
                 showJournal
                   ? 'bg-[#FDF2DF] dark:bg-[#2E2414] border-[#D98A2B] text-[#9A5E14] dark:text-[#F2B84B]'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] text-[#6B766C] dark:text-[#98A69C] hover:border-[#2D6A4F]'
@@ -1429,14 +1429,14 @@ export const ParallelBibleView: React.FC = () => {
               }}
               title={pickL(lang, 'Reading view & study tools', 'Вид текста и инструменты', '字体与阅读工具')}
               aria-label={pickL(lang, 'Reading view & study tools', 'Вид текста и инструменты', '字体与阅读工具')}
-              className={`px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`h-9 px-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
                 showTypography
                   ? 'bg-[#2D6A4F] border-[#2D6A4F] text-white'
                   : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#556157] dark:text-[#A4B2A8] hover:border-[#2D6A4F]'
               }`}
             >
               <SlidersHorizontal className="w-4 h-4" />
-              <span>{pickL(lang, 'View', 'Вид', '视图')}</span>
+              <span className="hidden sm:inline">{pickL(lang, 'View', 'Вид', '视图')}</span>
             </button>
           </div>
         </div>

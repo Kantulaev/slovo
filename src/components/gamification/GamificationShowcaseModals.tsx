@@ -726,8 +726,8 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
               </div>
             </div>
 
-            {/* Theme Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {/* Theme Filters */}
+            <div className="flex flex-wrap items-center gap-1.5">
               {THEME_FILTERS.map((th) => (
                 <button
                   key={th.id}

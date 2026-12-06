@@ -305,9 +305,9 @@ export const CoursePathView: React.FC = () => {
           )}
         </div>
 
-        {/* Compact Single-Row Unit Switcher + Icon-Only Quick Study Tools */}
+        {/* Compact Unit Switcher + Icon-Only Quick Study Tools (Zero horizontal scroll) */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-0.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="flex flex-wrap items-center gap-1.5">
             {CEFR_FILTERS.map((lvl) => {
               const active = selectedLevel === lvl;
               const isCurrentUnit = lvl === currentFrontierNode.level;
@@ -319,7 +319,7 @@ export const CoursePathView: React.FC = () => {
                     playTapSound();
                     setSelectedLevel(lvl);
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer border ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer border ${
                     active
                       ? 'bg-[#2D6A4F] dark:bg-[#388663] text-white border-transparent shadow-xs'
                       : 'bg-[#FFFDF8] dark:bg-[#1A201D] text-[#5C5449] dark:text-[#B4ACA0] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
@@ -335,7 +335,7 @@ export const CoursePathView: React.FC = () => {
             })}
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <button
               type="button"
               onClick={() => {

@@ -60,7 +60,7 @@
   "scholar.exportNotes": "导出研经笔记 (.md)",
   "scholar.clickOriginalHint": "点击查看史特朗词根",
   "offline.title": "离线圣经与语言",
-  "offline.searchPlaceholder": "搜索译本 (BTI, SYNOD, NRT, BSB, 和合本, 新译本)...",
+  "offline.searchPlaceholder": "搜索译本 (BTI, SYNOD, NRT, BSB, NIV, ESV, 和合本, 新译本)...",
   "offline.allLanguages": "全部语言",
   "offline.downloaded": "已下载",
   "offline.bundles": "一键学习包",

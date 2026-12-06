@@ -325,6 +325,237 @@ function isTableHeaderLine(line: string): boolean {
   );
 }
 
+export interface ParsedFlashcardDeck {
+  deckName?: string;
+  cards: ParsedFlashcardDraft[];
+  unparsedLines: string[];
+}
+
+const FOLDER_KEYWORD_PREFIX_RE =
+  /^(?:урок|тема|раздел|глава|модуль|занятие|папка|колода|набор|блок|неделя|день|список|часть|курс|уровень|lesson|unit|chapter|module|topic|folder|deck|set|part|week|day|section|class|hsk|第[一二三四五六七八九十百\d]+\s*[课单元章节回篇]|课程|主题|单元|课)(?=$|[\s:：\-—–№#\d.])/i;
+
+const EXPLICIT_DIVIDER_RE = /^(?:={3,}|-{3,}|\*{3,}|_{3,}|—{3,}|–{3,})$/;
+
+/**
+ * Detects whether a line is a folder / lesson / section header rather than a vocabulary pair.
+ * Handles:
+ * - "Урок 1", "Урок 1: Еда", "Урок 2 - Семья", "Урок №3", "# Урок 4"
+ * - "Lesson 1", "Unit 2: Travel", "HSK 3", "Папка: Глаголы", "Тема 5"
+ * - "第一课", "第2单元", "主题：饮食"
+ * - "[Урок 1]", "【Lesson 2】", "=== Урок 1 ===", "--- Lesson 2 ---"
+ * - Trailing-colon title lines with no right-hand text ("Глаголы движения:")
+ * - Carefully avoids misclassifying real vocabulary pairs like "Урок — lesson" or "Тема - topic".
+ */
+export function detectFolderHeader(rawLine: string): string | null {
+  const trimmed = rawLine.trim();
+  if (!trimmed || isSeparatorLine(trimmed) || isTableHeaderLine(trimmed)) return null;
+
+  // 1. Markdown heading: "# Title", "## Lesson 2"
+  const mdMatch = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(trimmed);
+  if (mdMatch) {
+    const clean = cleanField(mdMatch[1]).replace(/:$/, '').trim();
+    return clean ? clean.slice(0, 80) : null;
+  }
+
+  // 2. Decorative framed header: "=== Урок 1 ===", "--- Lesson 2 ---", "[Урок 1]", "【第1课】"
+  const framedMatch =
+    /^(?:[=\-*—–]{2,}\s*(.+?)\s*[=\-*—–]{2,}|[\[\【]\s*([^\[\]【】]{1,80})\s*[\]\】])$/.exec(trimmed);
+  if (framedMatch) {
+    const inner = cleanField(framedMatch[1] || framedMatch[2] || '').replace(/:$/, '').trim();
+    if (inner && !/^\[?\s*[xX✓✔]?\s*\]?$/.test(inner)) {
+      return inner.slice(0, 80);
+    }
+  }
+
+  // 3. Standalone trailing colon title with nothing after colon: "Еда и напитки:" or "Kitchen verbs:"
+  if (/^[^:\t|]{2,72}[:：]\s*$/.test(trimmed)) {
+    const title = cleanField(trimmed.slice(0, -1));
+    if (title) return title.slice(0, 80);
+  }
+
+  // Strip optional bullet / list prefix for keyword check
+  const stripped = stripLeadingMarker(trimmed);
+  if (!stripped || stripped.length > 85) return null;
+
+  // 4. Keyworded lesson/folder lines ("Урок 1", "Урок 1: Еда", "Lesson 2 - Food", "Папка: Семья")
+  if (FOLDER_KEYWORD_PREFIX_RE.test(stripped)) {
+    // Reject if it looks like a cross-script vocabulary pair for the literal noun ("Урок - lesson", "Урок: 课")
+    const pairMatch = /^([^\s:：\-—–]+)\s*(?::|：|\t|\s+[-—–]\s+|\s+)\s*(.+)$/.exec(stripped);
+    if (pairMatch) {
+      const left = pairMatch[1];
+      const right = pairMatch[2];
+      const leftScript = detectDominantScript(left);
+      const rightScript = detectDominantScript(right);
+      const isNumberedOrTitled = /^(?:\d+|№\s*\d+|[IVXLCDM]+)\b/i.test(right) || /[:：]/.test(stripped.slice(0, left.length + 2));
+      const isFolderKeyword = /^(?:папка|колода|набор|список|folder|deck|set|topic|тема|раздел|урок|lesson|unit|hsk)\s*[:：]/i.test(stripped);
+      if (
+        !isNumberedOrTitled &&
+        !isFolderKeyword &&
+        leftScript !== rightScript &&
+        leftScript !== 'other' &&
+        rightScript !== 'other' &&
+        !/\d/.test(left)
+      ) {
+        return null;
+      }
+    }
+    return stripped.replace(/:$/, '').trim().slice(0, 80);
+  }
+
+  return null;
+}
+
+function finalizeOrphans(
+  pendingOrphanLines: Array<{raw: string; clean: string; script: ScriptFamily}>,
+  cards: ParsedFlashcardDraft[],
+  unparsedLines: string[]
+): void {
+  for (const orphan of pendingOrphanLines) {
+    if (hasRussianText(orphan.clean)) {
+      cards.push({front: orphan.clean, back: ''});
+    } else {
+      unparsedLines.push(orphan.raw);
+    }
+  }
+  pendingOrphanLines.length = 0;
+}
+
+function dedupeCards(cards: ParsedFlashcardDraft[]): ParsedFlashcardDraft[] {
+  const seen = new Set<string>();
+  const deduped: ParsedFlashcardDraft[] = [];
+  for (const c of cards) {
+    const key = `${c.front.toLowerCase()}::${c.back.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(c);
+  }
+  return deduped;
+}
+
+/**
+ * Splits a single large paste into multiple named decks/folders when headings like
+ * "Урок 1", "Lesson 2: Food", "Тема: ...", "# Раздел 3", or "===" dividers are present.
+ * Supports pasting 10-20 lessons of 75+ words in one shot.
+ */
+export function parseFlashcardBatches(
+  rawText: string,
+  defaultDeckName?: string
+): {
+  decks: ParsedFlashcardDeck[];
+  totalCards: number;
+  totalUnparsed: number;
+} {
+  const lines = rawText.replace(/\r\n/g, '\n').split('\n');
+  const rawDecks: Array<{
+    deckName?: string;
+    cards: ParsedFlashcardDraft[];
+    unparsedLines: string[];
+    orphans: Array<{raw: string; clean: string; script: ScriptFamily}>;
+  }> = [];
+
+  const cleanDefault = defaultDeckName?.trim() || undefined;
+  let current = {
+    deckName: cleanDefault as string | undefined,
+    cards: [] as ParsedFlashcardDraft[],
+    unparsedLines: [] as string[],
+    orphans: [] as Array<{raw: string; clean: string; script: ScriptFamily}>,
+  };
+  let dividerCount = 1;
+
+  const commitCurrentIfPopulated = () => {
+    finalizeOrphans(current.orphans, current.cards, current.unparsedLines);
+    if (current.cards.length > 0) {
+      rawDecks.push({
+        deckName: current.deckName,
+        cards: dedupeCards(current.cards),
+        unparsedLines: [...current.unparsedLines],
+        orphans: [],
+      });
+    }
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    // Explicit visual divider (===, ---, ***) starts a fresh section if current already has cards
+    if (EXPLICIT_DIVIDER_RE.test(trimmed)) {
+      finalizeOrphans(current.orphans, current.cards, current.unparsedLines);
+      if (current.cards.length > 0) {
+        commitCurrentIfPopulated();
+        dividerCount += 1;
+        current = {
+          deckName: cleanDefault ? `${cleanDefault} (${dividerCount})` : `Lesson ${dividerCount}`,
+          cards: [],
+          unparsedLines: [],
+          orphans: [],
+        };
+      }
+      continue;
+    }
+
+    if (isSeparatorLine(trimmed) || isTableHeaderLine(trimmed)) continue;
+
+    // Folder / Lesson heading line?
+    const header = detectFolderHeader(trimmed);
+    if (header) {
+      finalizeOrphans(current.orphans, current.cards, current.unparsedLines);
+      if (current.cards.length > 0) {
+        commitCurrentIfPopulated();
+        current = {
+          deckName: header,
+          cards: [],
+          unparsedLines: [],
+          orphans: [],
+        };
+      } else {
+        current.deckName = header;
+      }
+      continue;
+    }
+
+    const parsed = parseSingleLinePair(trimmed);
+    if (parsed) {
+      current.cards.push(parsed);
+    } else {
+      const clean = cleanField(stripLeadingMarker(trimmed));
+      if (!clean) continue;
+      const script = detectDominantScript(clean);
+      const prev = current.orphans[current.orphans.length - 1];
+      if (prev && prev.script !== script && prev.script !== 'other' && script !== 'other') {
+        current.orphans.pop();
+        current.cards.push({front: prev.clean, back: clean});
+      } else {
+        current.orphans.push({raw: trimmed, clean, script});
+      }
+    }
+  }
+
+  commitCurrentIfPopulated();
+
+  // Combine decks with identical deck names if repeated headers occurred, keeping order
+  const mergedMap = new Map<string, ParsedFlashcardDeck>();
+  for (const d of rawDecks) {
+    const key = d.deckName ?? '__DEFAULT__';
+    const existing = mergedMap.get(key);
+    if (existing) {
+      existing.cards = dedupeCards([...existing.cards, ...d.cards]);
+      existing.unparsedLines.push(...d.unparsedLines);
+    } else {
+      mergedMap.set(key, {
+        deckName: d.deckName,
+        cards: d.cards,
+        unparsedLines: d.unparsedLines,
+      });
+    }
+  }
+
+  const decks = Array.from(mergedMap.values());
+  const totalCards = decks.reduce((sum, d) => sum + d.cards.length, 0);
+  const totalUnparsed = decks.reduce((sum, d) => sum + d.unparsedLines.length, 0);
+  return {decks, totalCards, totalUnparsed};
+}
+
 /**
  * Parses arbitrary user-pasted vocabulary lists in any language or format into flashcard pairs.
  * Supports:
@@ -340,54 +571,9 @@ export function parseFlashcardInput(rawText: string): {
   cards: ParsedFlashcardDraft[];
   unparsedLines: string[];
 } {
-  const rawLines = rawText
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => !isSeparatorLine(l) && !isTableHeaderLine(l));
-
-  const cards: ParsedFlashcardDraft[] = [];
-  const pendingOrphanLines: Array<{raw: string; clean: string; script: ScriptFamily}> = [];
-
-  for (const rawLine of rawLines) {
-    const parsed = parseSingleLinePair(rawLine);
-    if (parsed) {
-      // Flush any previous unmatched orphan before keeping order clean
-      cards.push(parsed);
-    } else {
-      const clean = cleanField(stripLeadingMarker(rawLine));
-      if (!clean) continue;
-      const script = detectDominantScript(clean);
-      const prev = pendingOrphanLines[pendingOrphanLines.length - 1];
-      if (prev && prev.script !== script && prev.script !== 'other' && script !== 'other') {
-        pendingOrphanLines.pop();
-        cards.push({front: prev.clean, back: clean});
-      } else {
-        pendingOrphanLines.push({raw: rawLine, clean, script});
-      }
-    }
-  }
-
-  // Promote standalone Russian words/phrases (no translation supplied) so Gemini auto-translates them to ZH + EN
-  const unparsedLines: string[] = [];
-  for (let i = 0; i < pendingOrphanLines.length; i++) {
-    const orphan = pendingOrphanLines[i];
-    if (hasRussianText(orphan.clean)) {
-      cards.push({front: orphan.clean, back: ''});
-    } else {
-      unparsedLines.push(orphan.raw);
-    }
-  }
-
-  // Deduplicate exact pairs within this import batch while preserving order
-  const seen = new Set<string>();
-  const deduped: ParsedFlashcardDraft[] = [];
-  for (const c of cards) {
-    const key = `${c.front.toLowerCase()}::${c.back.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(c);
-  }
-
-  return {cards: deduped, unparsedLines};
+  const {decks} = parseFlashcardBatches(rawText);
+  const allCards = dedupeCards(decks.flatMap((d) => d.cards));
+  const allUnparsed = decks.flatMap((d) => d.unparsedLines);
+  return {cards: allCards, unparsedLines: allUnparsed};
 }
+

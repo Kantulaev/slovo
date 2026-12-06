@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -140,6 +140,21 @@ export const GameHubView: React.FC = () => {
     setSessionSeed((s) => s + 1);
     setActiveGame(id);
   };
+
+  useEffect(() => {
+    try {
+      const pending = window.sessionStorage.getItem('slovo_pending_game_id') as MiniGameId | null;
+      if (pending && GAMES_CATALOG.some((g) => g.id === pending)) {
+        window.sessionStorage.removeItem('slovo_pending_game_id');
+        setLastResult(null);
+        setActiveVerses(pickSampleVerses(12));
+        setSessionSeed((s) => s + 1);
+        setActiveGame(pending);
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
 
   const handleComplete = (outcome: MiniGameOutcome) => {
     if (!activeGame) return;
@@ -288,7 +303,7 @@ export const GameHubView: React.FC = () => {
       )}
 
       {/* Compact Domain Filter Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <div className="flex flex-wrap items-center gap-1.5">
         {DOMAIN_FILTERS.map((f) => {
           const active = domainFilter === f;
           const domainLabel =

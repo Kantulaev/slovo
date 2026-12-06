@@ -31,6 +31,7 @@ import {AvatarItem} from '../types';
 import {setAudioPlayedListener, setSpeechIssueListener} from '../services/speechService';
 import {I18nKey, pickL, translate} from '../utils/i18n';
 import {fireLessonConfetti} from '../utils/celebrationFx';
+import {stripStress} from '../utils/russianLinguistics';
 import {
   DEFAULT_SETTINGS,
   pickNewerSettings,
@@ -1779,8 +1780,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       drafts: Array<{front: string; back: string; thirdLang?: string; note?: string; deckName?: string}>
     ): number => {
       const now = Date.now();
+      const cardDedupKey = (deckName?: string, front?: string, back?: string) =>
+        `${(deckName?.trim() || '__default__').toLowerCase()}::${stripStress(front || '').trim().toLowerCase()}::${stripStress(back || '').trim().toLowerCase()}`;
       const existingPairs = new Set(
-        customFlashcards.map((c) => `${c.front.trim().toLowerCase()}::${c.back.trim().toLowerCase()}`)
+        customFlashcards.map((c) => cardDedupKey(c.deckName, c.front, c.back))
       );
       const created: CustomFlashcard[] = [];
       let seq = 0;
@@ -1788,7 +1791,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         const front = d.front.trim().slice(0, 300);
         const back = d.back.trim().slice(0, 300);
         if (!front || !back) continue;
-        const pairKey = `${front.toLowerCase()}::${back.toLowerCase()}`;
+        const pairKey = cardDedupKey(d.deckName, front, back);
         if (existingPairs.has(pairKey)) continue;
         existingPairs.add(pairKey);
         seq += 1;
@@ -1969,7 +1972,13 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const clearCustomFlashcards = useCallback(
     (deckName?: string) => {
       const toDelete = deckName
-        ? customFlashcards.filter((c) => (c.deckName || 'Общая колода') === deckName)
+        ? customFlashcards.filter((c) => {
+            const cleanDeck = c.deckName?.trim() || '';
+            if (deckName === '__DEFAULT__' || deckName === 'Общая колода') {
+              return !cleanDeck || cleanDeck === 'Общая колода';
+            }
+            return cleanDeck === deckName;
+          })
         : customFlashcards;
       if (toDelete.length === 0) return;
       const ids = toDelete.map((c) => c.id);

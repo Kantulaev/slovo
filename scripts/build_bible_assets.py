@@ -832,9 +832,19 @@ def main():
         compact = accent_russian_verses(raw_by_tr[tr], acc, base_dict, oov_cache)
         write_gz_json(OUT_BIBLES_DIR / f"{tr}.json.gz", compact)
 
-    for tr in ["BSB", "WLCa", "SBLGNT"]:
-        compact = [[int(v.get("book", 1)), int(v.get("chapter", 1)), int(v.get("verse", 1)), v.get("text", "") or ""] for v in raw_by_tr[tr]]
+    for tr in ["BSB", "ESV", "WLCa", "SBLGNT"]:
+        if tr == "ESV" and tr not in raw_by_tr:
+            raw_by_tr[tr] = fetch_or_cache_json(f"https://bolls.life/static/translations/{tr}.json", f"{tr}.json")
+        compact = [[int(v.get("book", 1)), int(v.get("chapter", 1)), int(v.get("verse", 1)), (v.get("text", "") or "").strip()] for v in raw_by_tr[tr]]
         write_gz_json(OUT_BIBLES_DIR / f"{tr}.json.gz", compact)
+
+    niv_books = fetch_or_cache_json("https://cdn.jsdelivr.net/gh/thiagobodruk/bible@master/json/en_niv.json", "en_niv.json")
+    niv_compact = []
+    for b_idx, b_obj in enumerate(niv_books, start=1):
+        for c_idx, ch_verses in enumerate(b_obj.get("chapters", []), start=1):
+            for v_idx, v_text in enumerate(ch_verses, start=1):
+                niv_compact.append([b_idx, c_idx, v_idx, re.sub(r"\s+([,;:.?!])", r"\1", str(v_text or "")).strip()])
+    write_gz_json(OUT_BIBLES_DIR / "NIV.json.gz", niv_compact)
 
     cunps = fetch_or_cache_json("https://bolls.life/static/translations/CUNPS.json", "CUNPS.json")
     cuv_compact = [[int(v.get("book", 1)), int(v.get("chapter", 1)), int(v.get("verse", 1)), (v.get("text") or "").strip()] for v in cunps]

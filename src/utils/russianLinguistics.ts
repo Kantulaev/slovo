@@ -1,4 +1,5 @@
 import {VERIFIED_RUSSIAN_STRESS} from '../data/russianStressLexicon';
+import {lookupRuntimeStressIndex, onRuntimeStressDictLoaded} from './russianStressDict';
 import type {ParsedWordToken} from '../types';
 
 const ACUTE = '\u0301';
@@ -478,7 +479,55 @@ function applyStrictMorphologicalRule(clean: string, lower: string, vowelIndices
     const idx = lower.lastIndexOf('овност');
     if (idx >= 0) return applyAcuteAt(clean, idx);
   }
-  // -и́зм, -и́зма (христиани́зм, etc.)
+  // -а́ция / -я́ция / -и́ция / -о́ция / -е́ция / -у́ция (информа́ция, тради́ция, эмо́ция)
+  if (/(а|я|и|о|е|у)ци(я|и|ю|ей|е|ям|ями|ях)$/.test(lower) && vowelIndices.length >= 3) {
+    const m = lower.match(/(а|я|и|о|е|у)ци(я|и|ю|ей|е|ям|ями|ях)$/);
+    if (m && typeof m.index === 'number') {
+      return applyAcuteAt(clean, m.index);
+    }
+  }
+  // -цио́нный (информацио́нный, традицио́нный)
+  if (/ционн(ый|ая|ое|ые|ого|ому|ым|ом|ой|ую|ых|ыми)$/.test(lower)) {
+    const idx = lower.lastIndexOf('ционн');
+    if (idx >= 0) return applyAcuteAt(clean, idx + 2);
+  }
+  // -о́гия / -гра́фия / -те́ка / -ту́ра (техноло́гия, фотогра́фия, библиоте́ка, культу́ра)
+  if (/оги(я|и|ю|ей|е)$/.test(lower) && vowelIndices.length >= 3) {
+    const idx = lower.lastIndexOf('оги');
+    if (idx >= 0) return applyAcuteAt(clean, idx);
+  }
+  if (/графи(я|и|ю|ей|е)$/.test(lower) && vowelIndices.length >= 3) {
+    const idx = lower.lastIndexOf('графи');
+    if (idx >= 0) return applyAcuteAt(clean, idx + 2);
+  }
+  if (/тек(а|и|е|у|ой)$/.test(lower) && vowelIndices.length >= 3) {
+    const idx = lower.lastIndexOf('тек');
+    if (idx >= 0) return applyAcuteAt(clean, idx + 1);
+  }
+  if (/тур(а|ы|е|у|ой)$/.test(lower) && vowelIndices.length >= 3) {
+    const idx = lower.lastIndexOf('тур');
+    if (idx >= 0) return applyAcuteAt(clean, idx + 1);
+  }
+  // -а́тор / -я́тор (калькуля́тор, генера́тор)
+  if (/(а|я)тор(а|у|ом|е|ы|ов|ам|ами|ах)?$/.test(lower) && vowelIndices.length >= 3) {
+    const m = lower.match(/(а|я)тор(а|у|ом|е|ы|ов|ам|ами|ах)?$/);
+    if (m && typeof m.index === 'number') {
+      return applyAcuteAt(clean, m.index);
+    }
+  }
+  // -и́ческий (логи́ческий, практи́ческий, истори́ческий)
+  if (/ическ(ий|ая|ое|ие|ого|ому|им|ом|ой|ую|их|ими)$/.test(lower)) {
+    const idx = lower.lastIndexOf('ическ');
+    if (idx >= 0) return applyAcuteAt(clean, idx);
+  }
+  // -а́льный / -я́льный (норма́льный, специа́льный)
+  if (/(а|я)льн(ый|ая|ое|ые|ого|ому|ым|ом|ой|ую|ых|ыми)$/.test(lower) && vowelIndices.length >= 3) {
+    const m = lower.match(/(а|я)льн(ый|ая|ое|ые|ого|ому|ым|ом|ой|ую|ых|ыми)$/);
+    if (m && typeof m.index === 'number') {
+      return applyAcuteAt(clean, m.index);
+    }
+  }
+  // -и́зм, -и́зма (христиани́зм, оптими́зм)
   if (/изм(а|у|ом|е)?$/.test(lower) && vowelIndices.length >= 2) {
     const idx = lower.lastIndexOf('изм');
     if (idx >= 0) return applyAcuteAt(clean, idx);
@@ -524,11 +573,17 @@ export function addRussianStress(word: string, ctx?: StressContext): string {
     return applyPattern(clean, exact);
   }
 
-  // 3) Strict exception-free derivational suffix rules
+  // 3) 78k+ offline Russian stress dictionary & locally learned cache
+  const dictIdx = lookupRuntimeStressIndex(lower);
+  if (dictIdx > 0 && dictIdx <= clean.length) {
+    return applyAcuteAt(clean, dictIdx - 1);
+  }
+
+  // 4) Strict exception-free derivational suffix rules
   const morph = applyStrictMorphologicalRule(clean, lower, vowelIndices);
   if (morph) return morph;
 
-  // 4) Zero-error rule: do NOT fabricate a misleading accent on unverified words
+  // 5) Zero-error rule: do NOT fabricate a misleading accent on unverified words
   return clean;
 }
 
@@ -557,6 +612,9 @@ export function getStressedVowelIndex(word: string, ctx?: StressContext): number
 // Fast bounded LRU cache for 144Hz zero-jank rendering
 const SENTENCE_STRESS_CACHE = new Map<string, string>();
 const MAX_STRESS_CACHE = 600;
+onRuntimeStressDictLoaded(() => {
+  SENTENCE_STRESS_CACHE.clear();
+});
 
 /**
  * Applies context-aware Russian stress marks across an entire sentence.

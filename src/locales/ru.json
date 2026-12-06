@@ -60,7 +60,7 @@
   "scholar.exportNotes": "Экспорт конспекта (.md)",
   "scholar.clickOriginalHint": "Нажмите на слово для корня Стронга и симфонии",
   "offline.title": "Офлайн-Библии и языки",
-  "offline.searchPlaceholder": "Поиск перевода (BTI, SYNOD, NRT, BSB, 和合本, 新译本)...",
+  "offline.searchPlaceholder": "Поиск перевода (BTI, SYNOD, NRT, BSB, NIV, ESV, 和合本, 新译本)...",
   "offline.allLanguages": "Все языки",
   "offline.downloaded": "Скачанные",
   "offline.bundles": "Готовые наборы",

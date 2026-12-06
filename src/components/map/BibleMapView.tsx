@@ -1212,6 +1212,8 @@ export const BibleMapView: React.FC = () => {
                   <option value="SYNOD">RU · SYNOD (Синод.)</option>
                   <option value="NRT">RU · NRT (НРП)</option>
                   <option value="BSB">EN · BSB</option>
+                  <option value="NIV">EN · NIV</option>
+                  <option value="ESV">EN · ESV</option>
                   <option value="CUV">中文 · 和合本 (CUV)</option>
                   <option value="CNV">中文 · 新译本 (CNV)</option>
                 </select>
@@ -1227,6 +1229,8 @@ export const BibleMapView: React.FC = () => {
                 >
                   <option value="NONE">{pickL(lang, 'Single only', 'Без 2-го языка', '仅主译本')}</option>
                   <option value="BSB">EN · BSB</option>
+                  <option value="NIV">EN · NIV</option>
+                  <option value="ESV">EN · ESV</option>
                   <option value="CUV">中文 · 和合本 (CUV)</option>
                   <option value="CNV">中文 · 新译本 (CNV)</option>
                   <option value="BTI">RU · BTI (ИПБ)</option>

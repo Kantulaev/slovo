@@ -1,4 +1,4 @@
-export type CoreTranslationCode = 'BTI' | 'SYNOD' | 'NRT' | 'BSB' | 'CUV' | 'CNV';
+export type CoreTranslationCode = 'BTI' | 'SYNOD' | 'NRT' | 'BSB' | 'NIV' | 'ESV' | 'CUV' | 'CNV';
 export type OriginalTextCode = 'WLCa' | 'SBLGNT';
 export type BundledTranslationCode = CoreTranslationCode | OriginalTextCode;
 
@@ -50,6 +50,24 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     userSelectable: true,
   },
   {
+    code: 'NIV',
+    language: 'en',
+    label: 'New International Version (NIV)',
+    shortLabel: 'NIV',
+    rtl: false,
+    assetPath: '/data/bibles/NIV.json.gz',
+    userSelectable: true,
+  },
+  {
+    code: 'ESV',
+    language: 'en',
+    label: 'English Standard Version (ESV)',
+    shortLabel: 'ESV',
+    rtl: false,
+    assetPath: '/data/bibles/ESV.json.gz',
+    userSelectable: true,
+  },
+  {
     code: 'CUV',
     language: 'zh',
     label: '和合本 (CUV)',
@@ -87,7 +105,7 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
   },
 ];
 
-export const CORE_ALLOWED_CODES = new Set<string>(['BTI', 'SYNOD', 'NRT', 'BSB', 'CUV', 'CNV']);
+export const CORE_ALLOWED_CODES = new Set<string>(['BTI', 'SYNOD', 'NRT', 'BSB', 'NIV', 'ESV', 'CUV', 'CNV']);
 export const CORE_RU_CODES = new Set<string>(['BTI', 'SYNOD', 'NRT']);
 export const BUNDLED_TRANSLATION_CODES = new Set<string>(
   TRANSLATION_REGISTRY.map((entry) => entry.code)

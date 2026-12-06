@@ -1459,43 +1459,27 @@ export const UpdatesChronicleView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-[#E7DEC9] dark:border-[#27332C] text-xs text-[#6B766C] dark:text-[#98A69C]">
-                  <th className="py-3 pr-4 font-semibold">
-                    {pickL(lang, 'Asset File (.json.gz)', 'Файл пакета (.json.gz)', '资产文件 (.json.gz)')}
-                  </th>
-                  <th className="py-3 px-4 font-semibold">
-                    {pickL(lang, 'What It Powers in SLOVO', 'Назначение и содержимое', '功能与内容说明')}
-                  </th>
-                  <th className="py-3 px-4 font-semibold text-right">
-                    {pickL(lang, 'Size (KB)', 'Размер (КБ)', '大小 (KB)')}
-                  </th>
-                  <th className="py-3 pl-4 font-semibold text-right">
-                    {pickL(lang, 'SHA Hash', 'SHA-хэш', 'SHA 校验值')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E7DEC9] dark:divide-[#27332C]">
-                {manifestFiles.map((file) => (
-                  <tr key={file.name} className="hover:bg-[#FCF9F2] dark:hover:bg-[#121614] transition-colors">
-                    <td className="py-3.5 pr-4 font-mono text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93] whitespace-nowrap">
-                      {file.name}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs sm:text-sm text-[#222B24] dark:text-[#F4EFE6]">
-                      {pickL(lang, file.roleEn, file.roleRu, file.roleZh)}
-                    </td>
-                    <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-right whitespace-nowrap">
-                      {file.kb.toFixed(1)} KB
-                    </td>
-                    <td className="py-3.5 pl-4 font-mono text-xs tabular-nums text-right text-[#6B766C] dark:text-[#98A69C] whitespace-nowrap">
-                      {file.hash}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="divide-y divide-[#E7DEC9] dark:divide-[#27332C]">
+            {manifestFiles.map((file) => (
+              <div
+                key={file.name}
+                className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#FCF9F2] dark:hover:bg-[#121614] transition-colors rounded-lg px-2"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="font-mono text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93] truncate">
+                    {file.name}
+                  </div>
+                  <div className="text-xs sm:text-sm text-[#222B24] dark:text-[#F4EFE6]">
+                    {pickL(lang, file.roleEn, file.roleRu, file.roleZh)}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-[#6B766C] dark:text-[#98A69C] shrink-0">
+                  <span>{file.kb.toFixed(1)} KB</span>
+                  <span>·</span>
+                  <span>{file.hash}</span>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       )}

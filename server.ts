@@ -381,8 +381,8 @@ async function createServer() {
   app.post('/api/gemini/flashcard-enrich', defaultJson, async (req, res) => {
     try {
       const rawItems = Array.isArray(req.body?.items) ? (req.body.items as unknown[]) : [];
-      if (rawItems.length === 0 || rawItems.length > 40) {
-        return res.status(400).json({error: 'Provide between 1 and 40 flashcards.'});
+      if (rawItems.length === 0 || rawItems.length > 80) {
+        return res.status(400).json({error: 'Provide between 1 and 80 flashcards.'});
       }
 
       interface EnrichItemPayload {
@@ -430,7 +430,7 @@ async function createServer() {
         });
       }
 
-      if (isRateLimited(`fc-enrich:${getClientIp(req)}`, 30, 60_000)) {
+      if (isRateLimited(`fc-enrich:${getClientIp(req)}`, 60, 60_000)) {
         return res.status(429).json({error: 'RATE_LIMITED'});
       }
 

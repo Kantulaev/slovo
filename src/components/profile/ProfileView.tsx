@@ -143,11 +143,11 @@ export const ProfileView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Unified Profile Hub Segmented Bar (Overview · Fellowship · Updates · Settings) */}
+      {/* Unified Profile Hub Segmented Bar (Overview · Fellowship · Settings — Zero sideways scroll) */}
       <div
         role="tablist"
         aria-label="Profile sections"
-        className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#F3ECD9]/80 dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C] overflow-x-auto no-scrollbar"
+        className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#F3ECD9]/80 dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C]"
       >
         {SECTION_TABS.map(({id, label, icon: Icon, badge}) => {
           const active = profileSection === id;
@@ -163,14 +163,14 @@ export const ProfileView: React.FC = () => {
                 playTapSound();
                 setProfileSection(id);
               }}
-              className={`flex-1 min-w-[78px] flex items-center justify-center gap-1.5 py-2.5 px-2.5 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer ${
+              className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
                 active
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-[#FFFDF8] shadow-xs'
                   : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span className="truncate">{label}</span>
+              <span className="truncate max-w-full">{label}</span>
               {badge && badge > 0 ? (
                 <span
                   className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${

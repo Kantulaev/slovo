@@ -775,7 +775,7 @@ test('Context-aware Chinese Pinyin corpus covers all 66 books of CUV & CNV with 
   assert.equal(multiWithoutPinyin, '创世记 1:1 — 起初，神创造天地。');
 });
 
-import {parseFlashcardInput, hasRussianText} from './flashcardParser';
+import {parseFlashcardInput, parseFlashcardBatches, hasRussianText} from './flashcardParser';
 
 test('Smart flashcard parser handles any language pair and arbitrary pasted formats', () => {
   const sample = `
@@ -906,3 +906,76 @@ test('Flashcard enricher detects unstressed Russian words, lone Russian entries,
 
   assert.ok(['ru', 'en', 'zh'].includes(detectSystemUiLang()));
 });
+
+test('Multi-folder batch parser splits lessons automatically without misclassifying pairs', () => {
+  const bulk = `
+    Урок 1: Еда
+    Готовить 做饭
+    Помидор - 番茄
+
+    Урок 2 - Семья
+    Учиться 学习
+    Урок — lesson
+
+    Lesson 3: Tech
+    Информация
+    Библиотека — 图书馆
+  `;
+  const batches = parseFlashcardBatches(bulk);
+  assert.equal(batches.decks.length, 3);
+  assert.equal(batches.decks[0].deckName, 'Урок 1: Еда');
+  assert.equal(batches.decks[0].cards.length, 2);
+  assert.equal(batches.decks[1].deckName, 'Урок 2 - Семья');
+  assert.equal(batches.decks[1].cards.length, 2);
+  assert.equal(batches.decks[1].cards[1].front, 'Урок');
+  assert.equal(batches.decks[1].cards[1].back, 'lesson');
+  assert.equal(batches.decks[2].deckName, 'Lesson 3: Tech');
+  assert.equal(batches.decks[2].cards.length, 2);
+
+  // New invariant morphological Russian stress rules
+  assert.equal(
+    applyStressToSentence('информация библиотека логический нормальный'),
+    'информа́ция библиоте́ка логи́ческий норма́льный'
+  );
+});
+
+import {
+  matchesBibleBookQuery,
+  normalizeSearchField,
+  parseQuickBibleReference,
+  pickSearchTranslationOrder,
+} from './quickSearch';
+
+test('Quick search parses EN/RU/ZH Bible references, matches 66 books, and orders translations by script', () => {
+  const refEn = parseQuickBibleReference('John 3:16');
+  assert.equal(refEn?.book.id, 43);
+  assert.equal(refEn?.chapter, 3);
+  assert.equal(refEn?.verse, 16);
+
+  const refRu = parseQuickBibleReference('Ин 3:16');
+  assert.equal(refRu?.book.id, 43);
+  assert.equal(refRu?.chapter, 3);
+  assert.equal(refRu?.verse, 16);
+
+  const refZh = parseQuickBibleReference('约3:16');
+  assert.equal(refZh?.book.id, 43);
+  assert.equal(refZh?.chapter, 3);
+  assert.equal(refZh?.verse, 16);
+
+  const ref1Cor = parseQuickBibleReference('1 Кор 13');
+  assert.equal(ref1Cor?.book.id, 46);
+  assert.equal(ref1Cor?.chapter, 13);
+  assert.equal(ref1Cor?.verse, undefined);
+
+  assert.equal(parseQuickBibleReference('благодать'), null);
+
+  assert.equal(matchesBibleBookQuery(refZh!.book, '约'), true);
+  assert.equal(matchesBibleBookQuery(refZh!.book, 'Иоанна'), true);
+
+  assert.deepEqual(pickSearchTranslationOrder('благодать', 'SYNOD', 'NIV', 'CUV'), ['SYNOD', 'BTI']);
+  assert.deepEqual(pickSearchTranslationOrder('grace', 'BTI', 'ESV', ''), ['ESV', 'BSB']);
+  assert.deepEqual(pickSearchTranslationOrder('恩典', 'BTI', 'BSB', 'CNV'), ['CNV', 'CUV']);
+
+  assert.equal(normalizeSearchField('Гото́вить ёлка'), 'готовить елка');
+});
+

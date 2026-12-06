@@ -1,13 +1,13 @@
 {
-  "version": "848c02b24bf8",
-  "generatedAt": 1796314558,
+  "version": "9aa22ee73f94",
+  "generatedAt": 1796569194,
   "files": {
     "bible-map-index.json.gz": {
       "hash": "3a7294b4d1",
       "kb": 90.7
     },
     "bibles/BSB.json.gz": {
-      "hash": "0e49614c22",
+      "hash": "9ba0988f4d",
       "kb": 1287.3
     },
     "bibles/BTI.json.gz": {
@@ -21,6 +21,14 @@
     "bibles/CUV.json.gz": {
       "hash": "971771926e",
       "kb": 1265.2
+    },
+    "bibles/ESV.json.gz": {
+      "hash": "e2a114be99",
+      "kb": 1273.4
+    },
+    "bibles/NIV.json.gz": {
+      "hash": "7000181dcc",
+      "kb": 1290.4
     },
     "bibles/NRT.json.gz": {
       "hash": "35320843b0",
@@ -53,6 +61,10 @@
     "ru-nlp-index.json.gz": {
       "hash": "403181b7b7",
       "kb": 364.3
+    },
+    "ru-stress-dict.json.gz": {
+      "hash": "49a67a91ae",
+      "kb": 281.6
     },
     "ru-study-pack.json.gz": {
       "hash": "d8779cf706",

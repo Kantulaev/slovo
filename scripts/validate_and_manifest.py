@@ -31,6 +31,8 @@ REQUIRED_ASSET_FILES = {
     "bibles/BTI.json.gz",
     "bibles/CNV.json.gz",
     "bibles/CUV.json.gz",
+    "bibles/ESV.json.gz",
+    "bibles/NIV.json.gz",
     "bibles/NRT.json.gz",
     "bibles/SBLGNT.json.gz",
     "bibles/SYNOD.json.gz",
@@ -130,7 +132,7 @@ def main() -> None:
             ratio = stressed_words / max(1, sample_words)
             if ratio < 0.70:
                 errors.append(f"{rel}: low stress density ({ratio:.1%})")
-        elif code in ("BSB", "WLCa", "SBLGNT"):
+        elif code in ("BSB", "ESV", "NIV", "WLCa", "SBLGNT"):
             if not isinstance(data, list) or len(data) < 7000:
                 errors.append(f"{rel}: unexpected verse count")
         else:
