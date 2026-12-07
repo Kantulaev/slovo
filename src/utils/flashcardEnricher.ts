@@ -89,6 +89,7 @@ export function hasUnstressedRussianWord(text: string): boolean {
   for (const w of words) {
     if (w.includes(ACUTE)) continue;
     if (/[ёЁ]/.test(w)) continue;
+    if (w.length >= 2 && w === w.toUpperCase() && !/[а-яё]/.test(w)) continue;
     if (countRuVowels(w) >= 2) return true;
   }
   return false;
@@ -181,8 +182,9 @@ async function fetchWiktionaryRussianStressMap(wordsLower: string[]): Promise<Ma
       }
 
       for (const page of pages) {
-        const content = page.revisions?.[0]?.slots?.main?.['*'] ?? '';
-        if (!content) continue;
+        const rawContent = page.revisions?.[0]?.slots?.main?.['*'] ?? '';
+        if (!rawContent) continue;
+        const content = rawContent.replace(/&#(?:769|x0?301);/gi, ACUTE);
         const pageTitleLower = (page.title ?? '').toLowerCase();
         const candidateKeys = new Set<string>(titleToTarget.get(pageTitleLower) ?? []);
         if (pageTitleLower) candidateKeys.add(pageTitleLower);
@@ -276,6 +278,29 @@ async function fetchMyMemorySingle(text: string, sl: string, tl: string): Promis
   }
 }
 
+async function fetchGtxSingle(text: string, sl: string, tl: string): Promise<string> {
+  const clean = text.trim();
+  if (!clean || typeof fetch === 'undefined') return '';
+  const url =
+    `https://translate.googleapis.com/translate_a/single?client=gtx` +
+    `&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(clean)}`;
+  try {
+    const resp = await fetch(url, {signal: AbortSignal.timeout(7000)});
+    if (!resp.ok) return '';
+    const json = (await resp.json()) as unknown[];
+    if (!Array.isArray(json) || !Array.isArray(json[0])) return '';
+    const parts: string[] = [];
+    for (const seg of json[0] as unknown[]) {
+      if (Array.isArray(seg) && typeof seg[0] === 'string') {
+        parts.push(seg[0]);
+      }
+    }
+    return cleanTranslatedOutput(parts.join(''));
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Translates an array of unique strings via MyMemory numbered batch calls
  * (`(1) w1\n(2) w2...`) with persistent localStorage caching and automatic fallback.
@@ -358,6 +383,9 @@ async function translateBatchFree(
           let translated = parsed[k];
           if (!translated || translated.toLowerCase() === src.toLowerCase()) {
             translated = await fetchMyMemorySingle(src, sl, tl);
+          }
+          if (!translated || translated.toLowerCase() === src.toLowerCase()) {
+            translated = await fetchGtxSingle(src, sl, tl);
           }
           if (translated && translated.toLowerCase() !== src.toLowerCase()) {
             result.set(src, translated);
@@ -523,6 +551,7 @@ export async function enrichFlashcardDrafts<T extends FlashcardEnrichInput>(
         const toks = side.match(/[а-яА-ЯёЁ\u0301]+/g) ?? [];
         for (const t of toks) {
           if (t.includes(ACUTE) || /[ёЁ]/.test(t)) continue;
+          if (t.length >= 2 && t === t.toUpperCase() && !/[а-яё]/.test(t)) continue;
           const plain = stripStress(t).toLowerCase();
           if (countRuVowels(plain) >= 2) missingRuWords.push(plain);
         }

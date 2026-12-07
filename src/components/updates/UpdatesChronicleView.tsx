@@ -201,6 +201,93 @@ const DEFAULT_MANIFEST_FILES: ManifestFileEntry[] = [
 
 const CHRONICLE_RELEASES: ChronicleRelease[] = [
   {
+    id: 'release-8-latest',
+    editionNumber: '00. Новое',
+    version: 'v4.6',
+    periodRu: 'Свежие улучшения (декабрь 2026)',
+    periodEn: 'Recent Updates (December 2026)',
+    periodZh: '近期更新（2026年12月）',
+    category: 'bible',
+    headlineRu: 'Переводы Библии NIV и ESV, подпапки в карточках (962 слова), короткие ссылки и чистый мобильный дизайн',
+    headlineEn: 'NIV & ESV Bibles, Nested Flashcard Folders (962 Words), Short Share Codes & Mobile Polish',
+    headlineZh: '新增 NIV/ESV 译本、词卡多级文件夹（962 词）、短链接分享与移动端优化',
+    leadRu:
+      'Добавлены английские переводы NIV и ESV с именем Yahweh, упрощена верхняя панель Библии и уменьшены кнопки под стихами. В карточках появились вложенные папки, встроенный курс «小苹果第一册 УРОК 1–11», автоударения, перевод EN/ZH и короткие коды обмена.',
+    leadEn:
+      'Added NIV and ESV with Yahweh restored, streamlined the Bible header and verse actions for reading comfort, introduced nested flashcard folders with the preloaded 962-word Small Apple bundle, auto-stress + EN/ZH bridge translation, and short share codes.',
+    leadZh:
+      '新增恢复 Yahweh 圣名的 NIV 与 ESV 译本，精简圣经顶栏与经文操作按钮；词卡新增分级文件夹、内置《小苹果第一册 1–11 课》962 词、俄语重音/三语自动补全及短分享码。',
+    keyStatsRu: 'NIV & ESV + Yahweh · 962 готовых карточек · Короткие коды · Единый поиск 66 книг',
+    keyStatsEn: 'NIV & ESV + Yahweh · 962 default cards · Short share codes · Full 66-book search',
+    keyStatsZh: 'NIV/ESV 圣名还原 · 962 张内置词卡 · 短码分享 · 66 卷全文检索',
+    primaryCtaRu: 'Открыть Библию',
+    primaryCtaEn: 'Open Bible',
+    primaryCtaZh: '打开圣经',
+    primaryTab: 'reader',
+    highlights: [
+      {
+        id: 'latest-bible-readability',
+        code: '00.1',
+        category: 'bible',
+        titleRu: 'Библия: переводы NIV & ESV, компактные стихи и быстрый поиск',
+        titleEn: 'Bible: NIV & ESV Translations, Compact Verses & Global Search',
+        titleZh: '圣经：NIV 与 ESV 译本、紧凑排版与全局检索',
+        summaryRu:
+          'Во всех 66 книгах NIV и ESV восстановлено имя Yahweh. Убран лишний второй селектор русского текста, кнопки под стихами стали компактнее, а групповое копирование собирает каждый язык цельным абзацем с единой ссылкой.',
+        summaryEn:
+          'Restored Yahweh across all 66 books in NIV & ESV, removed duplicate Russian selector clutter, shrank per-verse action buttons, and grouped multi-verse copies cleanly by language.',
+        summaryZh: 'NIV/ESV 全书还原 Yahweh 圣名，精简重复译本选择器与经文底部按钮，并支持按语言分段合并复制。',
+        metricRu: 'NIV & ESV · Компактные стихи · Поиск EN/RU/ZH',
+        metricEn: 'NIV & ESV · Clean layout · EN/RU/ZH search',
+        metricZh: 'NIV & ESV · 紧凑阅读 · 三语检索',
+        actionLabelRu: 'Читать Библию',
+        actionLabelEn: 'Read Bible',
+        actionLabelZh: '前往阅读',
+        targetTab: 'reader',
+      },
+      {
+        id: 'latest-flashcards-folders',
+        code: '00.2',
+        category: 'course',
+        titleRu: 'Карточки: подпапки, встроенный курс (962 слова) и автоударения',
+        titleEn: 'Flashcards: Subfolders, Preloaded 962-Card Course & Auto-Stress',
+        titleZh: '词卡：多级子文件夹、内置 962 词课程与自动重音',
+        summaryRu:
+          'Общий набор «小苹果第一册单词合辑 УРОК 1~11» доступен всем пользователям сразу. Авторазделение сразу по нескольким урокам, автодобавление ударений и EN/ZH переводов даже по одному русскому слову, стабильная карточка без прыжков и короткие коды SLOVO-XXXXXX.',
+        summaryEn:
+          'Includes the preloaded 16-lesson Small Apple deck, batch multi-lesson folder splitting, offline + API Russian stress & EN/ZH bridge translation, jump-free card layout, and short SLOVO share codes.',
+        summaryZh: '全员内置《小苹果第一册 1–11 课》共 962 词，支持多课自动分夹、俄语重音与三语翻译自动补全及 SLOVO 短码分享。',
+        metricRu: '962 слова · Подпапки · Короткие ссылки',
+        metricEn: '962 cards · Subfolders · Short codes',
+        metricZh: '962 词 · 分级文件夹 · 短码分享',
+        actionLabelRu: 'Открыть карточки',
+        actionLabelEn: 'Open Flashcards',
+        actionLabelZh: '打开词卡',
+        targetTab: 'games',
+      },
+      {
+        id: 'latest-mobile-ux',
+        code: '00.3',
+        category: 'architecture',
+        titleRu: 'Мобильный дизайн, раздел Игры и подсказка о звуке',
+        titleEn: 'Mobile Layout, Streamlined Games Hub & Silent-Mode Audio Hint',
+        titleZh: '移动端适配、极简游戏页与静音提示',
+        summaryRu:
+          'Стартовый экран сразу открывает Библию, раздел Игр начинается прямо с тренажёров без лишних баннеров, убрана скрытая боковая прокрутка на телефонах, а при выключенном звуке в браузере появляется аккуратное уведомление.',
+        summaryEn:
+          'Bible opens by default, Games start cleanly at the top without clutter, horizontal mobile overflow is eliminated, and silent/muted audio triggers a gentle toast reminder.',
+        summaryZh: '默认直达圣经阅读，游戏页顶部直达训练模块，消除手机端横向溢出，并增加静音/无声提醒。',
+        metricRu: 'Адаптация iOS/Android · Без прокрутки · Быстрая загрузка',
+        metricEn: 'iOS/Android polish · Zero overflow · Fast load',
+        metricZh: 'iOS/Android 适配 · 无横向滚动 · 极速加载',
+        actionLabelRu: 'Перейти к играм',
+        actionLabelEn: 'Open Games',
+        actionLabelZh: '进入游戏',
+        targetTab: 'games',
+      },
+    ],
+  },
+  {
     id: 'release-7-nlp',
     editionNumber: '01. Выпуск VII',
     version: 'v4.5',
@@ -864,6 +951,13 @@ const ALL_TIME_TIMELINE_POINTS: Array<{
     ru: 'Единый пайплайн-валидатор ассетов (validate_and_manifest.py), криптографический manifest.json и генеральная чистка кода',
     en: 'Unified asset validator (validate_and_manifest.py), cryptographic manifest.json & complete dead-code cleanup',
     zh: '统一资产校验器 (validate_and_manifest.py)、manifest.json 哈希清单与全项目代码精简',
+  },
+  {
+    num: '21',
+    category: 'bible',
+    ru: 'v4.6: Библия NIV и ESV с именем Yahweh, компактный мобильный дизайн, подпапки карточек, 962 слова курса 小苹果 и короткие коды обмена',
+    en: 'v4.6: NIV & ESV Bibles with Yahweh restored, compact mobile layout, nested flashcard folders, 962-word Small Apple deck & short share codes',
+    zh: 'v4.6：新增 NIV/ESV 译本（还原 Yahweh 圣名）、移动端紧凑排版、词卡多级文件夹、962 词内置课程与短码分享',
   },
 ];
 

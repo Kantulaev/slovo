@@ -39,6 +39,8 @@ import {
   sanitizeAppSettings,
   writeCachedSettingsSync,
 } from '../utils/settingsStorage';
+import {ensureDefaultFlashcardBundleSeeded, isUntouchedBuiltInCard} from '../utils/defaultFlashcardBundle';
+import {cardMatchesDeckSelection} from '../utils/flashcardFolders';
 import {db, loadStoredProfile, loadStoredSettings, saveStoredProfile, saveStoredSettings} from '../db/dexieDb';
 import {
   applyStreakActivity,
@@ -458,6 +460,19 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       setSrsCards(cards);
       setCustomFlashcards(customCards.sort((a, b) => b.createdAt - a.createdAt));
 
+      void ensureDefaultFlashcardBundleSeeded(customCards, async (toPersist) => {
+        await db.customFlashcards.bulkPut(toPersist).catch(() => {});
+      }).then((seededList) => {
+        if (seededList) {
+          setCustomFlashcards((prev) => {
+            const merged = new Map<string, CustomFlashcard>();
+            for (const item of seededList) merged.set(item.id, item);
+            for (const item of prev) merged.set(item.id, item);
+            return Array.from(merged.values()).sort((a, b) => b.createdAt - a.createdAt);
+          });
+        }
+      });
+
       const statMap = {} as Record<MiniGameId, GameStat>;
       for (const st of stats) statMap[st.gameId] = st;
       setGameStats(statMap);
@@ -636,17 +651,18 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           }
           const toPushCloud: CustomFlashcard[] = [];
           for (const lc of localCards) {
-            const pairKey = `${lc.front.toLowerCase()}::${lc.back.toLowerCase()}`;
+            const pairKey = `${(lc.deckName ?? '').toLowerCase()}::${lc.front.toLowerCase()}::${lc.back.toLowerCase()}`;
             const existingCloud = byId.get(lc.id);
+            const pushAllowed = !isUntouchedBuiltInCard(lc);
             if (existingCloud) {
               if (lc.updatedAt > existingCloud.updatedAt) {
                 byId.set(lc.id, lc);
-                toPushCloud.push(lc);
+                if (pushAllowed) toPushCloud.push(lc);
               }
             } else if (!byPair.has(pairKey)) {
               byId.set(lc.id, lc);
               byPair.add(pairKey);
-              toPushCloud.push(lc);
+              if (pushAllowed) toPushCloud.push(lc);
             }
           }
           const mergedCustom = Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
@@ -1801,7 +1817,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           back,
           thirdLang: d.thirdLang?.trim() ? d.thirdLang.trim().slice(0, 300) : undefined,
           note: d.note?.trim() ? d.note.trim().slice(0, 300) : undefined,
-          deckName: d.deckName?.trim() ? d.deckName.trim().slice(0, 80) : undefined,
+          deckName: d.deckName?.trim() ? d.deckName.trim().slice(0, 140) : undefined,
           correctCount: 0,
           reviewCount: 0,
           mastered: false,
@@ -1846,7 +1862,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             deckName:
               patch.deckName !== undefined
                 ? patch.deckName.trim()
-                  ? patch.deckName.trim().slice(0, 80)
+                  ? patch.deckName.trim().slice(0, 140)
                   : undefined
                 : c.deckName,
             mastered: patch.mastered !== undefined ? patch.mastered : c.mastered,
@@ -1905,7 +1921,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             deckName:
               patch.deckName !== undefined
                 ? patch.deckName.trim()
-                  ? patch.deckName.trim().slice(0, 80)
+                  ? patch.deckName.trim().slice(0, 140)
                   : undefined
                 : c.deckName,
             mastered: patch.mastered !== undefined ? patch.mastered : c.mastered,
@@ -1973,6 +1989,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     (deckName?: string) => {
       const toDelete = deckName
         ? customFlashcards.filter((c) => {
+            if (deckName.startsWith('FOLDER:')) {
+              return cardMatchesDeckSelection(c, deckName);
+            }
             const cleanDeck = c.deckName?.trim() || '';
             if (deckName === '__DEFAULT__' || deckName === 'Общая колода') {
               return !cleanDeck || cleanDeck === 'Общая колода';

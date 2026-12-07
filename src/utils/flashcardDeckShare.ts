@@ -1,5 +1,6 @@
 import {deflateSync, inflateSync, strFromU8, strToU8} from 'fflate';
 import {CustomFlashcard} from '../types';
+import {joinDeckPath, splitDeckPath} from './flashcardFolders';
 
 export interface PortableFlashcardItem {
   front: string;
@@ -15,7 +16,73 @@ export interface PortableDeckFile {
   cards: PortableFlashcardItem[];
 }
 
+export interface PortableDeckBundleSubdeck {
+  name: string;
+  cards: PortableFlashcardItem[];
+}
+
+export interface PortableDeckBundle {
+  slovoBundle: 2;
+  name: string;
+  exportedAt: string;
+  decks: PortableDeckBundleSubdeck[];
+}
+
+export type AnyPortableSharePayload = PortableDeckFile | PortableDeckBundle;
+
 export const DEFAULT_DECK_KEY = '__DEFAULT__';
+
+export function isPortableDeckBundle(p: AnyPortableSharePayload): p is PortableDeckBundle {
+  return (p as PortableDeckBundle).slovoBundle === 2 && Array.isArray((p as PortableDeckBundle).decks);
+}
+
+export function countPortableCards(p: AnyPortableSharePayload): number {
+  if (isPortableDeckBundle(p)) {
+    return p.decks.reduce((sum, d) => sum + d.cards.length, 0);
+  }
+  return p.cards.length;
+}
+
+export function flattenPortableToCardDrafts(
+  payload: AnyPortableSharePayload,
+  overrideFolderName?: string
+): Array<{front: string; back: string; thirdLang?: string; note?: string; deckName?: string}> {
+  if (isPortableDeckBundle(payload)) {
+    const parent = (overrideFolderName?.trim() || payload.name).slice(0, 64);
+    const out: Array<{
+      front: string;
+      back: string;
+      thirdLang?: string;
+      note?: string;
+      deckName?: string;
+    }> = [];
+    for (const sub of payload.decks) {
+      const deckName =
+        payload.decks.length === 1 && !overrideFolderName
+          ? sub.name.slice(0, 140)
+          : joinDeckPath(parent, sub.name);
+      for (const c of sub.cards) {
+        out.push({
+          front: c.front,
+          back: c.back,
+          thirdLang: c.thirdLang,
+          note: c.note,
+          deckName,
+        });
+      }
+    }
+    return out;
+  }
+
+  const cleanDeck = (overrideFolderName?.trim() || payload.name).slice(0, 140);
+  return payload.cards.map((c) => ({
+    front: c.front,
+    back: c.back,
+    thirdLang: c.thirdLang,
+    note: c.note,
+    deckName: cleanDeck,
+  }));
+}
 
 function bytesToBase64Url(bytes: Uint8Array): string {
   let bin = '';
@@ -36,6 +103,22 @@ function base64UrlToBytes(b64u: string): Uint8Array {
   return bytes;
 }
 
+function mapPortableCards(
+  cards: Array<Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note'>>
+): PortableFlashcardItem[] {
+  return cards
+    .filter((c) => c.front.trim() && c.back.trim())
+    .map((c) => {
+      const item: PortableFlashcardItem = {
+        front: c.front.trim(),
+        back: c.back.trim(),
+      };
+      if (c.thirdLang?.trim()) item.thirdLang = c.thirdLang.trim();
+      if (c.note?.trim()) item.note = c.note.trim();
+      return item;
+    });
+}
+
 export function buildPortableDeckPayload(
   deckName: string,
   cards: Array<Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note'>>
@@ -44,36 +127,57 @@ export function buildPortableDeckPayload(
     slovoDeck: 1,
     name: deckName.trim() || 'SLOVO Deck',
     exportedAt: new Date().toISOString(),
-    cards: cards
-      .filter((c) => c.front.trim() && c.back.trim())
-      .map((c) => {
-        const item: PortableFlashcardItem = {
-          front: c.front.trim(),
-          back: c.back.trim(),
-        };
-        if (c.thirdLang?.trim()) item.thirdLang = c.thirdLang.trim();
-        if (c.note?.trim()) item.note = c.note.trim();
-        return item;
-      }),
+    cards: mapPortableCards(cards),
+  };
+}
+
+export function buildPortableFolderBundlePayload(
+  folderName: string,
+  subdecks: Array<{
+    name: string;
+    cards: Array<Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note'>>;
+  }>
+): PortableDeckBundle {
+  return {
+    slovoBundle: 2,
+    name: folderName.trim() || 'SLOVO Folder',
+    exportedAt: new Date().toISOString(),
+    decks: subdecks
+      .map((s) => ({
+        name: splitDeckPath(s.name).child || s.name.trim() || 'Lesson',
+        cards: mapPortableCards(s.cards),
+      }))
+      .filter((s) => s.cards.length > 0),
   };
 }
 
 /**
- * Encodes a deck into a compact compressed share code (`SLOVO1:<base64url>`).
+ * Encodes a single deck (`SLOVO1:...`) or multi-subfolder bundle (`SLOVO2:...`) into compressed text.
  */
+export function encodeSharePayloadToken(payload: AnyPortableSharePayload): string {
+  const jsonBytes = strToU8(JSON.stringify(payload));
+  const compressed = deflateSync(jsonBytes, {level: 9});
+  const prefix = isPortableDeckBundle(payload) ? 'SLOVO2:' : 'SLOVO1:';
+  return `${prefix}${bytesToBase64Url(compressed)}`;
+}
+
 export function encodeDeckShareCode(
   deckName: string,
   cards: Array<Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note'>>
 ): string {
-  const payload = buildPortableDeckPayload(deckName, cards);
-  const jsonBytes = strToU8(JSON.stringify(payload));
-  const compressed = deflateSync(jsonBytes, {level: 6});
-  return `SLOVO1:${bytesToBase64Url(compressed)}`;
+  return encodeSharePayloadToken(buildPortableDeckPayload(deckName, cards));
 }
 
-/**
- * Builds a shareable URL that recipients can open directly in SLOVO to add the deck.
- */
+export function buildShortShareUrl(shortCode: string, origin?: string): string {
+  const base =
+    origin || (typeof window !== 'undefined' ? window.location.origin : 'https://slovo.app');
+  return `${base}/?s=${shortCode.trim().toUpperCase()}`;
+}
+
+export function buildShortShareCode(shortCode: string): string {
+  return `SLOVO-${shortCode.trim().toUpperCase()}`;
+}
+
 export function buildDeckShareUrl(
   deckName: string,
   cards: Array<Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note'>>,
@@ -86,16 +190,38 @@ export function buildDeckShareUrl(
 }
 
 /**
- * Decodes a shared deck from:
- * - Full share URL (`https://.../?tab=cards&deck=SLOVO1:...`)
- * - Compact share code (`SLOVO1:<base64url>` or raw `<base64url>`)
- * - Raw `.json` deck file contents (`{ slovoDeck: 1, name, cards: [...] }`)
+ * Extracts a short 5-12 char Firestore share code from:
+ * - `https://.../?s=K7M3P9`
+ * - `SLOVO-K7M3P9`
+ * - `K7M3P9`
  */
-export function decodeSharedDeckInput(rawInput: string): PortableDeckFile | null {
+export function extractShortDeckCode(rawInput: string): string | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  if (/^https?:\/\//i.test(trimmed) || /(?:^|[?&])s=/i.test(trimmed)) {
+    const m = /(?:^|[?&])s=([A-Za-z0-9]{5,12})(?:[&#\s]|$)/.exec(trimmed);
+    if (m) return m[1].toUpperCase();
+  }
+
+  const slovoCodeMatch = /^SLOVO-([A-Za-z0-9]{5,12})$/i.exec(trimmed);
+  if (slovoCodeMatch) return slovoCodeMatch[1].toUpperCase();
+
+  if (/^[A-Za-z0-9]{5,10}$/.test(trimmed) && !trimmed.startsWith('SLOVO')) {
+    return trimmed.toUpperCase();
+  }
+
+  return null;
+}
+
+/**
+ * Decodes compressed string (`payloadZ` from Firestore or local `SLOVO1:` / `SLOVO2:` / JSON).
+ */
+export function decodeSharedDeckInput(rawInput: string): AnyPortableSharePayload | null {
   let trimmed = rawInput.trim();
   if (!trimmed) return null;
 
-  // 1. Extract ?deck= param if user pasted a full URL
+  // 1. Extract ?deck= param if user pasted a legacy URL
   if (/^https?:\/\//i.test(trimmed) || trimmed.includes('deck=')) {
     try {
       const urlObj = /^https?:\/\//i.test(trimmed)
@@ -113,14 +239,17 @@ export function decodeSharedDeckInput(rawInput: string): PortableDeckFile | null
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     try {
       const parsed = JSON.parse(trimmed);
-      return normalizeParsedDeck(parsed);
+      return normalizeParsedPayload(parsed);
     } catch {
       return null;
     }
   }
 
-  // 3. Try compressed SLOVO1:... token or raw compressed base64url
-  const token = trimmed.startsWith('SLOVO1:') ? trimmed.slice('SLOVO1:'.length).trim() : trimmed;
+  // 3. Try compressed SLOVO2:... or SLOVO1:... token or raw compressed base64url
+  let token = trimmed;
+  if (token.startsWith('SLOVO2:')) token = token.slice('SLOVO2:'.length).trim();
+  else if (token.startsWith('SLOVO1:')) token = token.slice('SLOVO1:'.length).trim();
+
   try {
     const bytes = base64UrlToBytes(token);
     let jsonStr: string;
@@ -130,13 +259,29 @@ export function decodeSharedDeckInput(rawInput: string): PortableDeckFile | null
       jsonStr = strFromU8(bytes);
     }
     const parsed = JSON.parse(jsonStr);
-    return normalizeParsedDeck(parsed);
+    return normalizeParsedPayload(parsed);
   } catch {
     return null;
   }
 }
 
-function normalizeParsedDeck(parsed: unknown): PortableDeckFile | null {
+export function encodePayloadToBase64Z(payload: AnyPortableSharePayload): string {
+  const jsonBytes = strToU8(JSON.stringify(payload));
+  const compressed = deflateSync(jsonBytes, {level: 9});
+  return bytesToBase64Url(compressed);
+}
+
+export function decodeBase64ZPayload(base64Z: string): AnyPortableSharePayload | null {
+  try {
+    const bytes = base64UrlToBytes(base64Z);
+    const jsonStr = strFromU8(inflateSync(bytes));
+    return normalizeParsedPayload(JSON.parse(jsonStr));
+  } catch {
+    return null;
+  }
+}
+
+function normalizeParsedPayload(parsed: unknown): AnyPortableSharePayload | null {
   if (Array.isArray(parsed)) {
     const cards = parsed
       .map(normalizeCardItem)
@@ -151,6 +296,35 @@ function normalizeParsedDeck(parsed: unknown): PortableDeckFile | null {
   }
   if (!parsed || typeof parsed !== 'object') return null;
   const obj = parsed as Record<string, unknown>;
+
+  // Multi-subfolder bundle (slovoBundle === 2 or parentFolder + decks)
+  if (Array.isArray(obj.decks)) {
+    const rawDecks = obj.decks as Array<Record<string, unknown>>;
+    const decks: PortableDeckBundleSubdeck[] = [];
+    for (const d of rawDecks) {
+      if (!d || typeof d !== 'object') continue;
+      const dName = typeof d.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 68) : 'Lesson';
+      const rawCards = Array.isArray(d.cards) ? d.cards : [];
+      const cards = rawCards
+        .map(normalizeCardItem)
+        .filter((c): c is PortableFlashcardItem => c !== null);
+      if (cards.length > 0) decks.push({name: dName, cards});
+    }
+    if (decks.length === 0) return null;
+    const rawName =
+      (typeof obj.name === 'string' && obj.name.trim()) ||
+      (typeof obj.parentFolder === 'string' && obj.parentFolder.trim()) ||
+      'Shared Folder';
+    return {
+      slovoBundle: 2,
+      name: rawName.slice(0, 68),
+      exportedAt:
+        typeof obj.exportedAt === 'string' ? obj.exportedAt : new Date().toISOString(),
+      decks,
+    };
+  }
+
+  // Single deck (slovoDeck === 1)
   const rawCards = Array.isArray(obj.cards) ? obj.cards : [];
   const cards = rawCards
     .map(normalizeCardItem)
@@ -187,12 +361,25 @@ export function triggerDeckJsonDownload(
   deckName: string,
   cards: Array<Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note'>>
 ): void {
+  triggerPayloadJsonDownload(deckName, buildPortableDeckPayload(deckName, cards));
+}
+
+export function triggerBundleJsonDownload(
+  folderName: string,
+  subdecks: Array<{
+    name: string;
+    cards: Array<Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note'>>;
+  }>
+): void {
+  triggerPayloadJsonDownload(folderName, buildPortableFolderBundlePayload(folderName, subdecks));
+}
+
+function triggerPayloadJsonDownload(fileTitle: string, payload: AnyPortableSharePayload): void {
   if (typeof document === 'undefined') return;
-  const payload = buildPortableDeckPayload(deckName, cards);
   const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
   const url = URL.createObjectURL(blob);
   const safeSlug =
-    deckName
+    fileTitle
       .toLowerCase()
       .replace(/[^a-z0-9а-яё\u4e00-\u9fff_-]+/gi, '-')
       .replace(/^-+|-+$/g, '')

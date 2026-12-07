@@ -1,0 +1,2466 @@
+Render Start 
+14:24:24.655
+Backend
+Log
+ CONNECTED 
+14:24:25.267
+Backend
+Log
+ Starting build...
+  $ vite build
+  (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+    - `__dirname` (vite.config.ts:97:40). Use `import.meta.dirname` instead
+  Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+  vite v8.4.0 building client environment for production...
+  transforming...
+  ✓ 2619 modules transformed.
+  rendering chunks...
+  computing gzip size...
+  dist/manifest.webmanifest                          0.63 kB
+  dist/index.html                                    8.72 kB │ gzip:   2.73 kB
+  dist/assets/vendor-map-DbsRudY5.css               15.18 kB │ gzip:   6.37 kB
+  dist/assets/index-BLGqkQrv.css                   135.95 kB │ gzip:  23.88 kB
+  dist/assets/rolldown-runtime-BLXQ4ufn.js           0.77 kB │ gzip:   0.44 kB
+  dist/assets/workbox-window.prod.es5-Bd17z0YL.js    5.65 kB │ gzip:   2.20 kB
+  dist/assets/ShadowingStudioModal-DMGTtL8W.js      13.76 kB │ gzip:   4.29 kB
+  dist/assets/FriendsView-CELa4X0V.js               15.24 kB │ gzip:   3.82 kB
+  dist/assets/OfflineManagerModal-BNYXjhPi.js       15.37 kB │ gzip:   4.28 kB
+  dist/assets/GameHubView-B7iYbgcd.js               17.55 kB │ gzip:   5.83 kB
+  dist/assets/bollsApi-DE1zc1Te.js                  21.11 kB │ gzip:   7.69 kB
+  dist/assets/VerseCardModal-D2n8EHCo.js            23.57 kB │ gzip:   9.00 kB
+  dist/assets/SettingsView-XUf1oXhl.js              23.60 kB │ gzip:   6.85 kB
+  dist/assets/russianPhonetics-CRE7Mp_f.js          24.70 kB │ gzip:   8.23 kB
+  dist/assets/BibleMapView-DVDGgrhQ.js              36.43 kB │ gzip:  10.69 kB
+  dist/assets/vendor-icons-e0tUSFbR.js              40.83 kB │ gzip:  13.98 kB
+  dist/assets/advancedGamesData-B5eqAJXu.js         62.81 kB │ gzip:  21.80 kB
+  dist/assets/UpdatesChronicleView-BIUDYxME.js      74.11 kB │ gzip:  25.73 kB
+  dist/assets/ProfileView-BWMLhLSt.js               92.72 kB │ gzip:  24.51 kB
+  dist/assets/CustomFlashcardsGame-BIUv1-xu.js      94.20 kB │ gzip:  25.21 kB
+  dist/assets/vendor-offline-DCMxmRV4.js           108.98 kB │ gzip:  36.69 kB
+  dist/assets/vendor-map-Dp6eAmB1.js               148.70 kB │ gzip:  43.25 kB
+  dist/assets/vendor-motion-D7Eogqcp.js            149.97 kB │ gzip:  50.28 kB
+  dist/assets/ParallelBibleView-BLkqEeCX.js        151.81 kB │ gzip:  44.19 kB
+  dist/assets/vendor-react-B4WvYZJm.js             210.26 kB │ gzip:  65.61 kB
+  dist/assets/AppContext-lBqZisGs.js               280.54 kB │ gzip:  89.29 kB
+  dist/assets/index-DhSjdaf2.js                    345.53 kB │ gzip:  96.84 kB
+  dist/assets/vendor-avatar-JtWnXG0l.js            637.61 kB │ gzip: 227.33 kB
+  dist/assets/vendor-firebase-CQiJqqJy.js          698.74 kB │ gzip: 209.77 kB
+  
+  [plugin builtin:vite-reporter] 
+  (!) Some chunks are larger than 500 kB after minification. Consider:
+  - Using dynamic import() to code-split the application
+  - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+  - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:1597:18 ]
+        │
+   1597 │         if (e >= 0n) t = Number(e / 1000000000n), n = Number(e % 1000000000n); else {
+        │                  ─┬  
+        │                   ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:1597:37 ]
+        │
+   1597 │         if (e >= 0n) t = Number(e / 1000000000n), n = Number(e % 1000000000n); else {
+        │                                     ─────┬─────  
+        │                                          ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:1597:66 ]
+        │
+   1597 │         if (e >= 0n) t = Number(e / 1000000000n), n = Number(e % 1000000000n); else {
+        │                                                                  ─────┬─────  
+        │                                                                       ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:1598:27 ]
+        │
+   1598 │             const r = e % 1000000000n;
+        │                           ─────┬─────  
+        │                                ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:1599:13 ]
+        │
+   1599 │             0n === r ? (t = Number(e / 1000000000n), n = 0) : (t = Number(e / 1000000000n - 1n),
+        │             ─┬  
+        │              ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:1599:40 ]
+        │
+   1599 │             0n === r ? (t = Number(e / 1000000000n), n = 0) : (t = Number(e / 1000000000n - 1n),
+        │                                        ─────┬─────  
+        │                                             ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:1599:79 ]
+        │
+   1599 │             0n === r ? (t = Number(e / 1000000000n), n = 0) : (t = Number(e / 1000000000n - 1n),
+        │                                                                               ─────┬─────  
+        │                                                                                    ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:1599:93 ]
+        │
+   1599 │             0n === r ? (t = Number(e / 1000000000n), n = 0) : (t = Number(e / 1000000000n - 1n),
+        │                                                                                             ─┬  
+        │                                                                                              ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:1600:28 ]
+        │
+   1600 │             n = Number(r + 1000000000n));
+        │                            ─────┬─────  
+        │                                 ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:1655:19 ]
+        │
+   1655 │         const e = 1000000000n * BigInt(this.seconds) + BigInt(this.nanoseconds);
+        │                   ─────┬─────  
+        │                        ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2071:37 ]
+        │
+   2071 │         this.exponent = 0, this.i = 0n, this.o = 0n,
+        │                                     ─┬  
+        │                                      ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2071:50 ]
+        │
+   2071 │         this.exponent = 0, this.i = 0n, this.o = 0n,
+        │                                                  ─┬  
+        │                                                   ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2075:36 ]
+        │
+   2075 │         this.u = new Array(4).fill(0n), this.l = new Array(6).fill(0n), this.h = new Array(6).fill(0n),
+        │                                    ─┬  
+        │                                     ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2075:68 ]
+        │
+   2075 │         this.u = new Array(4).fill(0n), this.l = new Array(6).fill(0n), this.h = new Array(6).fill(0n),
+        │                                                                    ─┬  
+        │                                                                     ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2075:100 ]
+        │
+   2075 │         this.u = new Array(4).fill(0n), this.l = new Array(6).fill(0n), this.h = new Array(6).fill(0n),
+        │                                                                                                    ─┬  
+        │                                                                                                     ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2076:36 ]
+        │
+   2076 │         this.T = new Array(6).fill(0n), this.P = new Array(12).fill(0n);
+        │                                    ─┬  
+        │                                     ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2076:69 ]
+        │
+   2076 │         this.T = new Array(6).fill(0n), this.P = new Array(12).fill(0n);
+        │                                                                     ─┬  
+        │                                                                      ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2084:37 ]
+        │
+   2084 │         this.exponent = 0, this.i = 0n, this.o = 0n;
+        │                                     ─┬  
+        │                                      ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2084:50 ]
+        │
+   2084 │         this.exponent = 0, this.i = 0n, this.o = 0n;
+        │                                                  ─┬  
+        │                                                   ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2099:44 ]
+        │
+   2099 │         for (let e = 0; e < 6; e++) t[e] = 0n;
+        │                                            ─┬  
+        │                                             ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2117:33 ]
+        │
+   2117 │         t[0] |= BigInt(e[r]) << 32n, this.C(t);
+        │                                 ─┬─  
+        │                                  ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2126:28 ]
+        │
+   2126 │             let r = e[n] % 10n;
+        │                            ─┬─  
+        │                             ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2127:27 ]
+        │
+   2127 │             e[n] = e[n] / 10n, n + 1 < t && (e[n + 1] += r << 32n);
+        │                           ─┬─  
+        │                            ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2127:63 ]
+        │
+   2127 │             e[n] = e[n] / 10n, n + 1 < t && (e[n + 1] += r << 32n);
+        │                                                               ─┬─  
+        │                                                                ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2134:48 ]
+        │
+   2134 │         for (let t = 0; t < e.length; t++) if (0n != e[t]) return false;
+        │                                                ─┬  
+        │                                                 ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2154:25 ]
+        │
+   2154 │         let n = t[0] << 31n | t[1] >> 1n, r = Number(n) / __PRIVATE_QuadrupleBuilder.F;
+        │                         ─┬─  
+        │                          ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2154:39 ]
+        │
+   2154 │         let n = t[0] << 31n | t[1] >> 1n, r = Number(n) / __PRIVATE_QuadrupleBuilder.F;
+        │                                       ─┬  
+        │                                        ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2187:27 ]
+        │
+   2187 │         this.i = (i[0] << 32n) + i[1] & 0xffffffffffffffffn, this.o = (i[2] << 32n) + i[3] & 0xffffffffffffffffn));
+        │                           ─┬─  
+        │                            ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2187:41 ]
+        │
+   2187 │         this.i = (i[0] << 32n) + i[1] & 0xffffffffffffffffn, this.o = (i[2] << 32n) + i[3] & 0xffffffffffffffffn));
+        │                                         ─────────┬─────────  
+        │                                                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2187:80 ]
+        │
+   2187 │         this.i = (i[0] << 32n) + i[1] & 0xffffffffffffffffn, this.o = (i[2] << 32n) + i[3] & 0xffffffffffffffffn));
+        │                                                                                ─┬─  
+        │                                                                                 ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2187:94 ]
+        │
+   2187 │         this.i = (i[0] << 32n) + i[1] & 0xffffffffffffffffn, this.o = (i[2] << 32n) + i[3] & 0xffffffffffffffffn));
+        │                                                                                              ─────────┬─────────  
+        │                                                                                                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2238:51 ]
+        │
+   2238 │         for (let e = 0; e < n.length; e++) n[e] = 0n;
+        │                                                   ─┬  
+        │                                                    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2246:80 ]
+        │
+   2246 │             n[t + e + 1] = n[t + e + 1] + (r & __PRIVATE_QuadrupleBuilder.X) & 0xffffffffffffffffn,
+        │                                                                                ─────────┬─────────  
+        │                                                                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2247:41 ]
+        │
+   2247 │             n[t + e] = n[t + e] + (r >> 32n) & 0xffffffffffffffffn;
+        │                                         ─┬─  
+        │                                          ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2247:48 ]
+        │
+   2247 │             n[t + e] = n[t + e] + (r >> 32n) & 0xffffffffffffffffn;
+        │                                                ─────────┬─────────  
+        │                                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2250:78 ]
+        │
+   2250 │                 for (let e = 11; e >= 1; e--) n[e - 1] = n[e - 1] + (n[e] >> 32n) & 0xffffffffffffffffn,
+        │                                                                              ─┬─  
+        │                                                                               ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2250:85 ]
+        │
+   2250 │                 for (let e = 11; e >= 1; e--) n[e - 1] = n[e - 1] + (n[e] >> 32n) & 0xffffffffffffffffn,
+        │                                                                                     ─────────┬─────────  
+        │                                                                                              ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2270:20 ]
+        │
+   2270 │         if (e[0] < 0x19999999n) return true;
+        │                    ─────┬─────  
+        │                         ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2271:20 ]
+        │
+   2271 │         if (e[0] > 0x19999999n) return false;
+        │                    ─────┬─────  
+        │                         ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2278:24 ]
+        │
+   2278 │             if (e[t] < 0x99999999n) return true;
+        │                        ─────┬─────  
+        │                             ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2279:24 ]
+        │
+   2279 │             if (e[t] > 0x99999999n) return false;
+        │                        ─────┬─────  
+        │                             ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2291:51 ]
+        │
+   2291 │         for (let e = 0; e < n.length; e++) n[e] = 0n;
+        │                                                   ─┬  
+        │                                                    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2300:80 ]
+        │
+   2300 │             n[s + t + 1] = n[s + t + 1] + (i & __PRIVATE_QuadrupleBuilder.X) & 0xffffffffffffffffn,
+        │                                                                                ─────────┬─────────  
+        │                                                                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2301:41 ]
+        │
+   2301 │             n[s + t] = n[s + t] + (i >> 32n) & 0xffffffffffffffffn;
+        │                                         ─┬─  
+        │                                          ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2301:48 ]
+        │
+   2301 │             n[s + t] = n[s + t] + (i >> 32n) & 0xffffffffffffffffn;
+        │                                                ─────────┬─────────  
+        │                                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2304:78 ]
+        │
+   2304 │                 for (let e = 11; e >= 1; e--) n[e - 1] = n[e - 1] + (n[e] >> 32n) & 0xffffffffffffffffn,
+        │                                                                              ─┬─  
+        │                                                                               ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2304:85 ]
+        │
+   2304 │                 for (let e = 11; e >= 1; e--) n[e - 1] = n[e - 1] + (n[e] >> 32n) & 0xffffffffffffffffn,
+        │                                                                                     ─────────┬─────────  
+        │                                                                                              ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2311:55 ]
+        │
+   2311 │         e[0] &= __PRIVATE_QuadrupleBuilder.X, e[t] *= 10n;
+        │                                                       ─┬─  
+        │                                                        ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2312:49 ]
+        │
+   2312 │         for (let n = t - 1; n >= 0; n--) e[n] = 10n * e[n] + (e[n + 1] >> 32n) & 0xffffffffffffffffn,
+        │                                                 ─┬─  
+        │                                                  ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2312:75 ]
+        │
+   2312 │         for (let n = t - 1; n >= 0; n--) e[n] = 10n * e[n] + (e[n + 1] >> 32n) & 0xffffffffffffffffn,
+        │                                                                           ─┬─  
+        │                                                                            ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2312:82 ]
+        │
+   2312 │         for (let n = t - 1; n >= 0; n--) e[n] = 10n * e[n] + (e[n + 1] >> 32n) & 0xffffffffffffffffn,
+        │                                                                                  ─────────┬─────────  
+        │                                                                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2348:30 ]
+        │
+   2348 │         return this.re(e, 5, 100n), // to compensate possible inaccuracy
+        │                              ──┬─  
+        │                                ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2349:23 ]
+        │
+   2349 │         this.re(e, 4, 0x80000000n), 0n != (e[0] & __PRIVATE_QuadrupleBuilder.ie << 1n) ? (
+        │                       ─────┬─────  
+        │                            ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2349:37 ]
+        │
+   2349 │         this.re(e, 4, 0x80000000n), 0n != (e[0] & __PRIVATE_QuadrupleBuilder.ie << 1n) ? (
+        │                                     ─┬  
+        │                                      ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2349:84 ]
+        │
+   2349 │         this.re(e, 4, 0x80000000n), 0n != (e[0] & __PRIVATE_QuadrupleBuilder.ie << 1n) ? (
+        │                                                                                    ─┬  
+        │                                                                                     ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2361:25 ]
+        │
+   2361 │         t[1] = (e[0] << 32n) + e[1], t[2] = (e[2] << 32n) + e[3], t[3] = (e[4] << 32n) + e[5];
+        │                         ─┬─  
+        │                          ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2361:54 ]
+        │
+   2361 │         t[1] = (e[0] << 32n) + e[1], t[2] = (e[2] << 32n) + e[3], t[3] = (e[4] << 32n) + e[5];
+        │                                                      ─┬─  
+        │                                                       ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2361:83 ]
+        │
+   2361 │         t[1] = (e[0] << 32n) + e[1], t[2] = (e[2] << 32n) + e[3], t[3] = (e[4] << 32n) + e[5];
+        │                                                                                   ─┬─  
+        │                                                                                    ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2369:24 ]
+        │
+   2369 │         t[0] = e[1] >> 32n, t[1] = e[1] & __PRIVATE_QuadrupleBuilder.X, t[2] = e[2] >> 32n,
+        │                        ─┬─  
+        │                         ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2369:88 ]
+        │
+   2369 │         t[0] = e[1] >> 32n, t[1] = e[1] & __PRIVATE_QuadrupleBuilder.X, t[2] = e[2] >> 32n,
+        │                                                                                        ─┬─  
+        │                                                                                         ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2370:68 ]
+        │
+   2370 │         t[3] = e[2] & __PRIVATE_QuadrupleBuilder.X, t[4] = e[3] >> 32n, t[5] = e[3] & __PRIVATE_QuadrupleBuilder.X;
+        │                                                                    ─┬─  
+        │                                                                     ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2388:20 ]
+        │
+   2388 │             e[0] = 0xffffffffffffffffn & (e[0] << i | e[1] >> r);
+        │                    ─────────┬─────────  
+        │                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2390:48 ]
+        │
+   2390 │             for (let t = 1; t < n; t++) e[t] = 0xffffffffffffffffn & (e[t] << i & __PRIVATE_QuadrupleBuilder.X | e[t + 1] >> r);
+        │                                                ─────────┬─────────  
+        │                                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2401:27 ]
+        │
+   2401 │         e[r] = e[r] + n & 0xffffffffffffffffn;
+        │                           ─────────┬─────────  
+        │                                    ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2403:43 ]
+        │
+   2403 │         for (let t = r + 1 - 1; t >= 1 && 0n != (e[t] & __PRIVATE_QuadrupleBuilder.ie); t--) e[t] &= __PRIVATE_QuadrupleBuilder.X,
+        │                                           ─┬  
+        │                                            ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2404:21 ]
+        │
+   2404 │         e[t - 1] += 1n;
+        │                     ─┬  
+        │                      ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2407:29 ]
+        │
+   2407 │         let t = Number(e >> 32n);
+        │                             ─┬─  
+        │                              ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2442:33 ]
+        │
+   2442 │ __PRIVATE_QuadrupleBuilder.se = 0x8000000000000000n,
+        │                                 ─────────┬─────────  
+        │                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2446:32 ]
+        │
+   2446 │ __PRIVATE_QuadrupleBuilder.X = 0x00000000ffffffffn,
+        │                                ─────────┬─────────  
+        │                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2448:33 ]
+        │
+   2448 │ __PRIVATE_QuadrupleBuilder.ie = 0xffffffff00000000n,
+        │                                 ─────────┬─────────  
+        │                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2458:32 ]
+        │
+   2458 │ __PRIVATE_QuadrupleBuilder.m = 0xffffffffn,
+        │                                ─────┬─────  
+        │                                     ╰─────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2463:3 ]
+        │
+   2463 │ [ 1n, 0x1999999999999999n, 0x9999999999999999n, 0x999999999999999an ], // 1: 2^(2^0) =   2^1 =   2 = 0.2e1
+        │   ─┬  
+        │    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2463:7 ]
+        │
+   2463 │ [ 1n, 0x1999999999999999n, 0x9999999999999999n, 0x999999999999999an ], // 1: 2^(2^0) =   2^1 =   2 = 0.2e1
+        │       ─────────┬─────────  
+        │                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2463:28 ]
+        │
+   2463 │ [ 1n, 0x1999999999999999n, 0x9999999999999999n, 0x999999999999999an ], // 1: 2^(2^0) =   2^1 =   2 = 0.2e1
+        │                            ─────────┬─────────  
+        │                                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2463:49 ]
+        │
+   2463 │ [ 1n, 0x1999999999999999n, 0x9999999999999999n, 0x999999999999999an ], // 1: 2^(2^0) =   2^1 =   2 = 0.2e1
+        │                                                 ─────────┬─────────  
+        │                                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2464:3 ]
+        │
+   2464 │ [ 1n, 0x3333333333333333n, 0x3333333333333333n, 0x3333333333333334n ], // ***
+        │   ─┬  
+        │    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2464:7 ]
+        │
+   2464 │ [ 1n, 0x3333333333333333n, 0x3333333333333333n, 0x3333333333333334n ], // ***
+        │       ─────────┬─────────  
+        │                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2464:28 ]
+        │
+   2464 │ [ 1n, 0x3333333333333333n, 0x3333333333333333n, 0x3333333333333334n ], // ***
+        │                            ─────────┬─────────  
+        │                                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2464:49 ]
+        │
+   2464 │ [ 1n, 0x3333333333333333n, 0x3333333333333333n, 0x3333333333333334n ], // ***
+        │                                                 ─────────┬─────────  
+        │                                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2466:3 ]
+        │
+   2466 │ [ 1n, 0x6666666666666666n, 0x6666666666666666n, 0x6666666666666667n ], // ***
+        │   ─┬  
+        │    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2466:7 ]
+        │
+   2466 │ [ 1n, 0x6666666666666666n, 0x6666666666666666n, 0x6666666666666667n ], // ***
+        │       ─────────┬─────────  
+        │                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2466:28 ]
+        │
+   2466 │ [ 1n, 0x6666666666666666n, 0x6666666666666666n, 0x6666666666666667n ], // ***
+        │                            ─────────┬─────────  
+        │                                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2466:49 ]
+        │
+   2466 │ [ 1n, 0x6666666666666666n, 0x6666666666666666n, 0x6666666666666667n ], // ***
+        │                                                 ─────────┬─────────  
+        │                                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2468:3 ]
+        │
+   2468 │ [ 2n, 0x28f5c28f5c28f5c2n, 0x8f5c28f5c28f5c28n, 0xf5c28f5c28f5c290n ], // ***
+        │   ─┬  
+        │    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2468:7 ]
+        │
+   2468 │ [ 2n, 0x28f5c28f5c28f5c2n, 0x8f5c28f5c28f5c28n, 0xf5c28f5c28f5c290n ], // ***
+        │       ─────────┬─────────  
+        │                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2468:28 ]
+        │
+   2468 │ [ 2n, 0x28f5c28f5c28f5c2n, 0x8f5c28f5c28f5c28n, 0xf5c28f5c28f5c290n ], // ***
+        │                            ─────────┬─────────  
+        │                                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2468:49 ]
+        │
+   2468 │ [ 2n, 0x28f5c28f5c28f5c2n, 0x8f5c28f5c28f5c28n, 0xf5c28f5c28f5c290n ], // ***
+        │                                                 ─────────┬─────────  
+        │                                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2470:3 ]
+        │
+   2470 │ [ 3n, 0x4189374bc6a7ef9dn, 0xb22d0e5604189374n, 0xbc6a7ef9db22d0e6n ], // ***
+        │   ─┬  
+        │    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2470:7 ]
+        │
+   2470 │ [ 3n, 0x4189374bc6a7ef9dn, 0xb22d0e5604189374n, 0xbc6a7ef9db22d0e6n ], // ***
+        │       ─────────┬─────────  
+        │                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2470:28 ]
+        │
+   2470 │ [ 3n, 0x4189374bc6a7ef9dn, 0xb22d0e5604189374n, 0xbc6a7ef9db22d0e6n ], // ***
+        │                            ─────────┬─────────  
+        │                                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2470:49 ]
+        │
+   2470 │ [ 3n, 0x4189374bc6a7ef9dn, 0xb22d0e5604189374n, 0xbc6a7ef9db22d0e6n ], // ***
+        │                                                 ─────────┬─────────  
+        │                                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2472:3 ]
+        │
+   2472 │ [ 5n, 0xa7c5ac471b478423n, 0x0fcf80dc33721d53n, 0xcddd6e04c0592104n ], // 6: 2^(2^5) =   2^32 =   4294967296 = 0.4294967296e10
+        │   ─┬  
+        │    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2472:7 ]
+        │
+   2472 │ [ 5n, 0xa7c5ac471b478423n, 0x0fcf80dc33721d53n, 0xcddd6e04c0592104n ], // 6: 2^(2^5) =   2^32 =   4294967296 = 0.4294967296e10
+        │       ─────────┬─────────  
+        │                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2472:28 ]
+        │
+   2472 │ [ 5n, 0xa7c5ac471b478423n, 0x0fcf80dc33721d53n, 0xcddd6e04c0592104n ], // 6: 2^(2^5) =   2^32 =   4294967296 = 0.4294967296e10
+        │                            ─────────┬─────────  
+        │                                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2472:49 ]
+        │
+   2472 │ [ 5n, 0xa7c5ac471b478423n, 0x0fcf80dc33721d53n, 0xcddd6e04c0592104n ], // 6: 2^(2^5) =   2^32 =   4294967296 = 0.4294967296e10
+        │                                                 ─────────┬─────────  
+        │                                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2473:3 ]
+        │
+   2473 │ [ 10n, 0x6df37f675ef6eadfn, 0x5ab9a2072d44268dn, 0x97df837e6748956en ], // 7: 2^(2^6) =   2^64 =   18446744073709551616 = 0.18446744073709551616e20
+        │   ─┬─  
+        │    ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2473:8 ]
+        │
+   2473 │ [ 10n, 0x6df37f675ef6eadfn, 0x5ab9a2072d44268dn, 0x97df837e6748956en ], // 7: 2^(2^6) =   2^64 =   18446744073709551616 = 0.18446744073709551616e20
+        │        ─────────┬─────────  
+        │                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2473:29 ]
+        │
+   2473 │ [ 10n, 0x6df37f675ef6eadfn, 0x5ab9a2072d44268dn, 0x97df837e6748956en ], // 7: 2^(2^6) =   2^64 =   18446744073709551616 = 0.18446744073709551616e20
+        │                             ─────────┬─────────  
+        │                                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2473:50 ]
+        │
+   2473 │ [ 10n, 0x6df37f675ef6eadfn, 0x5ab9a2072d44268dn, 0x97df837e6748956en ], // 7: 2^(2^6) =   2^64 =   18446744073709551616 = 0.18446744073709551616e20
+        │                                                  ─────────┬─────────  
+        │                                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2474:3 ]
+        │
+   2474 │ [ 20n, 0x2f394219248446ban, 0xa23d2ec729af3d61n, 0x0607aa0167dd94cbn ], // 8: 2^(2^7) =   2^128 =   340282366920938463463374607431768211456 =
+        │   ─┬─  
+        │    ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2474:8 ]
+        │
+   2474 │ [ 20n, 0x2f394219248446ban, 0xa23d2ec729af3d61n, 0x0607aa0167dd94cbn ], // 8: 2^(2^7) =   2^128 =   340282366920938463463374607431768211456 =
+        │        ─────────┬─────────  
+        │                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2474:29 ]
+        │
+   2474 │ [ 20n, 0x2f394219248446ban, 0xa23d2ec729af3d61n, 0x0607aa0167dd94cbn ], // 8: 2^(2^7) =   2^128 =   340282366920938463463374607431768211456 =
+        │                             ─────────┬─────────  
+        │                                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2474:50 ]
+        │
+   2474 │ [ 20n, 0x2f394219248446ban, 0xa23d2ec729af3d61n, 0x0607aa0167dd94cbn ], // 8: 2^(2^7) =   2^128 =   340282366920938463463374607431768211456 =
+        │                                                  ─────────┬─────────  
+        │                                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2476:3 ]
+        │
+   2476 │ [ 39n, 0x571cbec554b60dbbn, 0xd5f64baf0506840dn, 0x451db70d5904029bn ], // 9: 2^(2^8) =   2^256 =
+        │   ─┬─  
+        │    ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2476:8 ]
+        │
+   2476 │ [ 39n, 0x571cbec554b60dbbn, 0xd5f64baf0506840dn, 0x451db70d5904029bn ], // 9: 2^(2^8) =   2^256 =
+        │        ─────────┬─────────  
+        │                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2476:29 ]
+        │
+   2476 │ [ 39n, 0x571cbec554b60dbbn, 0xd5f64baf0506840dn, 0x451db70d5904029bn ], // 9: 2^(2^8) =   2^256 =
+        │                             ─────────┬─────────  
+        │                                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2476:50 ]
+        │
+   2476 │ [ 39n, 0x571cbec554b60dbbn, 0xd5f64baf0506840dn, 0x451db70d5904029bn ], // 9: 2^(2^8) =   2^256 =
+        │                                                  ─────────┬─────────  
+        │                                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2479:3 ]
+        │
+   2479 │ [ 78n, 0x1da48ce468e7c702n, 0x6520247d3556476dn, 0x1469caf6db224cfan ], // ***
+        │   ─┬─  
+        │    ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2479:8 ]
+        │
+   2479 │ [ 78n, 0x1da48ce468e7c702n, 0x6520247d3556476dn, 0x1469caf6db224cfan ], // ***
+        │        ─────────┬─────────  
+        │                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2479:29 ]
+        │
+   2479 │ [ 78n, 0x1da48ce468e7c702n, 0x6520247d3556476dn, 0x1469caf6db224cfan ], // ***
+        │                             ─────────┬─────────  
+        │                                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2479:50 ]
+        │
+   2479 │ [ 78n, 0x1da48ce468e7c702n, 0x6520247d3556476dn, 0x1469caf6db224cfan ], // ***
+        │                                                  ─────────┬─────────  
+        │                                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2483:3 ]
+        │
+   2483 │ [ 155n, 0x2252f0e5b39769dcn, 0x9ae2eea30ca3ade0n, 0xeeaa3c08dfe84e30n ], // 11: 2^(2^10) =   2^1024 =
+        │   ──┬─  
+        │     ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2483:9 ]
+        │
+   2483 │ [ 155n, 0x2252f0e5b39769dcn, 0x9ae2eea30ca3ade0n, 0xeeaa3c08dfe84e30n ], // 11: 2^(2^10) =   2^1024 =
+        │         ─────────┬─────────  
+        │                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2483:30 ]
+        │
+   2483 │ [ 155n, 0x2252f0e5b39769dcn, 0x9ae2eea30ca3ade0n, 0xeeaa3c08dfe84e30n ], // 11: 2^(2^10) =   2^1024 =
+        │                              ─────────┬─────────  
+        │                                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2483:51 ]
+        │
+   2483 │ [ 155n, 0x2252f0e5b39769dcn, 0x9ae2eea30ca3ade0n, 0xeeaa3c08dfe84e30n ], // 11: 2^(2^10) =   2^1024 =
+        │                                                   ─────────┬─────────  
+        │                                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2486:3 ]
+        │
+   2486 │ [ 309n, 0x2e055c9a3f6ba793n, 0x16583a816eb60a59n, 0x22c4b0826cf1ebf7n ], // 12: 2^(2^11) =   2^2048 =
+        │   ──┬─  
+        │     ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2486:9 ]
+        │
+   2486 │ [ 309n, 0x2e055c9a3f6ba793n, 0x16583a816eb60a59n, 0x22c4b0826cf1ebf7n ], // 12: 2^(2^11) =   2^2048 =
+        │         ─────────┬─────────  
+        │                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2486:30 ]
+        │
+   2486 │ [ 309n, 0x2e055c9a3f6ba793n, 0x16583a816eb60a59n, 0x22c4b0826cf1ebf7n ], // 12: 2^(2^11) =   2^2048 =
+        │                              ─────────┬─────────  
+        │                                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2486:51 ]
+        │
+   2486 │ [ 309n, 0x2e055c9a3f6ba793n, 0x16583a816eb60a59n, 0x22c4b0826cf1ebf7n ], // 12: 2^(2^11) =   2^2048 =
+        │                                                   ─────────┬─────────  
+        │                                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2489:3 ]
+        │
+   2489 │ [ 617n, 0x52bb45e9cf23f17fn, 0x7688c07606e50364n, 0xb34479aa9d449a57n ], // 13: 2^(2^12) =   2^4096 =
+        │   ──┬─  
+        │     ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2489:9 ]
+        │
+   2489 │ [ 617n, 0x52bb45e9cf23f17fn, 0x7688c07606e50364n, 0xb34479aa9d449a57n ], // 13: 2^(2^12) =   2^4096 =
+        │         ─────────┬─────────  
+        │                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2489:30 ]
+        │
+   2489 │ [ 617n, 0x52bb45e9cf23f17fn, 0x7688c07606e50364n, 0xb34479aa9d449a57n ], // 13: 2^(2^12) =   2^4096 =
+        │                              ─────────┬─────────  
+        │                                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2489:51 ]
+        │
+   2489 │ [ 617n, 0x52bb45e9cf23f17fn, 0x7688c07606e50364n, 0xb34479aa9d449a57n ], // 13: 2^(2^12) =   2^4096 =
+        │                                                   ─────────┬─────────  
+        │                                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2492:3 ]
+        │
+   2492 │ [ 1234n, 0x1abc81c8ff5f846cn, 0x8f5e3c9853e38c97n, 0x45060097f3bf9296n ], // 14: 2^(2^13) =   2^8192 =
+        │   ──┬──  
+        │     ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2492:10 ]
+        │
+   2492 │ [ 1234n, 0x1abc81c8ff5f846cn, 0x8f5e3c9853e38c97n, 0x45060097f3bf9296n ], // 14: 2^(2^13) =   2^8192 =
+        │          ─────────┬─────────  
+        │                   ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2492:31 ]
+        │
+   2492 │ [ 1234n, 0x1abc81c8ff5f846cn, 0x8f5e3c9853e38c97n, 0x45060097f3bf9296n ], // 14: 2^(2^13) =   2^8192 =
+        │                               ─────────┬─────────  
+        │                                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2492:52 ]
+        │
+   2492 │ [ 1234n, 0x1abc81c8ff5f846cn, 0x8f5e3c9853e38c97n, 0x45060097f3bf9296n ], // 14: 2^(2^13) =   2^8192 =
+        │                                                    ─────────┬─────────  
+        │                                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2495:3 ]
+        │
+   2495 │ [ 2467n, 0x1bec53b510daa7b4n, 0x48369ed77dbb0eb1n, 0x3b05587b2187b41en ], // 15: 2^(2^14) =   2^16384 =
+        │   ──┬──  
+        │     ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2495:10 ]
+        │
+   2495 │ [ 2467n, 0x1bec53b510daa7b4n, 0x48369ed77dbb0eb1n, 0x3b05587b2187b41en ], // 15: 2^(2^14) =   2^16384 =
+        │          ─────────┬─────────  
+        │                   ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2495:31 ]
+        │
+   2495 │ [ 2467n, 0x1bec53b510daa7b4n, 0x48369ed77dbb0eb1n, 0x3b05587b2187b41en ], // 15: 2^(2^14) =   2^16384 =
+        │                               ─────────┬─────────  
+        │                                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2495:52 ]
+        │
+   2495 │ [ 2467n, 0x1bec53b510daa7b4n, 0x48369ed77dbb0eb1n, 0x3b05587b2187b41en ], // 15: 2^(2^14) =   2^16384 =
+        │                                                    ─────────┬─────────  
+        │                                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2498:3 ]
+        │
+   2498 │ [ 4933n, 0x1e75063a5ba91326n, 0x8abfb8e460016ae3n, 0x28008702d29e8a3cn ], // 16: 2^(2^15) =   2^32768 =
+        │   ──┬──  
+        │     ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2498:10 ]
+        │
+   2498 │ [ 4933n, 0x1e75063a5ba91326n, 0x8abfb8e460016ae3n, 0x28008702d29e8a3cn ], // 16: 2^(2^15) =   2^32768 =
+        │          ─────────┬─────────  
+        │                   ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2498:31 ]
+        │
+   2498 │ [ 4933n, 0x1e75063a5ba91326n, 0x8abfb8e460016ae3n, 0x28008702d29e8a3cn ], // 16: 2^(2^15) =   2^32768 =
+        │                               ─────────┬─────────  
+        │                                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2498:52 ]
+        │
+   2498 │ [ 4933n, 0x1e75063a5ba91326n, 0x8abfb8e460016ae3n, 0x28008702d29e8a3cn ], // 16: 2^(2^15) =   2^32768 =
+        │                                                    ─────────┬─────────  
+        │                                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2501:3 ]
+        │
+   2501 │ [ 9865n, 0x243c5d8bb5c5fa55n, 0x40c6d248c5881915n, 0x4c0fd99fd5befc22n ], // 17: 2^(2^16) =   2^65536 =
+        │   ──┬──  
+        │     ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2501:10 ]
+        │
+   2501 │ [ 9865n, 0x243c5d8bb5c5fa55n, 0x40c6d248c5881915n, 0x4c0fd99fd5befc22n ], // 17: 2^(2^16) =   2^65536 =
+        │          ─────────┬─────────  
+        │                   ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2501:31 ]
+        │
+   2501 │ [ 9865n, 0x243c5d8bb5c5fa55n, 0x40c6d248c5881915n, 0x4c0fd99fd5befc22n ], // 17: 2^(2^16) =   2^65536 =
+        │                               ─────────┬─────────  
+        │                                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2501:52 ]
+        │
+   2501 │ [ 9865n, 0x243c5d8bb5c5fa55n, 0x40c6d248c5881915n, 0x4c0fd99fd5befc22n ], // 17: 2^(2^16) =   2^65536 =
+        │                                                    ─────────┬─────────  
+        │                                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2504:3 ]
+        │
+   2504 │ [ 19729n, 0x334a5570c3f4ef3cn, 0xa13c36c43f979c90n, 0xda7ac473555fb7a8n ], // 18: 2^(2^17) =   2^131072 =
+        │   ───┬──  
+        │      ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2504:11 ]
+        │
+   2504 │ [ 19729n, 0x334a5570c3f4ef3cn, 0xa13c36c43f979c90n, 0xda7ac473555fb7a8n ], // 18: 2^(2^17) =   2^131072 =
+        │           ─────────┬─────────  
+        │                    ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2504:32 ]
+        │
+   2504 │ [ 19729n, 0x334a5570c3f4ef3cn, 0xa13c36c43f979c90n, 0xda7ac473555fb7a8n ], // 18: 2^(2^17) =   2^131072 =
+        │                                ─────────┬─────────  
+        │                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2504:53 ]
+        │
+   2504 │ [ 19729n, 0x334a5570c3f4ef3cn, 0xa13c36c43f979c90n, 0xda7ac473555fb7a8n ], // 18: 2^(2^17) =   2^131072 =
+        │                                                     ─────────┬─────────  
+        │                                                              ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2507:3 ]
+        │
+   2507 │ [ 39457n, 0x66c304445dd98f3bn, 0xa8c293a20e47a41bn, 0x4c5b03dc12604964n ], // 19: 2^(2^18) =   2^262144 =
+        │   ───┬──  
+        │      ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2507:11 ]
+        │
+   2507 │ [ 39457n, 0x66c304445dd98f3bn, 0xa8c293a20e47a41bn, 0x4c5b03dc12604964n ], // 19: 2^(2^18) =   2^262144 =
+        │           ─────────┬─────────  
+        │                    ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2507:32 ]
+        │
+   2507 │ [ 39457n, 0x66c304445dd98f3bn, 0xa8c293a20e47a41bn, 0x4c5b03dc12604964n ], // 19: 2^(2^18) =   2^262144 =
+        │                                ─────────┬─────────  
+        │                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2507:53 ]
+        │
+   2507 │ [ 39457n, 0x66c304445dd98f3bn, 0xa8c293a20e47a41bn, 0x4c5b03dc12604964n ], // 19: 2^(2^18) =   2^262144 =
+        │                                                     ─────────┬─────────  
+        │                                                              ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2510:3 ]
+        │
+   2510 │ [ 78914n, 0x293ffbf5fb028cc4n, 0x89d3e5ff44238406n, 0x369a339e1bfe8c9bn ], // 20: 2^(2^19) =   2^524288 =
+        │   ───┬──  
+        │      ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2510:11 ]
+        │
+   2510 │ [ 78914n, 0x293ffbf5fb028cc4n, 0x89d3e5ff44238406n, 0x369a339e1bfe8c9bn ], // 20: 2^(2^19) =   2^524288 =
+        │           ─────────┬─────────  
+        │                    ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2510:32 ]
+        │
+   2510 │ [ 78914n, 0x293ffbf5fb028cc4n, 0x89d3e5ff44238406n, 0x369a339e1bfe8c9bn ], // 20: 2^(2^19) =   2^524288 =
+        │                                ─────────┬─────────  
+        │                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2510:53 ]
+        │
+   2510 │ [ 78914n, 0x293ffbf5fb028cc4n, 0x89d3e5ff44238406n, 0x369a339e1bfe8c9bn ], // 20: 2^(2^19) =   2^524288 =
+        │                                                     ─────────┬─────────  
+        │                                                              ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2513:3 ]
+        │
+   2513 │ [ 157827n, 0x427792fbb68e5d20n, 0x7b297cd9fc154b62n, 0xf09142114aa9a20cn ], // 21: 2^(2^20) =   2^1048576 =
+        │   ───┬───  
+        │      ╰───── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2513:12 ]
+        │
+   2513 │ [ 157827n, 0x427792fbb68e5d20n, 0x7b297cd9fc154b62n, 0xf09142114aa9a20cn ], // 21: 2^(2^20) =   2^1048576 =
+        │            ─────────┬─────────  
+        │                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2513:33 ]
+        │
+   2513 │ [ 157827n, 0x427792fbb68e5d20n, 0x7b297cd9fc154b62n, 0xf09142114aa9a20cn ], // 21: 2^(2^20) =   2^1048576 =
+        │                                 ─────────┬─────────  
+        │                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2513:54 ]
+        │
+   2513 │ [ 157827n, 0x427792fbb68e5d20n, 0x7b297cd9fc154b62n, 0xf09142114aa9a20cn ], // 21: 2^(2^20) =   2^1048576 =
+        │                                                      ─────────┬─────────  
+        │                                                               ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2516:3 ]
+        │
+   2516 │ [ 315653n, 0xac92bc65ad5c08fcn, 0x00beeb115a566c19n, 0x4ba882d8a4622437n ], // 22: 2^(2^21) =   2^2097152 =
+        │   ───┬───  
+        │      ╰───── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2516:12 ]
+        │
+   2516 │ [ 315653n, 0xac92bc65ad5c08fcn, 0x00beeb115a566c19n, 0x4ba882d8a4622437n ], // 22: 2^(2^21) =   2^2097152 =
+        │            ─────────┬─────────  
+        │                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2516:33 ]
+        │
+   2516 │ [ 315653n, 0xac92bc65ad5c08fcn, 0x00beeb115a566c19n, 0x4ba882d8a4622437n ], // 22: 2^(2^21) =   2^2097152 =
+        │                                 ─────────┬─────────  
+        │                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2516:54 ]
+        │
+   2516 │ [ 315653n, 0xac92bc65ad5c08fcn, 0x00beeb115a566c19n, 0x4ba882d8a4622437n ], // 22: 2^(2^21) =   2^2097152 =
+        │                                                      ─────────┬─────────  
+        │                                                               ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2519:3 ]
+        │
+   2519 │ [ 631306n, 0x745581440f92e80en, 0x4da822cf7f896f41n, 0x509d598678164ecdn ], // 23: 2^(2^22) =   2^4194304 =
+        │   ───┬───  
+        │      ╰───── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2519:12 ]
+        │
+   2519 │ [ 631306n, 0x745581440f92e80en, 0x4da822cf7f896f41n, 0x509d598678164ecdn ], // 23: 2^(2^22) =   2^4194304 =
+        │            ─────────┬─────────  
+        │                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2519:33 ]
+        │
+   2519 │ [ 631306n, 0x745581440f92e80en, 0x4da822cf7f896f41n, 0x509d598678164ecdn ], // 23: 2^(2^22) =   2^4194304 =
+        │                                 ─────────┬─────────  
+        │                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2519:54 ]
+        │
+   2519 │ [ 631306n, 0x745581440f92e80en, 0x4da822cf7f896f41n, 0x509d598678164ecdn ], // 23: 2^(2^22) =   2^4194304 =
+        │                                                      ─────────┬─────────  
+        │                                                               ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2522:3 ]
+        │
+   2522 │ [ 1262612n, 0x34dd99b4c69523a5n, 0x64bc2e8f0d8b1044n, 0xb03b1c96da5dd349n ], // 24: 2^(2^23) =   2^8388608 =
+        │   ────┬───  
+        │       ╰───── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2522:13 ]
+        │
+   2522 │ [ 1262612n, 0x34dd99b4c69523a5n, 0x64bc2e8f0d8b1044n, 0xb03b1c96da5dd349n ], // 24: 2^(2^23) =   2^8388608 =
+        │             ─────────┬─────────  
+        │                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2522:34 ]
+        │
+   2522 │ [ 1262612n, 0x34dd99b4c69523a5n, 0x64bc2e8f0d8b1044n, 0xb03b1c96da5dd349n ], // 24: 2^(2^23) =   2^8388608 =
+        │                                  ─────────┬─────────  
+        │                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2522:55 ]
+        │
+   2522 │ [ 1262612n, 0x34dd99b4c69523a5n, 0x64bc2e8f0d8b1044n, 0xb03b1c96da5dd349n ], // 24: 2^(2^23) =   2^8388608 =
+        │                                                       ─────────┬─────────  
+        │                                                                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2525:3 ]
+        │
+   2525 │ [ 2525223n, 0x6d2bbea9d6d25a08n, 0xa0a4606a88e96b70n, 0x182063bbc2fe8520n ], // 25: 2^(2^24) =   2^16777216 =
+        │   ────┬───  
+        │       ╰───── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2525:13 ]
+        │
+   2525 │ [ 2525223n, 0x6d2bbea9d6d25a08n, 0xa0a4606a88e96b70n, 0x182063bbc2fe8520n ], // 25: 2^(2^24) =   2^16777216 =
+        │             ─────────┬─────────  
+        │                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2525:34 ]
+        │
+   2525 │ [ 2525223n, 0x6d2bbea9d6d25a08n, 0xa0a4606a88e96b70n, 0x182063bbc2fe8520n ], // 25: 2^(2^24) =   2^16777216 =
+        │                                  ─────────┬─────────  
+        │                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2525:55 ]
+        │
+   2525 │ [ 2525223n, 0x6d2bbea9d6d25a08n, 0xa0a4606a88e96b70n, 0x182063bbc2fe8520n ], // 25: 2^(2^24) =   2^16777216 =
+        │                                                       ─────────┬─────────  
+        │                                                                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2528:3 ]
+        │
+   2528 │ [ 5050446n, 0x2e8e47d63bfdd6e3n, 0x2b55fa8976eaa3e9n, 0x1a6b9d3086412a73n ], // 26: 2^(2^25) =   2^33554432 =
+        │   ────┬───  
+        │       ╰───── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2528:13 ]
+        │
+   2528 │ [ 5050446n, 0x2e8e47d63bfdd6e3n, 0x2b55fa8976eaa3e9n, 0x1a6b9d3086412a73n ], // 26: 2^(2^25) =   2^33554432 =
+        │             ─────────┬─────────  
+        │                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2528:34 ]
+        │
+   2528 │ [ 5050446n, 0x2e8e47d63bfdd6e3n, 0x2b55fa8976eaa3e9n, 0x1a6b9d3086412a73n ], // 26: 2^(2^25) =   2^33554432 =
+        │                                  ─────────┬─────────  
+        │                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2528:55 ]
+        │
+   2528 │ [ 5050446n, 0x2e8e47d63bfdd6e3n, 0x2b55fa8976eaa3e9n, 0x1a6b9d3086412a73n ], // 26: 2^(2^25) =   2^33554432 =
+        │                                                       ─────────┬─────────  
+        │                                                                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2531:3 ]
+        │
+   2531 │ [ 10100891n, 0x54aa68efa1d719dfn, 0xd8505806612c5c8fn, 0xad068837fee8b43an ], // 27: 2^(2^26) =   2^67108864 =
+        │   ────┬────  
+        │       ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2531:14 ]
+        │
+   2531 │ [ 10100891n, 0x54aa68efa1d719dfn, 0xd8505806612c5c8fn, 0xad068837fee8b43an ], // 27: 2^(2^26) =   2^67108864 =
+        │              ─────────┬─────────  
+        │                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2531:35 ]
+        │
+   2531 │ [ 10100891n, 0x54aa68efa1d719dfn, 0xd8505806612c5c8fn, 0xad068837fee8b43an ], // 27: 2^(2^26) =   2^67108864 =
+        │                                   ─────────┬─────────  
+        │                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2531:56 ]
+        │
+   2531 │ [ 10100891n, 0x54aa68efa1d719dfn, 0xd8505806612c5c8fn, 0xad068837fee8b43an ], // 27: 2^(2^26) =   2^67108864 =
+        │                                                        ─────────┬─────────  
+        │                                                                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2534:3 ]
+        │
+   2534 │ [ 20201782n, 0x1c00464ccb7bae77n, 0x9e3877784c77982cn, 0xd94af3b61717404fn ], // 28: 2^(2^27) =   2^134217728 =
+        │   ────┬────  
+        │       ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2534:14 ]
+        │
+   2534 │ [ 20201782n, 0x1c00464ccb7bae77n, 0x9e3877784c77982cn, 0xd94af3b61717404fn ], // 28: 2^(2^27) =   2^134217728 =
+        │              ─────────┬─────────  
+        │                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2534:35 ]
+        │
+   2534 │ [ 20201782n, 0x1c00464ccb7bae77n, 0x9e3877784c77982cn, 0xd94af3b61717404fn ], // 28: 2^(2^27) =   2^134217728 =
+        │                                   ─────────┬─────────  
+        │                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2534:56 ]
+        │
+   2534 │ [ 20201782n, 0x1c00464ccb7bae77n, 0x9e3877784c77982cn, 0xd94af3b61717404fn ], // 28: 2^(2^27) =   2^134217728 =
+        │                                                        ─────────┬─────────  
+        │                                                                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2537:3 ]
+        │
+   2537 │ [ 40403563n, 0x1ea099c8be2b6cd0n, 0x8bfb6d539fa50466n, 0x6d3bc37e69a84218n ], // 29: 2^(2^28) =   2^268435456 =
+        │   ────┬────  
+        │       ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2537:14 ]
+        │
+   2537 │ [ 40403563n, 0x1ea099c8be2b6cd0n, 0x8bfb6d539fa50466n, 0x6d3bc37e69a84218n ], // 29: 2^(2^28) =   2^268435456 =
+        │              ─────────┬─────────  
+        │                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2537:35 ]
+        │
+   2537 │ [ 40403563n, 0x1ea099c8be2b6cd0n, 0x8bfb6d539fa50466n, 0x6d3bc37e69a84218n ], // 29: 2^(2^28) =   2^268435456 =
+        │                                   ─────────┬─────────  
+        │                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2537:56 ]
+        │
+   2537 │ [ 40403563n, 0x1ea099c8be2b6cd0n, 0x8bfb6d539fa50466n, 0x6d3bc37e69a84218n ], // 29: 2^(2^28) =   2^268435456 =
+        │                                                        ─────────┬─────────  
+        │                                                                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2540:3 ]
+        │
+   2540 │ [ 80807125n, 0x24a457f466ce8d18n, 0xf2c8f3b81bc6bb59n, 0xa78c757692e02d49n ], // 30: 2^(2^29) =   2^536870912 =
+        │   ────┬────  
+        │       ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2540:14 ]
+        │
+   2540 │ [ 80807125n, 0x24a457f466ce8d18n, 0xf2c8f3b81bc6bb59n, 0xa78c757692e02d49n ], // 30: 2^(2^29) =   2^536870912 =
+        │              ─────────┬─────────  
+        │                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2540:35 ]
+        │
+   2540 │ [ 80807125n, 0x24a457f466ce8d18n, 0xf2c8f3b81bc6bb59n, 0xa78c757692e02d49n ], // 30: 2^(2^29) =   2^536870912 =
+        │                                   ─────────┬─────────  
+        │                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2540:56 ]
+        │
+   2540 │ [ 80807125n, 0x24a457f466ce8d18n, 0xf2c8f3b81bc6bb59n, 0xa78c757692e02d49n ], // 30: 2^(2^29) =   2^536870912 =
+        │                                                        ─────────┬─────────  
+        │                                                                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2543:3 ]
+        │
+   2543 │ [ 161614249n, 0x347256677aba6b53n, 0x3fbf90d30611a67cn, 0x1e039d87e0bdb32bn ], // 31: 2^(2^30) =   2^1073741824 =
+        │   ─────┬────  
+        │        ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2543:15 ]
+        │
+   2543 │ [ 161614249n, 0x347256677aba6b53n, 0x3fbf90d30611a67cn, 0x1e039d87e0bdb32bn ], // 31: 2^(2^30) =   2^1073741824 =
+        │               ─────────┬─────────  
+        │                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2543:36 ]
+        │
+   2543 │ [ 161614249n, 0x347256677aba6b53n, 0x3fbf90d30611a67cn, 0x1e039d87e0bdb32bn ], // 31: 2^(2^30) =   2^1073741824 =
+        │                                    ─────────┬─────────  
+        │                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2543:57 ]
+        │
+   2543 │ [ 161614249n, 0x347256677aba6b53n, 0x3fbf90d30611a67cn, 0x1e039d87e0bdb32bn ], // 31: 2^(2^30) =   2^1073741824 =
+        │                                                         ─────────┬─────────  
+        │                                                                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2546:3 ]
+        │
+   2546 │ [ 323228497n, 0x6b727daf0fd3432an, 0x71f71121f9e4200fn, 0x8fcd9942d486c10cn ], // 32: 2^(2^31) =   2^2147483648 =
+        │   ─────┬────  
+        │        ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2546:15 ]
+        │
+   2546 │ [ 323228497n, 0x6b727daf0fd3432an, 0x71f71121f9e4200fn, 0x8fcd9942d486c10cn ], // 32: 2^(2^31) =   2^2147483648 =
+        │               ─────────┬─────────  
+        │                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2546:36 ]
+        │
+   2546 │ [ 323228497n, 0x6b727daf0fd3432an, 0x71f71121f9e4200fn, 0x8fcd9942d486c10cn ], // 32: 2^(2^31) =   2^2147483648 =
+        │                                    ─────────┬─────────  
+        │                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2546:57 ]
+        │
+   2546 │ [ 323228497n, 0x6b727daf0fd3432an, 0x71f71121f9e4200fn, 0x8fcd9942d486c10cn ], // 32: 2^(2^31) =   2^2147483648 =
+        │                                                         ─────────┬─────────  
+        │                                                                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2549:3 ]
+        │
+   2549 │ [ 646456994n, 0x2d18e84484d91f78n, 0x4079bfe7829dec6fn, 0x21551643e365abc6n ] ],
+        │   ─────┬────  
+        │        ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2549:15 ]
+        │
+   2549 │ [ 646456994n, 0x2d18e84484d91f78n, 0x4079bfe7829dec6fn, 0x21551643e365abc6n ] ],
+        │               ─────────┬─────────  
+        │                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2549:36 ]
+        │
+   2549 │ [ 646456994n, 0x2d18e84484d91f78n, 0x4079bfe7829dec6fn, 0x21551643e365abc6n ] ],
+        │                                    ─────────┬─────────  
+        │                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2549:57 ]
+        │
+   2549 │ [ 646456994n, 0x2d18e84484d91f78n, 0x4079bfe7829dec6fn, 0x21551643e365abc6n ] ],
+        │                                                         ─────────┬─────────  
+        │                                                                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2555:3 ]
+        │
+   2555 │ [ 1n, 0x1999999999999999n, 0x9999999999999999n, 0x999999999999999an ], // 1: 2^-(2^0) =   2^-1 =   0.5 = 0.5e0
+        │   ─┬  
+        │    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2555:7 ]
+        │
+   2555 │ [ 1n, 0x1999999999999999n, 0x9999999999999999n, 0x999999999999999an ], // 1: 2^-(2^0) =   2^-1 =   0.5 = 0.5e0
+        │       ─────────┬─────────  
+        │                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2555:28 ]
+        │
+   2555 │ [ 1n, 0x1999999999999999n, 0x9999999999999999n, 0x999999999999999an ], // 1: 2^-(2^0) =   2^-1 =   0.5 = 0.5e0
+        │                            ─────────┬─────────  
+        │                                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2555:49 ]
+        │
+   2555 │ [ 1n, 0x1999999999999999n, 0x9999999999999999n, 0x999999999999999an ], // 1: 2^-(2^0) =   2^-1 =   0.5 = 0.5e0
+        │                                                 ─────────┬─────────  
+        │                                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2556:3 ]
+        │
+   2556 │ [ 0n, 0x8000000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 2: 2^-(2^1) =   2^-2 =   0.25 = 0.25e0
+        │   ─┬  
+        │    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2556:7 ]
+        │
+   2556 │ [ 0n, 0x8000000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 2: 2^-(2^1) =   2^-2 =   0.25 = 0.25e0
+        │       ─────────┬─────────  
+        │                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2556:28 ]
+        │
+   2556 │ [ 0n, 0x8000000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 2: 2^-(2^1) =   2^-2 =   0.25 = 0.25e0
+        │                            ─────────┬─────────  
+        │                                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2556:49 ]
+        │
+   2556 │ [ 0n, 0x8000000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 2: 2^-(2^1) =   2^-2 =   0.25 = 0.25e0
+        │                                                 ─────────┬─────────  
+        │                                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2558:3 ]
+        │
+   2558 │ [ 0n, 0x4000000000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │   ─┬  
+        │    ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2558:7 ]
+        │
+   2558 │ [ 0n, 0x4000000000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │       ─────────┬─────────  
+        │                ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2558:28 ]
+        │
+   2558 │ [ 0n, 0x4000000000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │                            ─────────┬─────────  
+        │                                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2558:49 ]
+        │
+   2558 │ [ 0n, 0x4000000000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │                                                 ─────────┬─────────  
+        │                                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2560:4 ]
+        │
+   2560 │ [ -1n, 0xa000000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 4: 2^-(2^3) =   2^-8 =   0.00390625 = 0.390625e-2
+        │    ─┬  
+        │     ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2560:8 ]
+        │
+   2560 │ [ -1n, 0xa000000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 4: 2^-(2^3) =   2^-8 =   0.00390625 = 0.390625e-2
+        │        ─────────┬─────────  
+        │                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2560:29 ]
+        │
+   2560 │ [ -1n, 0xa000000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 4: 2^-(2^3) =   2^-8 =   0.00390625 = 0.390625e-2
+        │                             ─────────┬─────────  
+        │                                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2560:50 ]
+        │
+   2560 │ [ -1n, 0xa000000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 4: 2^-(2^3) =   2^-8 =   0.00390625 = 0.390625e-2
+        │                                                  ─────────┬─────────  
+        │                                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2561:4 ]
+        │
+   2561 │ [ -2n, 0x6400000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 5: 2^-(2^4) =   2^-16 =   0.0000152587890625 = 0.152587890625e-4
+        │    ─┬  
+        │     ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2561:8 ]
+        │
+   2561 │ [ -2n, 0x6400000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 5: 2^-(2^4) =   2^-16 =   0.0000152587890625 = 0.152587890625e-4
+        │        ─────────┬─────────  
+        │                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2561:29 ]
+        │
+   2561 │ [ -2n, 0x6400000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 5: 2^-(2^4) =   2^-16 =   0.0000152587890625 = 0.152587890625e-4
+        │                             ─────────┬─────────  
+        │                                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2561:50 ]
+        │
+   2561 │ [ -2n, 0x6400000000000000n, 0x0000000000000000n, 0x0000000000000000n ], // 5: 2^-(2^4) =   2^-16 =   0.0000152587890625 = 0.152587890625e-4
+        │                                                  ─────────┬─────────  
+        │                                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2562:4 ]
+        │
+   2562 │ [ -4n, 0x2710000000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │    ─┬  
+        │     ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2562:8 ]
+        │
+   2562 │ [ -4n, 0x2710000000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │        ─────────┬─────────  
+        │                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2562:29 ]
+        │
+   2562 │ [ -4n, 0x2710000000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │                             ─────────┬─────────  
+        │                                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2562:50 ]
+        │
+   2562 │ [ -4n, 0x2710000000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │                                                  ─────────┬─────────  
+        │                                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2564:4 ]
+        │
+   2564 │ [ -9n, 0x3b9aca0000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │    ─┬  
+        │     ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2564:8 ]
+        │
+   2564 │ [ -9n, 0x3b9aca0000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │        ─────────┬─────────  
+        │                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2564:29 ]
+        │
+   2564 │ [ -9n, 0x3b9aca0000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │                             ─────────┬─────────  
+        │                                      ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2564:50 ]
+        │
+   2564 │ [ -9n, 0x3b9aca0000000000n, 0x0000000000000000n, 0x0000000000000001n ], // ***
+        │                                                  ─────────┬─────────  
+        │                                                           ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2567:4 ]
+        │
+   2567 │ [ -19n, 0x8ac7230489e80000n, 0x0000000000000000n, 0x0000000000000000n ], // 8: 2^-(2^7) =   2^-128 =
+        │    ─┬─  
+        │     ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2567:9 ]
+        │
+   2567 │ [ -19n, 0x8ac7230489e80000n, 0x0000000000000000n, 0x0000000000000000n ], // 8: 2^-(2^7) =   2^-128 =
+        │         ─────────┬─────────  
+        │                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2567:30 ]
+        │
+   2567 │ [ -19n, 0x8ac7230489e80000n, 0x0000000000000000n, 0x0000000000000000n ], // 8: 2^-(2^7) =   2^-128 =
+        │                              ─────────┬─────────  
+        │                                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2567:51 ]
+        │
+   2567 │ [ -19n, 0x8ac7230489e80000n, 0x0000000000000000n, 0x0000000000000000n ], // 8: 2^-(2^7) =   2^-128 =
+        │                                                   ─────────┬─────────  
+        │                                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2570:4 ]
+        │
+   2570 │ [ -38n, 0x4b3b4ca85a86c47an, 0x098a224000000000n, 0x0000000000000001n ], // ***
+        │    ─┬─  
+        │     ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2570:9 ]
+        │
+   2570 │ [ -38n, 0x4b3b4ca85a86c47an, 0x098a224000000000n, 0x0000000000000001n ], // ***
+        │         ─────────┬─────────  
+        │                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2570:30 ]
+        │
+   2570 │ [ -38n, 0x4b3b4ca85a86c47an, 0x098a224000000000n, 0x0000000000000001n ], // ***
+        │                              ─────────┬─────────  
+        │                                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2570:51 ]
+        │
+   2570 │ [ -38n, 0x4b3b4ca85a86c47an, 0x098a224000000000n, 0x0000000000000001n ], // ***
+        │                                                   ─────────┬─────────  
+        │                                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2574:4 ]
+        │
+   2574 │ [ -77n, 0xdd15fe86affad912n, 0x49ef0eb713f39eben, 0xaa987b6e6fd2a002n ], // 10: 2^-(2^9) =   2^-512 =
+        │    ─┬─  
+        │     ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2574:9 ]
+        │
+   2574 │ [ -77n, 0xdd15fe86affad912n, 0x49ef0eb713f39eben, 0xaa987b6e6fd2a002n ], // 10: 2^-(2^9) =   2^-512 =
+        │         ─────────┬─────────  
+        │                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2574:30 ]
+        │
+   2574 │ [ -77n, 0xdd15fe86affad912n, 0x49ef0eb713f39eben, 0xaa987b6e6fd2a002n ], // 10: 2^-(2^9) =   2^-512 =
+        │                              ─────────┬─────────  
+        │                                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2574:51 ]
+        │
+   2574 │ [ -77n, 0xdd15fe86affad912n, 0x49ef0eb713f39eben, 0xaa987b6e6fd2a002n ], // 10: 2^-(2^9) =   2^-512 =
+        │                                                   ─────────┬─────────  
+        │                                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2577:4 ]
+        │
+   2577 │ [ -154n, 0xbeeefb584aff8603n, 0xaafb550ffacfd8fan, 0x5ca47e4f88d45371n ], // 11: 2^-(2^10) =   2^-1024 =
+        │    ──┬─  
+        │      ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2577:10 ]
+        │
+   2577 │ [ -154n, 0xbeeefb584aff8603n, 0xaafb550ffacfd8fan, 0x5ca47e4f88d45371n ], // 11: 2^-(2^10) =   2^-1024 =
+        │          ─────────┬─────────  
+        │                   ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2577:31 ]
+        │
+   2577 │ [ -154n, 0xbeeefb584aff8603n, 0xaafb550ffacfd8fan, 0x5ca47e4f88d45371n ], // 11: 2^-(2^10) =   2^-1024 =
+        │                               ─────────┬─────────  
+        │                                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2577:52 ]
+        │
+   2577 │ [ -154n, 0xbeeefb584aff8603n, 0xaafb550ffacfd8fan, 0x5ca47e4f88d45371n ], // 11: 2^-(2^10) =   2^-1024 =
+        │                                                    ─────────┬─────────  
+        │                                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2580:4 ]
+        │
+   2580 │ [ -308n, 0x8e679c2f5e44ff8fn, 0x570f09eaa7ea7648n, 0x5961db50c6d2b888n ], // ***
+        │    ──┬─  
+        │      ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2580:10 ]
+        │
+   2580 │ [ -308n, 0x8e679c2f5e44ff8fn, 0x570f09eaa7ea7648n, 0x5961db50c6d2b888n ], // ***
+        │          ─────────┬─────────  
+        │                   ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2580:31 ]
+        │
+   2580 │ [ -308n, 0x8e679c2f5e44ff8fn, 0x570f09eaa7ea7648n, 0x5961db50c6d2b888n ], // ***
+        │                               ─────────┬─────────  
+        │                                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2580:52 ]
+        │
+   2580 │ [ -308n, 0x8e679c2f5e44ff8fn, 0x570f09eaa7ea7648n, 0x5961db50c6d2b888n ], // ***
+        │                                                    ─────────┬─────────  
+        │                                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2584:4 ]
+        │
+   2584 │ [ -616n, 0x4f371b3399fc2ab0n, 0x8170041c9feb05aan, 0xc7c343447c75bcf6n ], // 13: 2^-(2^12) =   2^-4096 =
+        │    ──┬─  
+        │      ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2584:10 ]
+        │
+   2584 │ [ -616n, 0x4f371b3399fc2ab0n, 0x8170041c9feb05aan, 0xc7c343447c75bcf6n ], // 13: 2^-(2^12) =   2^-4096 =
+        │          ─────────┬─────────  
+        │                   ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2584:31 ]
+        │
+   2584 │ [ -616n, 0x4f371b3399fc2ab0n, 0x8170041c9feb05aan, 0xc7c343447c75bcf6n ], // 13: 2^-(2^12) =   2^-4096 =
+        │                               ─────────┬─────────  
+        │                                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2584:52 ]
+        │
+   2584 │ [ -616n, 0x4f371b3399fc2ab0n, 0x8170041c9feb05aan, 0xc7c343447c75bcf6n ], // 13: 2^-(2^12) =   2^-4096 =
+        │                                                    ─────────┬─────────  
+        │                                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2587:4 ]
+        │
+   2587 │ [ -1233n, 0xf51e928179013fd3n, 0xde4bd12cde4d985cn, 0x4a573ca6f94bff14n ], // 14: 2^-(2^13) =   2^-8192 =
+        │    ──┬──  
+        │      ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2587:11 ]
+        │
+   2587 │ [ -1233n, 0xf51e928179013fd3n, 0xde4bd12cde4d985cn, 0x4a573ca6f94bff14n ], // 14: 2^-(2^13) =   2^-8192 =
+        │           ─────────┬─────────  
+        │                    ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2587:32 ]
+        │
+   2587 │ [ -1233n, 0xf51e928179013fd3n, 0xde4bd12cde4d985cn, 0x4a573ca6f94bff14n ], // 14: 2^-(2^13) =   2^-8192 =
+        │                                ─────────┬─────────  
+        │                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2587:53 ]
+        │
+   2587 │ [ -1233n, 0xf51e928179013fd3n, 0xde4bd12cde4d985cn, 0x4a573ca6f94bff14n ], // 14: 2^-(2^13) =   2^-8192 =
+        │                                                     ─────────┬─────────  
+        │                                                              ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2590:4 ]
+        │
+   2590 │ [ -2466n, 0xeab388127bccaff7n, 0x1667639142b9fbaen, 0x775ec9995e1039fbn ], // 15: 2^-(2^14) =   2^-16384 =
+        │    ──┬──  
+        │      ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2590:11 ]
+        │
+   2590 │ [ -2466n, 0xeab388127bccaff7n, 0x1667639142b9fbaen, 0x775ec9995e1039fbn ], // 15: 2^-(2^14) =   2^-16384 =
+        │           ─────────┬─────────  
+        │                    ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2590:32 ]
+        │
+   2590 │ [ -2466n, 0xeab388127bccaff7n, 0x1667639142b9fbaen, 0x775ec9995e1039fbn ], // 15: 2^-(2^14) =   2^-16384 =
+        │                                ─────────┬─────────  
+        │                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2590:53 ]
+        │
+   2590 │ [ -2466n, 0xeab388127bccaff7n, 0x1667639142b9fbaen, 0x775ec9995e1039fbn ], // 15: 2^-(2^14) =   2^-16384 =
+        │                                                     ─────────┬─────────  
+        │                                                              ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2593:4 ]
+        │
+   2593 │ [ -4932n, 0xd72cb2a95c7ef6ccn, 0xe81bf1e825ba7515n, 0xc2feb521d6cb5dcdn ], // 16: 2^-(2^15) =   2^-32768 =
+        │    ──┬──  
+        │      ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2593:11 ]
+        │
+   2593 │ [ -4932n, 0xd72cb2a95c7ef6ccn, 0xe81bf1e825ba7515n, 0xc2feb521d6cb5dcdn ], // 16: 2^-(2^15) =   2^-32768 =
+        │           ─────────┬─────────  
+        │                    ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2593:32 ]
+        │
+   2593 │ [ -4932n, 0xd72cb2a95c7ef6ccn, 0xe81bf1e825ba7515n, 0xc2feb521d6cb5dcdn ], // 16: 2^-(2^15) =   2^-32768 =
+        │                                ─────────┬─────────  
+        │                                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2593:53 ]
+        │
+   2593 │ [ -4932n, 0xd72cb2a95c7ef6ccn, 0xe81bf1e825ba7515n, 0xc2feb521d6cb5dcdn ], // 16: 2^-(2^15) =   2^-32768 =
+        │                                                     ─────────┬─────────  
+        │                                                              ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2596:4 ]
+        │
+   2596 │ [ -9864n, 0xb4dc1be6604502dcn, 0xd491079b8eef6535n, 0x578d3965d24de84dn ], // ***
+        │    ──┬──  
+        │      ╰──── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        │
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2608:12 ]
+        │
+   2608 │ [ -78913n, 0x9ee0197c8dcd55bfn, 0x2b2b9b942c38f4a2n, 0x0f8ba634e9c706aen ], // 20: 2^-(2^19) =   2^-524288 =
+        │            ─────────┬─────────  
+        │                     ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2608:33 ]
+        │
+        │                                 ─────────┬─────────  
+        │                                          ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2608:54 ]
+        │
+   2608 │ [ -78913n, 0x9ee0197c8dcd55bfn, 0x2b2b9b942c38f4a2n, 0x0f8ba634e9c706aen ], // 20: 2^-(2^19) =   2^-524288 =
+        │                                                      ─────────┬─────────  
+        │                                                               ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2611:4 ]
+        │
+   2611 │ [ -157826n, 0x629963a25b8b2d79n, 0xd00b9d2286f70876n, 0xe97004700c3644fcn ], // ***
+        │    ───┬───  
+        │       ╰───── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2611:13 ]
+        │
+   2611 │ [ -157826n, 0x629963a25b8b2d79n, 0xd00b9d2286f70876n, 0xe97004700c3644fcn ], // ***
+        │             ─────────┬─────────  
+        │                      ╰─────────── 
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2611:55 ]
+   2621 │ [ -1262611n, 0x7bf795d276c12f66n, 0x66a61d62a446659an, 0xa1a4d73bebf093d5n ], // ***
+        │              ─────────┬─────────  
+        │                       ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2621:35 ]
+        │
+   2621 │ [ -1262611n, 0x7bf795d276c12f66n, 0x66a61d62a446659an, 0xa1a4d73bebf093d5n ], // ***
+        │                                   ─────────┬─────────  
+        │                                            ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2621:56 ]
+        │
+   2621 │ [ -1262611n, 0x7bf795d276c12f66n, 0x66a61d62a446659an, 0xa1a4d73bebf093d5n ], // ***
+        │                                                        ─────────┬─────────  
+        │                                                                 ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2625:4 ]
+        │
+   2625 │ [ -2525222n, 0x3c07d96ab1ed7799n, 0xcb7355c22cc05ac0n, 0x4ffc0ab73b1f6a49n ], // ***
+        │    ────┬───  
+        │        ╰───── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2625:14 ]
+        │
+   2625 │ [ -2525222n, 0x3c07d96ab1ed7799n, 0xcb7355c22cc05ac0n, 0x4ffc0ab73b1f6a49n ], // ***
+        │              ─────────┬─────────  
+   2637 │ [ -20201781n, 0xea0c55494e7a552dn, 0xb88cb9484bb86c61n, 0x8d44893c610bb7dfn ], // ***
+        │    ────┬────  
+        │        ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2637:15 ]
+        │
+   2637 │ [ -20201781n, 0xea0c55494e7a552dn, 0xb88cb9484bb86c61n, 0x8d44893c610bb7dfn ], // ***
+        │               ─────────┬─────────  
+        │                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2637:36 ]
+        │
+   2637 │ [ -20201781n, 0xea0c55494e7a552dn, 0xb88cb9484bb86c61n, 0x8d44893c610bb7dfn ], // ***
+        │                                    ─────────┬─────────  
+        │                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2637:57 ]
+        │
+   2637 │ [ -20201781n, 0xea0c55494e7a552dn, 0xb88cb9484bb86c61n, 0x8d44893c610bb7dfn ], // ***
+        │                                                         ─────────┬─────────  
+        │                                                                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2641:4 ]
+        │
+   2641 │ [ -40403562n, 0xd5fa8c821ec0c24an, 0xa80e46e764e0f8b0n, 0xa7276bfa432fac7en ], // 29: 2^-(2^28) =   2^-268435456 =
+        │    ────┬────  
+        │        ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2641:15 ]
+        │
+   2641 │ [ -40403562n, 0xd5fa8c821ec0c24an, 0xa80e46e764e0f8b0n, 0xa7276bfa432fac7en ], // 29: 2^-(2^28) =   2^-268435456 =
+        │               ─────────┬─────────  
+        │                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2641:36 ]
+        │
+   2641 │ [ -40403562n, 0xd5fa8c821ec0c24an, 0xa80e46e764e0f8b0n, 0xa7276bfa432fac7en ], // 29: 2^-(2^28) =   2^-268435456 =
+        │                                    ─────────┬─────────  
+        │                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2641:57 ]
+        │
+   2641 │ [ -40403562n, 0xd5fa8c821ec0c24an, 0xa80e46e764e0f8b0n, 0xa7276bfa432fac7en ], // 29: 2^-(2^28) =   2^-268435456 =
+        │                                                         ─────────┬─────────  
+        │                                                                  ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2644:4 ]
+        │
+   2644 │ [ -80807124n, 0xb2dae307426f6791n, 0xc970b82f58b12918n, 0x0472592f7f39190en ], // 30: 2^-(2^29) =   2^-536870912 =
+        │    ────┬────  
+        │        ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2644:15 ]
+        │
+   2644 │ [ -80807124n, 0xb2dae307426f6791n, 0xc970b82f58b12918n, 0x0472592f7f39190en ], // 30: 2^-(2^29) =   2^-536870912 =
+        │               ─────────┬─────────  
+        │                        ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2644:36 ]
+        │
+   2644 │ [ -80807124n, 0xb2dae307426f6791n, 0xc970b82f58b12918n, 0x0472592f7f39190en ], // 30: 2^-(2^29) =   2^-536870912 =
+        │                                    ─────────┬─────────  
+        │                                             ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2644:57 ]
+        │    ─────┬────  
+        │         ╰────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2654:16 ]
+        │
+   2654 │ [ -646456993n, 0x9152447b9d7cda9an, 0x3b4d3f6110d77aadn, 0xfa81bad1c394adb4n ] ];
+        │                ─────────┬─────────  
+        │                         ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2654:37 ]
+        │
+   2654 │ [ -646456993n, 0x9152447b9d7cda9an, 0x3b4d3f6110d77aadn, 0xfa81bad1c394adb4n ] ];
+        │                                     ─────────┬─────────  
+        │                                              ╰─────────── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+  ✓ built in 1.50s
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2757:134 ]
+        │
+   2757 │ }, __PRIVATE_Quadruple.le = new __PRIVATE_Quadruple(false, 0, 0n, 0n), __PRIVATE_Quadruple.Ee = new __PRIVATE_Quadruple(true, 0, 0n, 0n),
+        │                                                                                                                                      ─┬  
+        │                                                                                                                                       ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2758:116 ]
+        │
+   2758 │ __PRIVATE_Quadruple.NaN = new __PRIVATE_Quadruple(false, __classPrivateFieldGet(__PRIVATE_Quadruple, Ke, "f", We), 1n << 63n, 0n),
+        │                                                                                                                    ─┬  
+        │                                                                                                                     ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2758:122 ]
+        │
+   2758 │ __PRIVATE_Quadruple.NaN = new __PRIVATE_Quadruple(false, __classPrivateFieldGet(__PRIVATE_Quadruple, Ke, "f", We), 1n << 63n, 0n),
+        │                                                                                                                          ─┬─  
+        │                                                                                                                           ╰─── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2758:127 ]
+        │
+   2758 │ __PRIVATE_Quadruple.NaN = new __PRIVATE_Quadruple(false, __classPrivateFieldGet(__PRIVATE_Quadruple, Ke, "f", We), 1n << 63n, 0n),
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2762:119 ]
+        │
+   2762 │ new __PRIVATE_Quadruple(false, __classPrivateFieldGet(__PRIVATE_Quadruple, Ke, "m", He).call(__PRIVATE_Quadruple, 0), 0n, 0n),
+        │                                                                                                                       ─┬  
+        │                                                                                                                        ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2762:123 ]
+        │
+   2762 │ new __PRIVATE_Quadruple(false, __classPrivateFieldGet(__PRIVATE_Quadruple, Ke, "m", He).call(__PRIVATE_Quadruple, 0), 0n, 0n),
+        │                                                                                                                           ─┬  
+        │                                                                                                                            ╰── 
+  ──────╯
+  
+  [TOLERATED_TRANSFORM] Big integer literals are not available in the configured target environment.
+        ╭─[ node_modules/@firebase/firestore/dist/common-C7fSmnBW.esm.js:2763:118 ]
+        │
+   2763 │ new __PRIVATE_Quadruple(true, __classPrivateFieldGet(__PRIVATE_Quadruple, Ke, "m", He).call(__PRIVATE_Quadruple, 0), 0n, 0n);
+        │                                                                                                                      ─┬  
+        │                                                                                                                       ╰── 
+  ──────╯
+  
+  PWA v2.0.0
+  mode      generateSW
+  precache  49 entries (5989.07 KiB)
+  files generated
+    dist/sw.js
+    dist/workbox-e1e9b2be.js 
+14:24:25.267
+Backend
+Log
+ Build successful. 
+14:24:27.117
+System
+Build
+ Render End 
+14:24:27.129
+App
+Debug
+ [vite] connecting... 
+14:24:27.176
+App
+Debug
+ [vite] connected. 
+14:24:27.194
+App
+Warning
+ Could not load default flashcard bundle:
+  Error: invalid gzip data
+    at gzs (https://ais-dev-zmyx5gdmxdjozigjomurxj-53753567450.asia-southeast1.run.app/node_modules/.vite/deps/fflate.js?v=ce8ff9e7:911:46)
+    at gunzipSync (https://ais-dev-zmyx5gdmxdjozigjomurxj-53753567450.asia-southeast1.run.app/node_modules/.vite/deps/fflate.js?v=ce8ff9e7:1286:11)
+    at ensureDefaultFlashcardBundleSeeded (https://ais-dev-zmyx5gdmxdjozigjomurxj-53753567450.asia-southeast1.run.app/src/utils/defaultFlashcardBundle.ts:49:30) 

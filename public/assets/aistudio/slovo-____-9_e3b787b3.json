@@ -1,0 +1,257 @@
+{
+  "slovoDeck": 1,
+  "name": "УРОК 9",
+  "exportedAt": "2026-12-06T16:46:19.514Z",
+  "cards": [
+    {
+      "front": "рисова́ть",
+      "back": "画画",
+      "thirdLang": "to draw",
+      "note": "素描"
+    },
+    {
+      "front": "зна́чить",
+      "back": "зна́чит... 意思是.."
+    },
+    {
+      "front": "число́",
+      "back": "数量/某个月的某号",
+      "thirdLang": "number"
+    },
+    {
+      "front": "хозя́ин",
+      "back": "房东/主人/当家的/老板",
+      "thirdLang": "owner"
+    },
+    {
+      "front": "у́мный",
+      "back": "聪明的",
+      "thirdLang": "smart"
+    },
+    {
+      "front": "удо́бный",
+      "back": "方便的",
+      "thirdLang": "convenient"
+    },
+    {
+      "front": "тепе́рь",
+      "back": "现在",
+      "thirdLang": "now"
+    },
+    {
+      "front": "су́ши",
+      "back": "寿司",
+      "thirdLang": "sushi"
+    },
+    {
+      "front": "столи́ца",
+      "back": "首都",
+      "thirdLang": "capital"
+    },
+    {
+      "front": "сосе́д",
+      "back": "邻居",
+      "thirdLang": "neighbor"
+    },
+    {
+      "front": "свет",
+      "back": "光线,光亮,灯光",
+      "thirdLang": "light"
+    },
+    {
+      "front": "салфе́тка",
+      "back": "餐巾纸",
+      "thirdLang": "napkin"
+    },
+    {
+      "front": "рюкза́к",
+      "back": "双肩包",
+      "thirdLang": "backpack"
+    },
+    {
+      "front": "рези́нка",
+      "back": "橡皮",
+      "thirdLang": "elastic band"
+    },
+    {
+      "front": "по́сле чего́?",
+      "back": "在...之后",
+      "thirdLang": "after what?"
+    },
+    {
+      "front": "пока́(ещё)",
+      "back": "暂时还...",
+      "thirdLang": "yet (still)"
+    },
+    {
+      "front": "паке́т",
+      "back": "袋子",
+      "thirdLang": "package"
+    },
+    {
+      "front": "о́тпуск",
+      "back": "假期",
+      "thirdLang": "vacation"
+    },
+    {
+      "front": "оконча́ние",
+      "back": "完结/结尾",
+      "thirdLang": "ending"
+    },
+    {
+      "front": "о́коло чего́",
+      "back": "在某地旁边",
+      "thirdLang": "about what"
+    },
+    {
+      "front": "недалеко́ от чего́",
+      "back": "距离..不远",
+      "thirdLang": "not far from something"
+    },
+    {
+      "front": "невозмо́жно",
+      "back": "不可能",
+      "thirdLang": "impossible"
+    },
+    {
+      "front": "неве́ста",
+      "back": "新娘，未婚妻",
+      "thirdLang": "bride"
+    },
+    {
+      "front": "нача́ло",
+      "back": "开始/开头",
+      "thirdLang": "beginning"
+    },
+    {
+      "front": "наве́рное",
+      "back": "可能",
+      "thirdLang": "probably"
+    },
+    {
+      "front": "лине́йка",
+      "back": "尺子/一列",
+      "thirdLang": "ruler"
+    },
+    {
+      "front": "ку́хня",
+      "back": "厨房",
+      "thirdLang": "kitchen"
+    },
+    {
+      "front": "кусо́к",
+      "back": "一块，一片",
+      "thirdLang": "piece"
+    },
+    {
+      "front": "ку́рсы русского языка́",
+      "back": "俄语课程",
+      "thirdLang": "Russian language courses"
+    },
+    {
+      "front": "курс(доллара) (",
+      "back": "美元)汇率",
+      "thirdLang": "exchange rate (of the dollar) ("
+    },
+    {
+      "front": "кро́ме кого́?чего́?",
+      "back": "除了某人/某物",
+      "thirdLang": "except whom? what?"
+    },
+    {
+      "front": "кошелёк",
+      "back": "钱包",
+      "thirdLang": "wallet"
+    },
+    {
+      "front": "коне́ц",
+      "back": "最后/末尾",
+      "thirdLang": "end"
+    },
+    {
+      "front": "ковёр",
+      "back": "地毯",
+      "thirdLang": "carpet"
+    },
+    {
+      "front": "календа́рь",
+      "back": "日历",
+      "thirdLang": "calendar"
+    },
+    {
+      "front": "к сча́стью",
+      "back": "幸好",
+      "thirdLang": "Fortunately"
+    },
+    {
+      "front": "к сожале́нию",
+      "back": "很遗憾",
+      "thirdLang": "unfortunately"
+    },
+    {
+      "front": "игру́шка",
+      "back": "玩具",
+      "thirdLang": "toy"
+    },
+    {
+      "front": "еда́",
+      "back": "吃的，食物",
+      "thirdLang": "food"
+    },
+    {
+      "front": "жето́н",
+      "back": "地铁票/徽章纪念章",
+      "thirdLang": "token"
+    },
+    {
+      "front": "жени́х",
+      "back": "新郎，未婚夫",
+      "thirdLang": "groom"
+    },
+    {
+      "front": "для кого́? чего́?",
+      "back": "为了某人/某事",
+      "thirdLang": "for whom? for what?"
+    },
+    {
+      "front": "де́ти",
+      "back": "孩子们",
+      "thirdLang": "children"
+    },
+    {
+      "front": "в принципе",
+      "back": "基本上/原则上",
+      "thirdLang": "in principle"
+    },
+    {
+      "front": "во́здух",
+      "back": "空气",
+      "thirdLang": "air"
+    },
+    {
+      "front": "вну́чка",
+      "back": "孙女",
+      "thirdLang": "granddaughter"
+    },
+    {
+      "front": "внук",
+      "back": "孙子",
+      "thirdLang": "grandson"
+    },
+    {
+      "front": "буты́лка",
+      "back": "瓶子",
+      "thirdLang": "bottle"
+    },
+    {
+      "front": "без чего́",
+      "back": "没有../不要..",
+      "thirdLang": "without what"
+    },
+    {
+      "front": "ба́нка",
+      "back": "罐头",
+      "thirdLang": "jar"
+    }
+  ]
+}

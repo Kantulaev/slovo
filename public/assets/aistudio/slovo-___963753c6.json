@@ -1,0 +1,59 @@
+{
+  "slovoDeck": 1,
+  "name": "动词",
+  "exportedAt": "2026-12-06T16:46:06.477Z",
+  "cards": [
+    {
+      "front": "хоте́ть + инф（",
+      "back": "动词原形）想做某事/想要某物",
+      "thirdLang": "to want + infinitive（"
+    },
+    {
+      "front": "спать",
+      "back": "睡觉",
+      "thirdLang": "to sleep"
+    },
+    {
+      "front": "сказа́ть",
+      "back": "说-",
+      "thirdLang": "to say",
+      "note": "св"
+    },
+    {
+      "front": "понима́ть",
+      "back": "明白",
+      "thirdLang": "to understand"
+    },
+    {
+      "front": "повтори́ть",
+      "back": "重复/复习",
+      "thirdLang": "to repeat"
+    },
+    {
+      "front": "пить",
+      "back": "喝",
+      "thirdLang": "to drink"
+    },
+    {
+      "front": "изуча́ть",
+      "back": "研究",
+      "thirdLang": "to study"
+    },
+    {
+      "front": "знать",
+      "back": "知道",
+      "thirdLang": "to know"
+    },
+    {
+      "front": "есть",
+      "back": "吃",
+      "thirdLang": "to eat"
+    },
+    {
+      "front": "говори́ть",
+      "back": "说-",
+      "thirdLang": "to speak",
+      "note": "нсв"
+    }
+  ]
+}

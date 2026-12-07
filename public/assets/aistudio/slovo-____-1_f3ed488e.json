@@ -1,0 +1,384 @@
+{
+  "slovoDeck": 1,
+  "name": "Урок 1",
+  "exportedAt": "2026-12-06T16:45:58.971Z",
+  "cards": [
+    {
+      "front": "э́то",
+      "back": "这是/这个",
+      "thirdLang": "this is"
+    },
+    {
+      "front": "эта́ж",
+      "back": "楼层",
+      "thirdLang": "floor"
+    },
+    {
+      "front": "шко́ла",
+      "back": "小学/初中/高中",
+      "thirdLang": "school"
+    },
+    {
+      "front": "шкаф",
+      "back": "柜子",
+      "thirdLang": "wardrobe"
+    },
+    {
+      "front": "шарф",
+      "back": "围巾",
+      "thirdLang": "scarf"
+    },
+    {
+      "front": "ша́пка",
+      "back": "帽子",
+      "thirdLang": "hat"
+    },
+    {
+      "front": "ча́шка （",
+      "back": "喝咖啡或茶的）茶杯",
+      "thirdLang": "cup （"
+    },
+    {
+      "front": "уро́к",
+      "back": "课/教训",
+      "thirdLang": "lesson",
+      "note": "某件事后留下的教训"
+    },
+    {
+      "front": "торт",
+      "back": "蛋糕",
+      "thirdLang": "cake"
+    },
+    {
+      "front": "сыр",
+      "back": "奶酪，芝士，起司",
+      "thirdLang": "cheese"
+    },
+    {
+      "front": "сын",
+      "back": "儿子",
+      "thirdLang": "son"
+    },
+    {
+      "front": "суп",
+      "back": "汤",
+      "thirdLang": "soup"
+    },
+    {
+      "front": "су́мка",
+      "back": "挎包，手提包",
+      "thirdLang": "bag"
+    },
+    {
+      "front": "страна́",
+      "back": "国家",
+      "thirdLang": "country"
+    },
+    {
+      "front": "стул",
+      "back": "椅子",
+      "thirdLang": "chair"
+    },
+    {
+      "front": "стол",
+      "back": "桌子",
+      "thirdLang": "table"
+    },
+    {
+      "front": "стака́н",
+      "back": "玻璃杯",
+      "thirdLang": "glass"
+    },
+    {
+      "front": "сок",
+      "back": "果汁",
+      "thirdLang": "juice"
+    },
+    {
+      "front": "соба́ка",
+      "back": "狗",
+      "thirdLang": "dog",
+      "note": "公与母都是这个"
+    },
+    {
+      "front": "сло́во",
+      "back": "单词",
+      "thirdLang": "word"
+    },
+    {
+      "front": "ры́ба",
+      "back": "鱼/鱼肉",
+      "thirdLang": "fish"
+    },
+    {
+      "front": "ру́чка",
+      "back": "圆珠笔，水油笔，钢笔/门把手",
+      "thirdLang": "pen"
+    },
+    {
+      "front": "рука́",
+      "back": "手/胳膊",
+      "thirdLang": "hand"
+    },
+    {
+      "front": "руба́шка",
+      "back": "衬衫",
+      "thirdLang": "shirt"
+    },
+    {
+      "front": "по́чта",
+      "back": "邮局/邮政",
+      "thirdLang": "post office"
+    },
+    {
+      "front": "полка́",
+      "back": "架子",
+      "thirdLang": "shelf"
+    },
+    {
+      "front": "подру́га",
+      "back": "异性朋友/女朋友",
+      "thirdLang": "girlfriend"
+    },
+    {
+      "front": "па́спорт",
+      "back": "护照",
+      "thirdLang": "passport"
+    },
+    {
+      "front": "парк",
+      "back": "公园",
+      "thirdLang": "park"
+    },
+    {
+      "front": "па́па",
+      "back": "爸爸",
+      "thirdLang": "father"
+    },
+    {
+      "front": "откры́тка",
+      "back": "明信片",
+      "thirdLang": "postcard"
+    },
+    {
+      "front": "оши́бка",
+      "back": "错误",
+      "thirdLang": "mistake"
+    },
+    {
+      "front": "она́",
+      "back": "她",
+      "thirdLang": "she"
+    },
+    {
+      "front": "он",
+      "back": "他",
+      "thirdLang": "he"
+    },
+    {
+      "front": "окно́",
+      "back": "窗户",
+      "thirdLang": "window"
+    },
+    {
+      "front": "нож",
+      "back": "刀",
+      "thirdLang": "knife"
+    },
+    {
+      "front": "нога́",
+      "back": "腿/脚",
+      "thirdLang": "leg"
+    },
+    {
+      "front": "мост",
+      "back": "桥梁",
+      "thirdLang": "bridge"
+    },
+    {
+      "front": "Москва",
+      "back": "莫斯科",
+      "thirdLang": "Moscow"
+    },
+    {
+      "front": "молоко́",
+      "back": "牛奶",
+      "thirdLang": "milk"
+    },
+    {
+      "front": "маши́на",
+      "back": "机器",
+      "thirdLang": "car",
+      "note": "一般指汽车"
+    },
+    {
+      "front": "ма́сло",
+      "back": "油",
+      "thirdLang": "butter",
+      "note": "黄油"
+    },
+    {
+      "front": "ма́рка",
+      "back": "邮票/品牌，牌子，商标",
+      "thirdLang": "brand"
+    },
+    {
+      "front": "ма́ма",
+      "back": "妈妈",
+      "thirdLang": "mother"
+    },
+    {
+      "front": "ло́жка",
+      "back": "勺子",
+      "thirdLang": "spoon"
+    },
+    {
+      "front": "ла́мпа",
+      "back": "灯/灯泡",
+      "thirdLang": "lamp"
+    },
+    {
+      "front": "кот",
+      "back": "公猫",
+      "thirdLang": "cat"
+    },
+    {
+      "front": "ко́мната",
+      "back": "房间",
+      "thirdLang": "room"
+    },
+    {
+      "front": "ка́рта",
+      "back": "卡（银行卡）/地图",
+      "thirdLang": "map"
+    },
+    {
+      "front": "каранда́ш",
+      "back": "铅笔",
+      "thirdLang": "pencil"
+    },
+    {
+      "front": "И́ра",
+      "back": "伊拉",
+      "thirdLang": "Ira"
+    },
+    {
+      "front": "Иван",
+      "back": "伊万",
+      "thirdLang": "Ivan"
+    },
+    {
+      "front": "и",
+      "back": "和",
+      "thirdLang": "and",
+      "note": "连词"
+    },
+    {
+      "front": "зонт",
+      "back": "雨伞",
+      "thirdLang": "umbrella"
+    },
+    {
+      "front": "звук 声音",
+      "back": "声响",
+      "thirdLang": "sound 声音"
+    },
+    {
+      "front": "журна́л",
+      "back": "杂志",
+      "thirdLang": "magazine"
+    },
+    {
+      "front": "друг",
+      "back": "朋友",
+      "thirdLang": "friend"
+    },
+    {
+      "front": "доска́",
+      "back": "黑板/板子",
+      "thirdLang": "board"
+    },
+    {
+      "front": "доро́га",
+      "back": "道路",
+      "thirdLang": "road"
+    },
+    {
+      "front": "дом",
+      "back": "家",
+      "thirdLang": "house"
+    },
+    {
+      "front": "да",
+      "back": "对/是（肯定）/和",
+      "thirdLang": "yes",
+      "note": "连词"
+    },
+    {
+      "front": "го́род",
+      "back": "城市",
+      "thirdLang": "city"
+    },
+    {
+      "front": "голова́",
+      "back": "脑袋",
+      "thirdLang": "head"
+    },
+    {
+      "front": "глаз",
+      "back": "眼睛",
+      "thirdLang": "eye",
+      "note": "单数"
+    },
+    {
+      "front": "врач",
+      "back": "医生",
+      "thirdLang": "doctor"
+    },
+    {
+      "front": "вопро́с",
+      "back": "问题",
+      "thirdLang": "question"
+    },
+    {
+      "front": "вода́",
+      "back": "水",
+      "thirdLang": "water"
+    },
+    {
+      "front": "бума́га",
+      "back": "纸/文件",
+      "thirdLang": "paper"
+    },
+    {
+      "front": "бу́ква",
+      "back": "字母",
+      "thirdLang": "letter"
+    },
+    {
+      "front": "брат",
+      "back": "兄弟",
+      "thirdLang": "brother"
+    },
+    {
+      "front": "бана́н",
+      "back": "香蕉",
+      "thirdLang": "banana"
+    },
+    {
+      "front": "Антон",
+      "back": "安东",
+      "thirdLang": "Anton"
+    },
+    {
+      "front": "А́нна",
+      "back": "安娜",
+      "thirdLang": "Anna"
+    },
+    {
+      "front": "авто́бус",
+      "back": "公交车",
+      "thirdLang": "bus"
+    }
+  ]
+}

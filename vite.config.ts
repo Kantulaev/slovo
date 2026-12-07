@@ -94,8 +94,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -105,18 +105,32 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, 'src'),
+        '@': path.resolve(import.meta.dirname, 'src'),
       },
     },
     build: {
-      target: ['es2019', 'safari13'],
+      target: ['es2020', 'safari14'],
       cssCodeSplit: true,
       rollupOptions: {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
+            if (
+              id.includes('firebase-firestore') ||
+              id.includes('/@firebase/firestore') ||
+              id.includes('/firebase/firestore/')
+            ) {
+              return 'vendor-firestore';
+            }
             if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'vendor-firebase';
             if (id.includes('/leaflet/')) return 'vendor-map';
+            if (
+              id.includes('/@dicebear/toon-head') ||
+              id.includes('/@dicebear/adventurer') ||
+              id.includes('/@dicebear/avataaars')
+            ) {
+              return 'vendor-avatar-styles';
+            }
             if (id.includes('/@dicebear/')) return 'vendor-avatar';
             if (id.includes('/framer-motion/')) return 'vendor-motion';
             if (id.includes('/dexie/') || id.includes('/fflate/')) return 'vendor-offline';

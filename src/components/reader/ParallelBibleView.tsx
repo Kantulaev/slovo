@@ -1064,12 +1064,17 @@ export const ParallelBibleView: React.FC = () => {
     return verses.filter((v) => Boolean(annotations[`${v.book}:${v.chapter}:${v.verse}`]));
   }, [verses, onlyAnnotated, annotations]);
 
-  const hasSecondRussian = Boolean(settings.secondaryRuTranslation);
+  useEffect(() => {
+    if (settings.secondaryRuTranslation) {
+      updateSettings({secondaryRuTranslation: ''});
+    }
+  }, [settings.secondaryRuTranslation, updateSettings]);
+
+  const hasSecondRussian = false;
   const hasParallelTranslation = settings.parallelTranslation !== 'NONE';
   const hasThirdTranslation = Boolean(settings.thirdTranslation);
   const activeColsCount =
     1 +
-    (hasSecondRussian ? 1 : 0) +
     (hasParallelTranslation ? 1 : 0) +
     (hasThirdTranslation ? 1 : 0);
   const verseColumnsClass =
@@ -1195,20 +1200,19 @@ export const ParallelBibleView: React.FC = () => {
             </div>
           </div>
 
-          {/* Translation Selectors: Tidy 2x2 Grid on Mobile, 4-in-Row on Tablet/Desktop */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          {/* Translation Selectors: Clean 3-column selector (Primary, Parallel, Third) */}
+          <div className="grid grid-cols-3 gap-1.5">
             <select
               aria-label={pickL(lang, 'Primary translation', 'Основной перевод', '主译本')}
               value={settings.ruTranslation}
               onChange={(e) => updateSettings({ruTranslation: e.target.value})}
-              className="w-full min-w-0 h-9 px-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
+              className="w-full min-w-0 h-9 px-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
               {allowedTranslations
                 .filter(
                   (tr) =>
                     tr.short_name === settings.ruTranslation ||
-                    (tr.short_name !== settings.secondaryRuTranslation &&
-                      tr.short_name !== settings.parallelTranslation &&
+                    (tr.short_name !== settings.parallelTranslation &&
                       tr.short_name !== settings.thirdTranslation)
                 )
                 .map((tr) => (
@@ -1219,34 +1223,10 @@ export const ParallelBibleView: React.FC = () => {
             </select>
 
             <select
-              aria-label={pickL(lang, 'Second translation', 'Второй перевод', '第二译本')}
-              value={settings.secondaryRuTranslation}
-              onChange={(e) => updateSettings({secondaryRuTranslation: e.target.value})}
-              className="w-full min-w-0 h-9 px-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#D98A2B]"
-            >
-              <option value="">
-                {pickL(settings.uiLang, '+2: Off', '+2: Выкл', '+2: 关')}
-              </option>
-              {allowedTranslations
-                .filter(
-                  (tr) =>
-                    tr.short_name === settings.secondaryRuTranslation ||
-                    (tr.short_name !== settings.ruTranslation &&
-                      tr.short_name !== settings.parallelTranslation &&
-                      tr.short_name !== settings.thirdTranslation)
-                )
-                .map((tr) => (
-                  <option key={tr.short_name} value={tr.short_name}>
-                    + {tr.short_name}
-                  </option>
-                ))}
-            </select>
-
-            <select
               aria-label={pickL(lang, 'Parallel translation', 'Параллельный перевод', '对照译本')}
               value={settings.parallelTranslation}
               onChange={(e) => handleParallelTrChange(e.target.value)}
-              className="w-full min-w-0 h-9 px-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
+              className="w-full min-w-0 h-9 px-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
               <option value="NONE">
                 {pickL(settings.uiLang, '2nd: Off', 'Парал.: Выкл', '对照: 关')}
@@ -1256,7 +1236,6 @@ export const ParallelBibleView: React.FC = () => {
                   (tr) =>
                     tr.short_name === settings.parallelTranslation ||
                     (tr.short_name !== settings.ruTranslation &&
-                      tr.short_name !== settings.secondaryRuTranslation &&
                       tr.short_name !== settings.thirdTranslation)
                 )
                 .map((tr) => (
@@ -1270,7 +1249,7 @@ export const ParallelBibleView: React.FC = () => {
               aria-label={pickL(lang, 'Third translation', 'Третий язык', '第三译本')}
               value={settings.thirdTranslation}
               onChange={(e) => updateSettings({thirdTranslation: e.target.value})}
-              className="w-full min-w-0 h-9 px-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
+              className="w-full min-w-0 h-9 px-2 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] text-xs font-mono font-semibold focus:outline-none focus:border-[#2D6A4F]"
             >
               <option value="">
                 {pickL(settings.uiLang, '+3: Off', '+3: Выкл', '+3: 关')}
@@ -1280,7 +1259,6 @@ export const ParallelBibleView: React.FC = () => {
                   (tr) =>
                     tr.short_name === settings.thirdTranslation ||
                     (tr.short_name !== settings.ruTranslation &&
-                      tr.short_name !== settings.secondaryRuTranslation &&
                       tr.short_name !== settings.parallelTranslation)
                 )
                 .map((tr) => (
@@ -2033,7 +2011,7 @@ export const ParallelBibleView: React.FC = () => {
                   <article
                     id={`bible-verse-${v.verse}`}
                     key={v.verse}
-                    className={`rounded-2xl border p-4 sm:p-5 space-y-3.5 transition ${
+                    className={`rounded-2xl border px-3.5 py-3 sm:px-5 sm:py-3.5 space-y-2.5 transition ${
                       isSelectedVerse
                         ? 'border-[#2D6A4F] dark:border-[#66BA93] ring-2 ring-[#2D6A4F]/35 bg-[#ECF7F1]/80 dark:bg-[#142920]/85'
                         : isJumpHighlighted
@@ -2476,9 +2454,9 @@ export const ParallelBibleView: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Per-Verse Flush-Aligned Bottom Action Bar */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#EFE7D4]/85 dark:border-[#243029] text-xs">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    {/* Per-Verse Compact Bottom Action Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-1 pt-1.5 border-t border-[#EFE7D4]/75 dark:border-[#243029] text-[11px]">
+                      <div className="flex flex-wrap items-center gap-0.5">
                         <button
                           type="button"
                           onClick={() => handleSpeakVerse(v)}
@@ -2489,7 +2467,7 @@ export const ParallelBibleView: React.FC = () => {
                             '第一次：常速 · 第二次：慢速 0.7×（交替）'
                           )}
                           aria-label={t('bible.listen')}
-                          className={`p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer inline-flex items-center gap-1 ${
+                          className={`p-1 sm:p-1.5 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer inline-flex items-center gap-1 ${
                             isSpeaking
                               ? speakingSlow
                                 ? 'text-[#C7791C] bg-[#FDF2DF] dark:bg-[#2E2414]'
@@ -2497,7 +2475,7 @@ export const ParallelBibleView: React.FC = () => {
                               : 'text-[#6B766C] dark:text-[#98A69C]'
                           }`}
                         >
-                          <Volume2 className="w-4 h-4" />
+                          <Volume2 className="w-3.5 h-3.5" />
                           {isSpeaking && speakingSlow && (
                             <span className="text-[10px] font-mono font-bold">0.7×</span>
                           )}
@@ -2524,16 +2502,16 @@ export const ParallelBibleView: React.FC = () => {
                             'Копировать стих',
                             '复制经文'
                           )}
-                          className={`p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer ${
+                          className={`p-1 sm:p-1.5 rounded-lg hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer ${
                             copiedVerseNum === v.verse
                               ? 'text-[#2D6A4F] dark:text-[#66BA93] bg-[#E9F5EE] dark:bg-[#142A20]'
                               : 'text-[#6B766C] dark:text-[#98A69C]'
                           }`}
                         >
                           {copiedVerseNum === v.verse ? (
-                            <Check className="w-4 h-4" />
+                            <Check className="w-3.5 h-3.5" />
                           ) : (
-                            <Copy className="w-4 h-4" />
+                            <Copy className="w-3.5 h-3.5" />
                           )}
                         </button>
 
@@ -2545,9 +2523,9 @@ export const ParallelBibleView: React.FC = () => {
                           }}
                           title={t('bible.card')}
                           aria-label={t('bible.card')}
-                          className="p-2 rounded-xl text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
+                          className="p-1 sm:p-1.5 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer"
                         >
-                          <Share2 className="w-4 h-4" />
+                          <Share2 className="w-3.5 h-3.5" />
                         </button>
 
                         <button
@@ -2573,9 +2551,9 @@ export const ParallelBibleView: React.FC = () => {
                               ? pickL(lang, 'In SRS', 'Уже в SRS', '已在 SRS 复习中')
                               : pickL(lang, 'Save to SRS', 'Добавить в SRS', '加入 SRS 复习')
                           }
-                          className="p-2 rounded-xl text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer disabled:text-[#2D6A4F] dark:disabled:text-[#66BA93]"
+                          className="p-1 sm:p-1.5 rounded-lg text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer disabled:text-[#2D6A4F] dark:disabled:text-[#66BA93]"
                         >
-                          {saved ? <BookmarkCheck className="w-4 h-4" /> : <BookmarkPlus className="w-4 h-4" />}
+                          {saved ? <BookmarkCheck className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
                         </button>
 
                         <button
@@ -2593,13 +2571,13 @@ export const ParallelBibleView: React.FC = () => {
                             'Сравнить 3 русских стиля',
                             '对比 3 种俄语译本风格'
                           )}
-                          className={`p-2 rounded-xl transition cursor-pointer inline-flex items-center gap-1 ${
+                          className={`p-1 sm:p-1.5 rounded-lg transition cursor-pointer inline-flex items-center gap-1 ${
                             threeStyleVerseNum === v.verse
                               ? 'bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F2C16B]'
                               : 'text-[#6B766C] dark:text-[#98A69C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
                           }`}
                         >
-                          <Layers className="w-4 h-4" />
+                          <Layers className="w-3.5 h-3.5" />
                         </button>
 
                         {scholarMode && (
@@ -2612,20 +2590,20 @@ export const ParallelBibleView: React.FC = () => {
                             }}
                             title={pickL(lang, "Strong's & Root", 'Стронг и корень', '史特朗编号与词根')}
                             aria-label={pickL(lang, "Strong's & Root", 'Стронг и корень', '史特朗编号与词根')}
-                            className={`p-2 rounded-xl transition cursor-pointer ${
+                            className={`p-1 sm:p-1.5 rounded-lg transition cursor-pointer ${
                               isScholarSelected
                                 ? 'bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93]'
                                 : 'text-[#2D6A4F] dark:text-[#66BA93] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
                             }`}
                           >
-                            <GraduationCap className="w-4 h-4" />
+                            <GraduationCap className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </div>
 
                       {/* Pastel Color Highlights, Favorite & Personal Note */}
-                      <div className="flex items-center gap-1.5">
-                        <div className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#F7F1E4]/75 dark:bg-[#1A231E] border border-[#E7DEC9]/80 dark:border-[#2A3730]">
+                      <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[#F7F1E4]/75 dark:bg-[#1A231E] border border-[#E7DEC9]/80 dark:border-[#2A3730]">
                           {(['gold', 'green', 'sky'] as HighlightColor[]).map((color) => {
                             const active = ann?.highlight === color;
                             const colorLabel = pickL(
@@ -2650,7 +2628,7 @@ export const ParallelBibleView: React.FC = () => {
                                 }}
                                 title={`${pickL(lang, 'Highlight', 'Выделить', '高亮')}: ${colorLabel}`}
                                 aria-label={`${pickL(lang, 'Highlight', 'Выделить', '高亮')} ${colorLabel}`}
-                                className={`w-4 h-4 rounded-full ${HIGHLIGHT_STYLES[color].dot} transition cursor-pointer ${
+                                className={`w-3 h-3 rounded-full ${HIGHLIGHT_STYLES[color].dot} transition cursor-pointer ${
                                   active ? 'ring-2 ring-offset-1 ring-[#24211C] dark:ring-[#F3EFE6] scale-110' : 'opacity-70 hover:opacity-100'
                                 }`}
                               />
@@ -2670,7 +2648,7 @@ export const ParallelBibleView: React.FC = () => {
                               favorite: !ann?.favorite,
                             });
                           }}
-                          className={`p-2 rounded-xl transition cursor-pointer ${
+                          className={`p-1 sm:p-1.5 rounded-lg transition cursor-pointer ${
                             ann?.favorite
                               ? 'text-rose-500 bg-rose-500/10'
                               : 'text-[#8C968E] hover:text-rose-500 hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
@@ -2678,7 +2656,7 @@ export const ParallelBibleView: React.FC = () => {
                           title={pickL(lang, 'Favorite verse', 'В избранное', '收藏经文')}
                           aria-label={pickL(lang, 'Favorite verse', 'В избранное', '收藏经文')}
                         >
-                          <Heart className={`w-4 h-4 ${ann?.favorite ? 'fill-current' : ''}`} />
+                          <Heart className={`w-3.5 h-3.5 ${ann?.favorite ? 'fill-current' : ''}`} />
                         </button>
 
                         <button
@@ -2688,7 +2666,7 @@ export const ParallelBibleView: React.FC = () => {
                             setEditingNoteKey(coordKey);
                             setNoteDraft(ann?.note ?? '');
                           }}
-                          className={`p-2 rounded-xl transition cursor-pointer ${
+                          className={`p-1 sm:p-1.5 rounded-lg transition cursor-pointer ${
                             ann?.note
                               ? 'text-[#2D6A4F] dark:text-[#66BA93] bg-[#E9F5EE] dark:bg-[#142A20]'
                               : 'text-[#8C968E] hover:text-[#2D6A4F] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26]'
@@ -2696,7 +2674,7 @@ export const ParallelBibleView: React.FC = () => {
                           title={pickL(lang, 'Add personal note', 'Добавить заметку', '添加个人笔记')}
                           aria-label={pickL(lang, 'Add personal note', 'Добавить заметку', '添加个人笔记')}
                         >
-                          <NotebookPen className="w-4 h-4" />
+                          <NotebookPen className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>

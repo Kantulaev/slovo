@@ -4,12 +4,16 @@ import {
   ArrowLeftRight,
   BookMarked,
   Check,
+  ChevronRight,
   Cloud,
   Copy,
   Download,
   Edit3,
   Eye,
+  Folder,
+  FolderInput,
   FolderOpen,
+  FolderPlus,
   HardDrive,
   Layers,
   Link2,
@@ -50,13 +54,30 @@ import {
   onRuntimeStressDictLoaded,
 } from '../../utils/russianStressDict';
 import {
-  buildDeckShareUrl,
+  AnyPortableSharePayload,
+  buildPortableDeckPayload,
+  buildPortableFolderBundlePayload,
+  buildShortShareCode,
+  buildShortShareUrl,
+  countPortableCards,
   decodeSharedDeckInput,
   DEFAULT_DECK_KEY,
-  encodeDeckShareCode,
-  PortableDeckFile,
+  encodeSharePayloadToken,
+  extractShortDeckCode,
+  flattenPortableToCardDrafts,
+  isPortableDeckBundle,
+  triggerBundleJsonDownload,
   triggerDeckJsonDownload,
 } from '../../utils/flashcardDeckShare';
+import {
+  buildFolderHierarchy,
+  cardMatchesDeckSelection,
+  joinDeckPath,
+  splitDeckPath,
+  SubdeckGroup,
+  TopFolderGroup,
+} from '../../utils/flashcardFolders';
+import {fetchSharedDeckByCode, publishSharedDeckBundle} from '../../services/firebaseService';
 import {speakRussian, stopSpeech} from '../../services/speechService';
 import {playCorrectSound, playGentleWrongSound, playTapSound} from '../../utils/soundEffects';
 
@@ -152,7 +173,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
 
   const [viewMode, setViewMode] = useState<'play' | 'decks' | 'import' | 'manage'>(() => {
     if (initialView) return initialView;
-    return customFlashcards.length === 0 ? 'import' : 'play';
+    return 'decks';
   });
 
   const [direction, setDirection] = useState<DirectionMode>(initialPrefs.direction);
@@ -160,6 +181,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
   const [shuffled, setShuffled] = useState<boolean>(initialPrefs.shuffled);
   const [studyFilter, setStudyFilter] = useState<StudyFilter>('all');
   const [selectedDeck, setSelectedDeck] = useState<string>('ALL');
+  const [openFolderName, setOpenFolderName] = useState<string | null>(null);
 
   // Study session queue state
   const [sessionIds, setSessionIds] = useState<string[]>([]);
@@ -172,26 +194,48 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
   // Smart multi-folder word-list import state
   const [rawInput, setRawInput] = useState('');
   const [deckNameInput, setDeckNameInput] = useState('');
+  const [parentFolderInput, setParentFolderInput] = useState('');
+  const [groupBatchIntoParent, setGroupBatchIntoParent] = useState(true);
   const [previewDecks, setPreviewDecks] = useState<ParsedFlashcardDeck[]>([]);
   const [activePreviewDeckIdx, setActivePreviewDeckIdx] = useState(0);
   const [unparsedCount, setUnparsedCount] = useState(0);
   const [enrichingImport, setEnrichingImport] = useState(false);
   const [enrichProgress, setEnrichProgress] = useState<FlashcardEnrichProgress | null>(null);
   const [enrichingSaved, setEnrichingSaved] = useState(false);
+  const [dismissedEnrichIds, setDismissedEnrichIds] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem('slovo_dismissed_enrich_ids_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          return new Set(parsed.filter((x): x is string => typeof x === 'string'));
+        }
+      }
+    } catch {
+      // Ignore storage error
+    }
+    return new Set();
+  });
   const [dictVersion, setDictVersion] = useState(0);
 
-  // Deck share & friend-deck import state
-  const [shareModalDeck, setShareModalDeck] = useState<{
+  // Deck / folder share & friend-deck import state
+  const [shareModalTarget, setShareModalTarget] = useState<{
     key: string;
     label: string;
+    payload: AnyPortableSharePayload;
     cards: CustomFlashcard[];
   } | null>(null);
+  const [shareShortCode, setShareShortCode] = useState<string | null>(null);
+  const [shareShortLoading, setShareShortLoading] = useState(false);
   const [renamingDeckKey, setRenamingDeckKey] = useState<string | null>(null);
   const [renameDeckValue, setRenameDeckValue] = useState('');
+  const [movingDeckKey, setMovingDeckKey] = useState<string | null>(null);
+  const [moveTargetParent, setMoveTargetParent] = useState('');
   const [confirmDeleteDeckKey, setConfirmDeleteDeckKey] = useState<string | null>(null);
   const [friendDeckModalOpen, setFriendDeckModalOpen] = useState(false);
   const [friendDeckRaw, setFriendDeckRaw] = useState('');
-  const [incomingSharedDeck, setIncomingSharedDeck] = useState<PortableDeckFile | null>(null);
+  const [loadingFriendCode, setLoadingFriendCode] = useState(false);
+  const [incomingSharedDeck, setIncomingSharedDeck] = useState<AnyPortableSharePayload | null>(null);
   const [incomingDeckNameOverride, setIncomingDeckNameOverride] = useState('');
   const [importingSharedDeck, setImportingSharedDeck] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -223,22 +267,49 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     }
   }, [direction, autoSpeak, shuffled]);
 
-  // Listen for incoming shared deck from ?tab=cards&deck=... deep link
-  const consumeSharedDeckToken = useCallback((token: string) => {
+  // Listen for incoming shared deck from ?s=CODE or ?tab=cards&deck=... deep link
+  const consumeSharedDeckToken = useCallback(async (token: string) => {
+    if (token.startsWith('SHORT:')) {
+      const code = token.slice('SHORT:'.length).trim();
+      if (!code) return;
+      setViewMode('decks');
+      setLoadingFriendCode(true);
+      try {
+        const fetched = await fetchSharedDeckByCode(code);
+        if (fetched) {
+          setIncomingSharedDeck(fetched);
+          setIncomingDeckNameOverride(fetched.name);
+        } else {
+          notify(
+            pickL(
+              lang,
+              'Shared folder code not found or unavailable offline.',
+              'Папка по этому коду не найдена или нет сети.',
+              '未找到该分享代码对应的词组，请检查网络或代码。'
+            ),
+            'info'
+          );
+        }
+      } finally {
+        setLoadingFriendCode(false);
+      }
+      return;
+    }
+
     const decoded = decodeSharedDeckInput(token);
-    if (decoded && decoded.cards.length > 0) {
+    if (decoded && countPortableCards(decoded) > 0) {
       setIncomingSharedDeck(decoded);
       setIncomingDeckNameOverride(decoded.name);
       setViewMode('decks');
     }
-  }, []);
+  }, [lang, notify]);
 
   useEffect(() => {
     try {
       const pending = sessionStorage.getItem('slovo_pending_shared_deck');
       if (pending) {
         sessionStorage.removeItem('slovo_pending_shared_deck');
-        consumeSharedDeckToken(pending);
+        void consumeSharedDeckToken(pending);
       }
     } catch {
       // Ignore
@@ -251,7 +322,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
         } catch {
           // Ignore
         }
-        consumeSharedDeckToken(detail);
+        void consumeSharedDeckToken(detail);
       }
     };
     window.addEventListener('slovo-shared-deck', onShared);
@@ -283,33 +354,28 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     };
   }, []);
 
-  // Group all saved cards into Decks (including cards with no deckName under DEFAULT_DECK_KEY)
-  const deckGroups = useMemo(() => {
-    const map = new Map<string, CustomFlashcard[]>();
-    for (const c of customFlashcards) {
-      const key = c.deckName?.trim() ? c.deckName.trim() : DEFAULT_DECK_KEY;
-      const list = map.get(key) ?? [];
-      list.push(c);
-      map.set(key, list);
-    }
-    return Array.from(map.entries())
-      .map(([key, cards]) => {
-        const label = key === DEFAULT_DECK_KEY ? defaultDeckLabel : key;
-        const mastered = cards.filter((c) => c.mastered).length;
-        const latestAt = cards.reduce((acc, c) => Math.max(acc, c.updatedAt), 0);
-        return {key, label, cards, mastered, latestAt};
-      })
-      .sort((a, b) => b.latestAt - a.latestAt || a.label.localeCompare(b.label));
-  }, [customFlashcards, defaultDeckLabel]);
+  // Group all saved cards into Parent Folders & sorted Lesson Subfolders (1, 2, 3...)
+  const {topFolders, allSubdecks, parentFolderNames} = useMemo(
+    () => buildFolderHierarchy(customFlashcards, defaultDeckLabel),
+    [customFlashcards, defaultDeckLabel]
+  );
 
-  const deckNames = useMemo(() => {
-    return deckGroups.map((g) => ({key: g.key, label: g.label, count: g.cards.length}));
-  }, [deckGroups]);
+  const openFolderGroup: TopFolderGroup | null = useMemo(() => {
+    if (!openFolderName) return null;
+    return topFolders.find((f) => f.isParentFolder && f.parentName === openFolderName) ?? null;
+  }, [openFolderName, topFolders]);
+
+  useEffect(() => {
+    if (openFolderName && !openFolderGroup) {
+      setOpenFolderName(null);
+    }
+  }, [openFolderName, openFolderGroup]);
+
+  const deckGroups = allSubdecks;
 
   const deckFilteredCards = useMemo(() => {
     return customFlashcards.filter((c) => {
-      const cKey = c.deckName?.trim() ? c.deckName.trim() : DEFAULT_DECK_KEY;
-      if (selectedDeck !== 'ALL' && cKey !== selectedDeck) return false;
+      if (!cardMatchesDeckSelection(c, selectedDeck)) return false;
       if (studyFilter === 'learning' && c.mastered) return false;
       if (studyFilter === 'mastered' && !c.mastered) return false;
       return true;
@@ -326,6 +392,25 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
       ),
     [customFlashcards]
   );
+
+  const visibleEnrichCards = useMemo(
+    () => cardsNeedingEnrichment.filter((c) => !dismissedEnrichIds.has(c.id)),
+    [cardsNeedingEnrichment, dismissedEnrichIds]
+  );
+
+  const dismissEnrichCards = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    setDismissedEnrichIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) next.add(id);
+      try {
+        localStorage.setItem('slovo_dismissed_enrich_ids_v1', JSON.stringify(Array.from(next).slice(-500)));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  }, []);
 
   const totalPreviewCards = useMemo(
     () => previewDecks.reduce((sum, d) => sum + d.cards.length, 0),
@@ -530,17 +615,61 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     }
   };
 
+  const openShareModalForPayload = useCallback(
+    async (key: string, label: string, payload: AnyPortableSharePayload, cards: CustomFlashcard[]) => {
+      playTapSound();
+      setShareModalTarget({key, label, payload, cards});
+      setShareShortCode(null);
+      if (!profile.isGuest && profile.uid && isCloudEnabled) {
+        setShareShortLoading(true);
+        try {
+          const code = await publishSharedDeckBundle(profile.uid, label, payload);
+          if (code) setShareShortCode(code);
+        } finally {
+          setShareShortLoading(false);
+        }
+      }
+    },
+    [profile.isGuest, profile.uid, isCloudEnabled]
+  );
+
+  const effectiveBatchParentFolder = useMemo(() => {
+    const explicit = parentFolderInput.trim();
+    if (explicit) return explicit;
+    if (previewDecks.length > 1 && groupBatchIntoParent) {
+      if (deckNameInput.trim()) return deckNameInput.trim();
+      const d = new Date();
+      const dd = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
+      return pickL(
+        lang,
+        `Lessons (${previewDecks.length}) · ${dd}`,
+        `Набор уроков (${previewDecks.length}) · ${dd}`,
+        `课程合辑 (${previewDecks.length}) · ${dd}`
+      );
+    }
+    return '';
+  }, [parentFolderInput, previewDecks.length, groupBatchIntoParent, deckNameInput, lang]);
+
   const handleSaveImported = async () => {
     if (totalPreviewCards === 0 || enrichingImport) return;
     setEnrichingImport(true);
     setEnrichProgress({done: 0, total: totalPreviewCards, stage: 'dict'});
     try {
-      const flattened = previewDecks.flatMap((d) =>
-        d.cards.map((c) => ({
+      const parentName = effectiveBatchParentFolder;
+      const flattened = previewDecks.flatMap((d, idx) => {
+        const subName =
+          d.deckName?.trim() ||
+          (previewDecks.length > 1
+            ? `${pickL(lang, 'Lesson', 'Урок', '第')} ${idx + 1}`
+            : deckNameInput.trim() || undefined);
+        const fullDeckPath = parentName
+          ? joinDeckPath(parentName, subName || deckNameInput.trim() || defaultDeckLabel)
+          : subName;
+        return d.cards.map((c) => ({
           ...c,
-          deckName: d.deckName?.trim() || deckNameInput.trim() || undefined,
-        }))
-      );
+          deckName: fullDeckPath,
+        }));
+      });
       const {items: enrichedDrafts} = await enrichFlashcardDrafts(flattened, setEnrichProgress);
       const readyCards = enrichedDrafts.filter((d) => d.front.trim() && d.back.trim());
       if (readyCards.length === 0) {
@@ -570,14 +699,18 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
         notify(
           pickL(
             lang,
-            `Saved ${added} cards across ${createdDeckCount} deck(s)`,
-            `Создано ${added} карт. в ${createdDeckCount} папк${createdDeckCount === 1 ? 'е' : 'ах'} с ударениями и переводами`,
+            `Saved ${added} cards across ${createdDeckCount} folder(s)`,
+            `Создано ${added} карт. в ${createdDeckCount} подпапк${createdDeckCount === 1 ? 'е' : 'ах'} с ударениями и переводами`,
             `已永久保存 ${added} 张卡片到 ${createdDeckCount} 个词组`
           ),
           'success'
         );
         setRawInput('');
-        if (createdDeckCount === 1 && readyCards[0].deckName) {
+        if (parentName) {
+          setOpenFolderName(parentName);
+          setSelectedDeck(`FOLDER:${parentName}`);
+          setViewMode('decks');
+        } else if (createdDeckCount === 1 && readyCards[0].deckName) {
           setSelectedDeck(readyCards[0].deckName);
           setViewMode('play');
         } else if (createdDeckCount > 1) {
@@ -605,18 +738,19 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
   };
 
   const handleEnrichExistingSaved = async () => {
-    if (cardsNeedingEnrichment.length === 0 || enrichingSaved) return;
+    if (visibleEnrichCards.length === 0 || enrichingSaved) return;
     playTapSound();
     setEnrichingSaved(true);
-    setEnrichProgress({done: 0, total: cardsNeedingEnrichment.length, stage: 'dict'});
+    setEnrichProgress({done: 0, total: visibleEnrichCards.length, stage: 'dict'});
     try {
-      const {items} = await enrichFlashcardDrafts(cardsNeedingEnrichment, setEnrichProgress);
+      const {items} = await enrichFlashcardDrafts(visibleEnrichCards, setEnrichProgress);
       const updates: Array<{
         id: string;
         patch: Partial<Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note'>>;
       }> = [];
-      for (let i = 0; i < cardsNeedingEnrichment.length; i++) {
-        const orig = cardsNeedingEnrichment[i];
+      const untouchedIds: string[] = [];
+      for (let i = 0; i < visibleEnrichCards.length; i++) {
+        const orig = visibleEnrichCards[i];
         const next = items[i];
         if (!next) continue;
         if (
@@ -634,10 +768,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               note: next.note,
             },
           });
+        } else {
+          untouchedIds.push(orig.id);
         }
       }
       if (updates.length > 0) {
         batchUpdateCustomFlashcards(updates);
+        if (untouchedIds.length > 0) {
+          dismissEnrichCards(untouchedIds);
+        }
         playCorrectSound();
         notify(
           pickL(
@@ -649,6 +788,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
           'success'
         );
       } else {
+        dismissEnrichCards(visibleEnrichCards.map((c) => c.id));
         notify(
           pickL(lang, 'All cards are already up to date', 'Карточки уже актуальны', '所有卡片已是最新'),
           'info'
@@ -664,15 +804,16 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     if (!incomingSharedDeck || importingSharedDeck) return;
     setImportingSharedDeck(true);
     try {
-      const {items: enriched} = await enrichFlashcardDrafts(incomingSharedDeck.cards);
-      const cleanDeckName = (incomingDeckNameOverride.trim() || incomingSharedDeck.name).slice(0, 80);
+      const targetName = incomingDeckNameOverride.trim() || incomingSharedDeck.name;
+      const drafts = flattenPortableToCardDrafts(incomingSharedDeck, targetName);
+      const {items: enriched} = await enrichFlashcardDrafts(drafts);
       const added = addCustomFlashcards(
-        enriched.map((c) => ({
+        enriched.map((c, idx) => ({
           front: c.front,
           back: c.back,
           thirdLang: c.thirdLang,
           note: c.note,
-          deckName: cleanDeckName,
+          deckName: drafts[idx]?.deckName || targetName,
         }))
       );
       playCorrectSound();
@@ -680,9 +821,9 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
         added > 0
           ? pickL(
               lang,
-              `Added deck "${cleanDeckName}" (${added} cards)`,
-              `Папка «${cleanDeckName}» добавлена (${added} карт.)`,
-              `已添加词组“${cleanDeckName}”（${added} 张卡片）`
+              `Added "${targetName}" (${added} cards)`,
+              `Папка «${targetName}» добавлена (${added} карт.)`,
+              `已添加词组“${targetName}”（${added} 张卡片）`
             )
           : pickL(
               lang,
@@ -692,11 +833,18 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             ),
         added > 0 ? 'success' : 'info'
       );
-      setSelectedDeck(cleanDeckName);
+      const isBundle = isPortableDeckBundle(incomingSharedDeck);
+      if (isBundle) {
+        setOpenFolderName(targetName);
+        setSelectedDeck(`FOLDER:${targetName}`);
+        setViewMode('decks');
+      } else {
+        setSelectedDeck(targetName);
+        setViewMode(added > 0 ? 'play' : 'decks');
+      }
       setIncomingSharedDeck(null);
       setFriendDeckModalOpen(false);
       setFriendDeckRaw('');
-      setViewMode(added > 0 ? 'play' : 'decks');
     } finally {
       setImportingSharedDeck(false);
     }
@@ -730,18 +878,102 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     e.target.value = '';
   };
 
-  const handleRenameDeck = (oldKey: string, nextNameRaw: string) => {
-    const nextName = nextNameRaw.trim().slice(0, 80);
+  const handlePreviewFriendInput = async () => {
+    const raw = friendDeckRaw.trim();
+    if (!raw || loadingFriendCode) return;
+    const shortCode = extractShortDeckCode(raw);
+    if (shortCode) {
+      setLoadingFriendCode(true);
+      try {
+        const fetched = await fetchSharedDeckByCode(shortCode);
+        if (!fetched) {
+          notify(
+            pickL(
+              lang,
+              `Short code ${shortCode} not found or offline.`,
+              `Код ${shortCode} не найден или нет интернета.`,
+              `未找到分享代码 ${shortCode} 或网络不可用。`
+            ),
+            'info'
+          );
+          return;
+        }
+        playCorrectSound();
+        setIncomingSharedDeck(fetched);
+        setIncomingDeckNameOverride(fetched.name);
+        setFriendDeckModalOpen(false);
+      } finally {
+        setLoadingFriendCode(false);
+      }
+      return;
+    }
+
+    const decoded = decodeSharedDeckInput(raw);
+    if (!decoded) {
+      notify(
+        pickL(
+          lang,
+          'Could not recognize link, code, or JSON',
+          'Не удалось распознать ссылку, код или JSON',
+          '无法识别该词组链接、代码或 JSON'
+        ),
+        'info'
+      );
+      return;
+    }
+    playCorrectSound();
+    setIncomingSharedDeck(decoded);
+    setIncomingDeckNameOverride(decoded.name);
+    setFriendDeckModalOpen(false);
+  };
+
+  const handleRenameFolderOrDeck = (oldKey: string, nextNameRaw: string, isParentFolderRename = false) => {
+    const nextSeg = nextNameRaw.replace(/\s*\/\s*/g, ' · ').trim().slice(0, 68);
     setRenamingDeckKey(null);
-    if (!nextName) return;
+    if (!nextSeg) return;
+
+    if (isParentFolderRename) {
+      const targetParent = oldKey.startsWith('FOLDER:') ? oldKey.slice('FOLDER:'.length) : oldKey;
+      const affected = customFlashcards.filter((c) => splitDeckPath(c.deckName).parent === targetParent);
+      if (affected.length === 0) return;
+      batchUpdateCustomFlashcards(
+        affected.map((c) => {
+          const child = splitDeckPath(c.deckName).child;
+          return {id: c.id, patch: {deckName: joinDeckPath(nextSeg, child)}};
+        })
+      );
+      if (openFolderName === targetParent) setOpenFolderName(nextSeg);
+      if (selectedDeck === `FOLDER:${targetParent}`) setSelectedDeck(`FOLDER:${nextSeg}`);
+      playCorrectSound();
+      return;
+    }
+
+    const parts = splitDeckPath(oldKey);
+    const nextFull = parts.parent ? joinDeckPath(parts.parent, nextSeg) : nextSeg;
     const targetCards = customFlashcards.filter(
       (c) => (c.deckName?.trim() ? c.deckName.trim() : DEFAULT_DECK_KEY) === oldKey
     );
-    if (targetCards.length === 0) return;
+    if (targetCards.length === 0 || !nextFull) return;
     batchUpdateCustomFlashcards(
-      targetCards.map((c) => ({id: c.id, patch: {deckName: nextName}}))
+      targetCards.map((c) => ({id: c.id, patch: {deckName: nextFull}}))
     );
-    if (selectedDeck === oldKey) setSelectedDeck(nextName);
+    if (selectedDeck === oldKey) setSelectedDeck(nextFull);
+    playCorrectSound();
+  };
+
+  const handleMoveSubdeckToFolder = (oldKey: string, nextParentRaw: string) => {
+    const cleanParent = nextParentRaw.replace(/\s*\/\s*/g, ' · ').trim().slice(0, 64);
+    setMovingDeckKey(null);
+    const parts = splitDeckPath(oldKey);
+    const childLabel = parts.child === DEFAULT_DECK_KEY ? defaultDeckLabel : parts.child;
+    const nextFull = cleanParent ? joinDeckPath(cleanParent, childLabel) : childLabel;
+    const targetCards = customFlashcards.filter(
+      (c) => (c.deckName?.trim() ? c.deckName.trim() : DEFAULT_DECK_KEY) === oldKey
+    );
+    if (targetCards.length === 0 || !nextFull) return;
+    batchUpdateCustomFlashcards(targetCards.map((c) => ({id: c.id, patch: {deckName: nextFull}})));
+    if (selectedDeck === oldKey) setSelectedDeck(nextFull);
+    if (cleanParent) setOpenFolderName(cleanParent);
     playCorrectSound();
   };
 
@@ -760,8 +992,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
   const filteredManageCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return customFlashcards.filter((c) => {
-      const cKey = c.deckName?.trim() ? c.deckName.trim() : DEFAULT_DECK_KEY;
-      if (selectedDeck !== 'ALL' && cKey !== selectedDeck) return false;
+      if (!cardMatchesDeckSelection(c, selectedDeck)) return false;
       if (!q) return true;
       return (
         c.front.toLowerCase().includes(q) ||
@@ -786,8 +1017,38 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
   const selectedDeckLabel = useMemo(() => {
     if (selectedDeck === 'ALL') return pickL(lang, 'All Folders', 'Все папки', '全部词组');
     if (selectedDeck === DEFAULT_DECK_KEY) return defaultDeckLabel;
-    return selectedDeck;
+    if (selectedDeck.startsWith('FOLDER:')) return selectedDeck.slice('FOLDER:'.length);
+    return splitDeckPath(selectedDeck).child || selectedDeck;
   }, [selectedDeck, lang, defaultDeckLabel]);
+
+  const renderFolderSelectOptions = () => (
+    <>
+      <option value="ALL">{pickL(lang, 'All Folders', 'Все папки', '全部文件夹')}</option>
+      {topFolders.map((folder) =>
+        folder.isParentFolder ? (
+          <optgroup key={folder.id} label={`📁 ${folder.label}`}>
+            <option value={folder.id}>
+              {pickL(
+                lang,
+                `All in "${folder.label}" (${folder.cards.length})`,
+                `Вся папка (${folder.cards.length})`,
+                `整个文件夹 (${folder.cards.length})`
+              )}
+            </option>
+            {folder.subdecks.map((sub, idx) => (
+              <option key={sub.key} value={sub.key}>
+                {idx + 1}. {sub.label} ({sub.cards.length})
+              </option>
+            ))}
+          </optgroup>
+        ) : (
+          <option key={folder.id} value={folder.subdecks[0]?.key ?? folder.id}>
+            {folder.label} ({folder.cards.length})
+          </option>
+        )
+      )}
+    </>
+  );
 
   const progressText = useMemo(() => {
     if (!enrichProgress) return '';
@@ -805,10 +1066,10 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
 
   return (
     <div className="max-w-5xl mx-auto space-y-4">
-      {/* Compact Header Bar: Back / Title / Sync + Single-Line Segmented Tabs */}
-      <section className="surface-card p-4 sm:p-5 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
+      {/* Compact Header Bar: Back / Title / Sync + Clean 4-Tab Switcher */}
+      <section className="surface-card p-3 sm:p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             {onBack && (
               <button
                 type="button"
@@ -817,52 +1078,55 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   playTapSound();
                   onBack();
                 }}
-                className="p-2 -ml-1 rounded-xl text-[#556157] dark:text-[#A4B2A8] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer shrink-0"
+                className="p-1.5 -ml-1 rounded-xl text-[#556157] dark:text-[#A4B2A8] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition cursor-pointer shrink-0"
                 aria-label={pickL(lang, 'Back to Games', 'Назад в Игры', '返回游戏')}
                 title={pickL(lang, 'Back to Games', 'Назад в Игры', '返回游戏')}
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
             )}
-            <div className="w-9 h-9 rounded-xl bg-[#2D6A4F] text-white flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[#2D6A4F] text-white flex items-center justify-center shrink-0">
               <Layers className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h1 className="font-serif text-lg sm:text-xl font-bold leading-tight truncate">
-                {pickL(lang, 'Flashcards', 'Карточки слов', '多语种闪卡')}
+              <h1 className="font-serif text-base sm:text-xl font-bold leading-tight truncate">
+                {pickL(lang, 'Flashcards', 'Карточки', '闪卡')}
               </h1>
-              <div className="flex items-center gap-1.5 text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums truncate">
-                <span>
+              <div className="text-[11px] sm:text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums truncate">
+                <span className="sm:hidden">
+                  {customFlashcards.length} · {masteredCount} ✓
+                </span>
+                <span className="hidden sm:inline">
                   {pickL(lang, `${deckGroups.length} folders`, `${deckGroups.length} папок`, `${deckGroups.length} 个文件夹`)}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
+                  {' · '}
                   {pickL(lang, `${customFlashcards.length} words`, `${customFlashcards.length} слов`, `${customFlashcards.length} 词`)}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
+                  {' · '}
                   {pickL(lang, `${masteredCount} mastered`, `${masteredCount} осв.`, `已掌握 ${masteredCount}`)}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {!profile.isGuest ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2D6A4F] dark:text-[#66BA93]">
+              <span
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2D6A4F] dark:text-[#66BA93]"
+                title={profile.email || 'Cloud'}
+              >
                 <Cloud className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline max-w-[180px] truncate">{profile.email || 'Cloud'}</span>
+                <span className="hidden sm:inline max-w-[160px] truncate">{profile.email || 'Cloud'}</span>
               </span>
             ) : (
               <button
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={!isCloudEnabled}
+                title={pickL(lang, 'Sign in to sync', 'Войти для сохранения', '登录同步云端')}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FDF4E2] dark:bg-[#2B2111] border border-[#D98A2B]/35 text-xs font-semibold text-[#9A5E14] dark:text-[#F3C86B] hover:opacity-90 transition cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <HardDrive className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">
-                  {pickL(lang, 'Sign in to sync', 'Войти для сохранения', '登录同步云端')}
+                  {pickL(lang, 'Sign in', 'Войти', '登录')}
                 </span>
                 {isCloudEnabled && <LogIn className="w-3.5 h-3.5" />}
               </button>
@@ -870,8 +1134,8 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
           </div>
         </div>
 
-        {/* Segmented Mode Tabs + Study Controls (Zero horizontal scroll) */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-2.5 border-t border-[#EFE7D4] dark:border-[#25312A]">
+        {/* Segmented Mode Tabs + Compact Study Controls */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 pt-2 border-t border-[#EFE7D4] dark:border-[#25312A]">
           <div className="grid grid-cols-4 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#F3ECD9]/80 dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C]">
             <button
               type="button"
@@ -880,14 +1144,14 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 setViewMode('play');
               }}
               title={pickL(lang, 'Study', 'Учить', '学习')}
-              className={`min-h-[40px] px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition cursor-pointer ${
+              className={`min-h-[36px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
                 viewMode === 'play'
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
                   : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
               }`}
             >
-              <Layers className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-              <span className="truncate max-w-full">{pickL(lang, 'Study', 'Учить', '学习')}</span>
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{pickL(lang, 'Study', 'Учить', '学习')}</span>
             </button>
             <button
               type="button"
@@ -897,16 +1161,14 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 setViewMode('decks');
               }}
               title={pickL(lang, `Folders (${deckGroups.length})`, `Папки (${deckGroups.length})`, `文件夹 (${deckGroups.length})`)}
-              className={`min-h-[40px] px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition cursor-pointer ${
+              className={`min-h-[36px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
                 viewMode === 'decks'
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
                   : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
               }`}
             >
-              <FolderOpen className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-              <span className="truncate max-w-full">
-                {pickL(lang, `Folders (${deckGroups.length})`, `Папки (${deckGroups.length})`, `文件夹 (${deckGroups.length})`)}
-              </span>
+              <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{pickL(lang, 'Folders', 'Папки', '文件夹')}</span>
             </button>
             <button
               type="button"
@@ -915,15 +1177,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 stopSpeech();
                 setViewMode('import');
               }}
-              title={pickL(lang, 'Add Words', 'Добавить', '批量添加')}
-              className={`min-h-[40px] px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition cursor-pointer ${
+              title={pickL(lang, 'Add Words', 'Добавить', '添加')}
+              className={`min-h-[36px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
                 viewMode === 'import'
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
                   : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
               }`}
             >
-              <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-              <span className="truncate max-w-full">{pickL(lang, 'Add', 'Добавить', '添加')}</span>
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{pickL(lang, 'Add', 'Создать', '添加')}</span>
             </button>
             <button
               type="button"
@@ -933,20 +1195,20 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 setViewMode('manage');
               }}
               title={pickL(lang, 'Word List', 'Список', '词表')}
-              className={`min-h-[40px] px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition cursor-pointer ${
+              className={`min-h-[36px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
                 viewMode === 'manage'
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
                   : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
               }`}
             >
-              <ListChecks className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-              <span className="truncate max-w-full">{pickL(lang, 'List', 'Список', '词表')}</span>
+              <ListChecks className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{pickL(lang, 'List', 'Список', '词表')}</span>
             </button>
           </div>
 
-          {/* Quick Study Settings Strip (Clean wrap, icon-compact on phone) */}
+          {/* Quick Study Settings Strip: Fits cleanly on 1 compact row on phone */}
           {viewMode === 'play' && customFlashcards.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
                 onClick={() => {
@@ -954,15 +1216,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   setDirection((d) => (d === 'forward' ? 'reverse' : 'forward'));
                   setFlipped(false);
                 }}
-                className="min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0"
+                className="h-9 px-2 sm:px-2.5 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0"
                 title={pickL(lang, 'Toggle forward/reverse', 'Сменить направление', '切换正反方向')}
                 aria-label={pickL(lang, 'Toggle forward/reverse', 'Сменить направление', '切换正反方向')}
               >
                 <ArrowLeftRight className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
                 <span className="hidden sm:inline">
                   {direction === 'forward'
-                    ? pickL(lang, '1 → 2', 'Прямой', '正向')
-                    : pickL(lang, '2 → 1', 'Обратный', '反向')}
+                    ? pickL(lang, '1→2', 'Прям.', '正向')
+                    : pickL(lang, '2→1', 'Обрат.', '反向')}
                 </span>
               </button>
 
@@ -975,7 +1237,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 }}
                 title={autoSpeak ? pickL(lang, 'Auto speech on', 'Автоозвучка вкл', '自动朗读开') : pickL(lang, 'Manual speech', 'Ручная озвучка', '手动朗读')}
                 aria-label={autoSpeak ? pickL(lang, 'Auto speech on', 'Автоозвучка вкл', '自动朗读开') : pickL(lang, 'Manual speech', 'Ручная озвучка', '手动朗读')}
-                className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`h-9 px-2 sm:px-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
                   autoSpeak
                     ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
                     : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
@@ -985,7 +1247,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 <span className="hidden sm:inline">
                   {autoSpeak
                     ? pickL(lang, 'Auto', 'Авто', '自动')
-                    : pickL(lang, 'Manual', 'Ручн.', '手动')}
+                    : pickL(lang, 'Mute', 'Тихо', '手动')}
                 </span>
               </button>
 
@@ -997,7 +1259,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   setShuffled(next);
                   rebuildQueue(deckFilteredCards, next);
                 }}
-                className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`h-9 px-2 sm:px-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
                   shuffled
                     ? 'bg-[#FDF4E2] dark:bg-[#2B2111] border-[#D98A2B]/50 text-[#9A5E14] dark:text-[#F3C86B]'
                     : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
@@ -1006,33 +1268,27 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 aria-label={pickL(lang, 'Shuffle deck', 'Перемешать', '随机排序')}
               >
                 <Shuffle className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">{pickL(lang, 'Shuffle', 'Микс', '乱序')}</span>
               </button>
 
               <select
                 value={studyFilter}
                 onChange={(e) => setStudyFilter(e.target.value as StudyFilter)}
                 aria-label={pickL(lang, 'Filter cards', 'Фильтр карточек', '筛选卡片')}
-                className="min-h-[38px] px-2 py-1 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6]"
+                className="h-9 px-1.5 sm:px-2 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6] shrink-0"
               >
                 <option value="all">{pickL(lang, 'All', 'Все', '全部')}</option>
-                <option value="learning">{pickL(lang, 'Learning', 'Учу', '学习中')}</option>
-                <option value="mastered">{pickL(lang, 'Mastered', 'Знаю', '已掌握')}</option>
+                <option value="learning">{pickL(lang, 'Study', 'Учу', '学习中')}</option>
+                <option value="mastered">{pickL(lang, 'Done', 'Знаю', '已掌握')}</option>
               </select>
 
-              {deckNames.length > 0 && (
+              {allSubdecks.length > 0 && (
                 <select
                   value={selectedDeck}
                   onChange={(e) => setSelectedDeck(e.target.value)}
                   aria-label={pickL(lang, 'Select folder', 'Выбор папки', '选择文件夹')}
-                  className="min-h-[38px] max-w-[140px] sm:max-w-[165px] px-2 py-1 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6] min-w-0 flex-1 sm:flex-initial"
+                  className="h-9 min-w-0 flex-1 sm:max-w-[190px] px-1.5 sm:px-2 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6]"
                 >
-                  <option value="ALL">{pickL(lang, 'All Folders', 'Все папки', '全部文件夹')}</option>
-                  {deckNames.map((d) => (
-                    <option key={d.key} value={d.key}>
-                      {d.label} ({d.count})
-                    </option>
-                  ))}
+                  {renderFolderSelectOptions()}
                 </select>
               )}
             </div>
@@ -1041,46 +1297,61 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
       </section>
 
       {/* One-Tap Auto-Fix Banner for Any Saved Cards Missing Russian Stress or 3rd-Lang Translation */}
-      {cardsNeedingEnrichment.length > 0 && (
-        <section className="surface-card px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-[#FDF4E2]/70 dark:bg-[#241E12] border-[#D98A2B]/40">
+      {visibleEnrichCards.length > 0 && (
+        <section className="surface-card px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 bg-[#FDF4E2]/70 dark:bg-[#241E12] border-[#D98A2B]/40">
           <div className="min-w-0 flex-1">
             <div className="text-xs font-bold text-[#9A5E14] dark:text-[#F3C86B]">
               {enrichingSaved && progressText
                 ? progressText
                 : pickL(
                     lang,
-                    `${cardsNeedingEnrichment.length} saved card(s) missing stress or EN/ZH bridge translation`,
-                    `У ${cardsNeedingEnrichment.length} сохранённых карт. нет ударения или перевода на англ./кит.`,
-                    `有 ${cardsNeedingEnrichment.length} 张已保存词卡缺少俄语重音或第三语言翻译`
+                    `${visibleEnrichCards.length} saved card(s) missing stress or EN/ZH bridge translation`,
+                    `У ${visibleEnrichCards.length} сохранённых карт. нет ударения или перевода на англ./кит.`,
+                    `有 ${visibleEnrichCards.length} 张已保存词卡缺少俄语重音或第三语言翻译`
                   )}
             </div>
           </div>
-          <button
-            type="button"
-            disabled={enrichingSaved}
-            onClick={handleEnrichExistingSaved}
-            className="btn-accent text-xs py-2 px-3.5 whitespace-nowrap shrink-0 disabled:opacity-60"
-          >
-            {enrichingSaved ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {enrichingSaved
-                ? pickL(lang, 'Updating...', 'Обновляем...', '更新中...')
-                : pickL(
-                    lang,
-                    `Fix ${cardsNeedingEnrichment.length} Cards`,
-                    `Добавить ударения и EN/ZH (${cardsNeedingEnrichment.length})`,
-                    `一键补全 (${cardsNeedingEnrichment.length})`
-                  )}
-            </span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={enrichingSaved}
+              onClick={handleEnrichExistingSaved}
+              className="btn-accent text-xs py-2 px-3 whitespace-nowrap shrink-0 disabled:opacity-60"
+            >
+              {enrichingSaved ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {enrichingSaved
+                  ? pickL(lang, 'Updating...', 'Обновляем...', '更新中...')
+                  : pickL(
+                      lang,
+                      `Fix ${visibleEnrichCards.length} Cards`,
+                      `Добавить ударения и EN/ZH (${visibleEnrichCards.length})`,
+                      `一键补全 (${visibleEnrichCards.length})`
+                    )}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={enrichingSaved}
+              onClick={() => {
+                playTapSound();
+                dismissEnrichCards(visibleEnrichCards.map((c) => c.id));
+              }}
+              aria-label={pickL(lang, 'Hide notice', 'Скрыть', '隐藏提示')}
+              title={pickL(lang, 'Hide notice', 'Скрыть', '隐藏提示')}
+              className="p-2 rounded-xl text-[#9A5E14] dark:text-[#F3C86B] hover:bg-[#D98A2B]/15 transition-colors disabled:opacity-50"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </section>
       )}
 
-      {/* Incoming Shared Deck Banner (from ?deck= link or file upload) */}
+      {/* Incoming Shared Deck Banner (from ?s=CODE, ?deck= link, or file upload) */}
       {incomingSharedDeck && (
         <section className="surface-card p-5 border-2 border-[#2D6A4F]/50 bg-[#F4FAF6] dark:bg-[#12221B] space-y-4">
           <div className="flex items-start justify-between gap-3">
@@ -1090,16 +1361,23 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               </div>
               <div>
                 <p className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
-                  {pickL(lang, 'Shared Flashcard Folder', 'Поделились папкой карточек', '收到分享的单词词组')}
+                  {isPortableDeckBundle(incomingSharedDeck)
+                    ? pickL(
+                        lang,
+                        `Shared Folder (${incomingSharedDeck.decks.length} subfolders)`,
+                        `Поделились папкой (${incomingSharedDeck.decks.length} подпапок)`,
+                        `收到分享文件夹（含 ${incomingSharedDeck.decks.length} 个子目录）`
+                      )
+                    : pickL(lang, 'Shared Flashcard Deck', 'Поделились набором карточек', '收到分享的单词词组')}
                 </p>
                 <h2 className="font-serif text-lg font-bold">
                   {incomingSharedDeck.name} ·{' '}
                   <span className="tabular-nums font-sans text-sm font-semibold text-[#6B766C] dark:text-[#98A69C]">
                     {pickL(
                       lang,
-                      `${incomingSharedDeck.cards.length} cards`,
-                      `${incomingSharedDeck.cards.length} карт.`,
-                      `${incomingSharedDeck.cards.length} 张`
+                      `${countPortableCards(incomingSharedDeck)} cards`,
+                      `${countPortableCards(incomingSharedDeck)} карт.`,
+                      `${countPortableCards(incomingSharedDeck)} 张`
                     )}
                   </span>
                 </h2>
@@ -1115,8 +1393,24 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             </button>
           </div>
 
+          {isPortableDeckBundle(incomingSharedDeck) && (
+            <div className="flex flex-wrap gap-1.5">
+              {incomingSharedDeck.decks.map((d, i) => (
+                <span
+                  key={`${d.name}-${i}`}
+                  className="px-2.5 py-1 rounded-lg bg-[#FFFDF8] dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C] text-[11px] font-semibold"
+                >
+                  {i + 1}. {d.name} ({d.cards.length})
+                </span>
+              ))}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
-            {incomingSharedDeck.cards.slice(0, 8).map((c, idx) => (
+            {(isPortableDeckBundle(incomingSharedDeck)
+              ? incomingSharedDeck.decks.flatMap((d) => d.cards).slice(0, 8)
+              : incomingSharedDeck.cards.slice(0, 8)
+            ).map((c, idx) => (
               <div
                 key={idx}
                 className="px-3 py-2 rounded-xl bg-[#FFFDF8] dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C] text-xs"
@@ -1160,34 +1454,107 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
         </section>
       )}
 
-      {/* ==================== VIEW 0: FOLDERS / DECKS & SHARING ==================== */}
+      {/* ==================== VIEW 0: FOLDERS / SUBFOLDERS & SHARING ==================== */}
       {viewMode === 'decks' && (
-        <div className="space-y-4">
-          <section className="surface-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-serif text-lg font-bold">
-                {pickL(lang, 'Folders & Decks', 'Папки и наборы слов', '我的单词文件夹')}
-              </h2>
-              <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                {pickL(
-                  lang,
-                  'Share folders via link/file or load decks sent by a friend.',
-                  'Делитесь папками по ссылке или файлом, а также загружайте наборы друзей.',
-                  '通过链接、代码或文件分享文件夹，或导入好友分享的单词包。'
-                )}
-              </p>
+        <div className="space-y-3">
+          <section className="surface-card p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              {openFolderGroup ? (
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        setOpenFolderName(null);
+                      }}
+                      className="inline-flex items-center gap-1 font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer shrink-0"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>{pickL(lang, 'All Folders', 'Все папки', '全部文件夹')}</span>
+                    </button>
+                    <ChevronRight className="w-3.5 h-3.5 text-[#8D968E] shrink-0" />
+                    <span className="font-semibold text-[#556157] dark:text-[#C8D3CB] truncate">
+                      {openFolderGroup.label}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+                    {pickL(
+                      lang,
+                      `${openFolderGroup.subdecks.length} subfolders · ${openFolderGroup.cards.length} words`,
+                      `${openFolderGroup.subdecks.length} подпапок · ${openFolderGroup.cards.length} слов`,
+                      `${openFolderGroup.subdecks.length} 个子文件夹 · ${openFolderGroup.cards.length} 词`
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <h2 className="font-serif text-base sm:text-lg font-bold">
+                    {pickL(lang, 'Folders', 'Папки', '单词文件夹')}
+                  </h2>
+                  <p className="hidden sm:block text-xs text-[#6B766C] dark:text-[#98A69C]">
+                    {pickL(
+                      lang,
+                      'Sorted lesson subfolders and 1-link folder sharing.',
+                      'Уроки по порядку 1, 2, 3… и обмен целыми папками по короткому коду.',
+                      '按课次排列的子文件夹与短链接一键分享。'
+                    )}
+                  </p>
+                </div>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {openFolderGroup && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapSound();
+                      setSelectedDeck(openFolderGroup.id);
+                      setStudyFilter('all');
+                      setViewMode('play');
+                    }}
+                    className="btn-primary text-xs py-1.5 px-2.5 min-h-[34px]"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>{pickL(lang, 'Study', 'Учить', '学习')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const bundle = buildPortableFolderBundlePayload(
+                        openFolderGroup.label,
+                        openFolderGroup.subdecks.map((s) => ({name: s.label, cards: s.cards}))
+                      );
+                      void openShareModalForPayload(
+                        openFolderGroup.id,
+                        openFolderGroup.label,
+                        bundle,
+                        openFolderGroup.cards
+                      );
+                    }}
+                    className="btn-secondary text-xs py-1.5 px-2.5 min-h-[34px]"
+                    title={pickL(lang, 'Share Folder', 'Поделиться папкой', '分享文件夹')}
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{pickL(lang, 'Share', 'Поделиться', '分享')}</span>
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   playTapSound();
+                  if (openFolderGroup?.parentName) {
+                    setParentFolderInput(openFolderGroup.parentName);
+                  }
                   setViewMode('import');
                 }}
-                className="btn-secondary text-xs py-2 px-3.5"
+                className="btn-secondary text-xs py-1.5 px-2.5 min-h-[34px]"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{pickL(lang, 'Batch Add', 'Добавить пачкой', '批量添加')}</span>
+                <span>{pickL(lang, 'Add', 'Добавить', '添加')}</span>
               </button>
               <button
                 type="button"
@@ -1195,10 +1562,10 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   playTapSound();
                   setFriendDeckModalOpen((v) => !v);
                 }}
-                className="btn-primary text-xs py-2 px-3.5"
+                className="btn-secondary text-xs py-1.5 px-2.5 min-h-[34px]"
               >
                 <Upload className="w-3.5 h-3.5" />
-                <span>{pickL(lang, 'Load Friend Deck', 'Загрузить чужую', '导入好友词组')}</span>
+                <span>{pickL(lang, 'Import', 'Импорт', '导入')}</span>
               </button>
             </div>
           </section>
@@ -1209,9 +1576,9 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 <h3 className="font-serif font-bold text-base">
                   {pickL(
                     lang,
-                    'Import Shared Deck (.json, link, or code)',
-                    'Загрузка чужой папки (файл .json, ссылка или код)',
-                    '导入共享词组（.json 文件、链接或代码）'
+                    'Import Shared Folder (short link, code SLOVO-..., or .json)',
+                    'Загрузка папки друга (короткая ссылка, код SLOVO-… или файл .json)',
+                    '导入好友分享的文件夹（短链接、SLOVO-代码 或 .json 文件）'
                   )}
                 </h3>
                 <button
@@ -1242,9 +1609,9 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 <span className="text-xs text-[#6B766C] dark:text-[#98A69C]">
                   {pickL(
                     lang,
-                    'or paste a share link / SLOVO1 code below:',
-                    'или вставьте ссылку / код SLOVO1 ниже:',
-                    '或在下方粘贴分享链接 / SLOVO1 代码：'
+                    'or paste short link (?s=...), SLOVO-XXXXXX code, or JSON:',
+                    'или вставьте короткую ссылку, код SLOVO-XXXXXX или JSON ниже:',
+                    '或在下方粘贴短链接、SLOVO-XXXXXX 代码或 JSON：'
                   )}
                 </span>
               </div>
@@ -1254,39 +1621,23 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   value={friendDeckRaw}
                   onChange={(e) => setFriendDeckRaw(e.target.value)}
                   rows={2}
-                  placeholder="https://.../?tab=cards&deck=SLOVO1:...  |  SLOVO1:...  |  JSON"
+                  placeholder="https://.../?s=K7M3P9   |   SLOVO-K7M3P9   |   JSON"
                   className="flex-1 p-3 rounded-xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-xs font-mono"
                 />
                 <button
                   type="button"
-                  disabled={!friendDeckRaw.trim()}
-                  onClick={() => {
-                    const decoded = decodeSharedDeckInput(friendDeckRaw);
-                    if (!decoded) {
-                      notify(
-                        pickL(
-                          lang,
-                          'Could not recognize deck code or JSON',
-                          'Не удалось распознать код или JSON колоды',
-                          '无法识别该词组链接或代码'
-                        ),
-                        'info'
-                      );
-                      return;
-                    }
-                    playCorrectSound();
-                    setIncomingSharedDeck(decoded);
-                    setIncomingDeckNameOverride(decoded.name);
-                  }}
+                  disabled={!friendDeckRaw.trim() || loadingFriendCode}
+                  onClick={() => void handlePreviewFriendInput()}
                   className="btn-primary text-xs py-2.5 px-4 shrink-0 disabled:opacity-45"
                 >
-                  <span>{pickL(lang, 'Preview Deck', 'Открыть', '解析预览')}</span>
+                  {loadingFriendCode && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{pickL(lang, 'Open', 'Открыть', '解析预览')}</span>
                 </button>
               </div>
             </section>
           )}
 
-          {deckGroups.length === 0 ? (
+          {topFolders.length === 0 ? (
             <section className="surface-card p-8 text-center space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] flex items-center justify-center mx-auto">
                 <BookMarked className="w-6 h-6" />
@@ -1311,17 +1662,18 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 <span>{pickL(lang, 'Add First Lesson', 'Создать первые карточки', '添加第一批单词')}</span>
               </button>
             </section>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {deckGroups.map((deck) => {
-                const pct = Math.round((deck.mastered / Math.max(1, deck.cards.length)) * 100);
-                const isRenaming = renamingDeckKey === deck.key;
-                const isConfirmDelete = confirmDeleteDeckKey === deck.key;
+          ) : openFolderGroup ? (
+            /* ---- DRILLED-IN VIEW: SORTED SUBFOLDERS INSIDE PARENT FOLDER (1, 2, 3...) ---- */
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {openFolderGroup.subdecks.map((sub: SubdeckGroup, idx: number) => {
+                const pct = Math.round((sub.mastered / Math.max(1, sub.cards.length)) * 100);
+                const isRenaming = renamingDeckKey === sub.key;
+                const isConfirmDelete = confirmDeleteDeckKey === sub.key;
 
                 return (
                   <article
-                    key={deck.key}
-                    className="surface-card p-4 flex flex-col justify-between gap-3.5 hover:border-[#2D6A4F]/50 transition"
+                    key={sub.key}
+                    className="surface-card p-4 flex flex-col justify-between gap-3 hover:border-[#2D6A4F]/50 transition"
                   >
                     <div className="space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
@@ -1331,17 +1683,17 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                               type="text"
                               value={renameDeckValue}
                               onChange={(e) => setRenameDeckValue(e.target.value)}
-                              maxLength={80}
+                              maxLength={68}
                               autoFocus
                               onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleRenameDeck(deck.key, renameDeckValue);
+                                if (e.key === 'Enter') handleRenameFolderOrDeck(sub.key, renameDeckValue);
                                 if (e.key === 'Escape') setRenamingDeckKey(null);
                               }}
                               className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#2D6A4F] bg-[#FCF9F2] dark:bg-[#141A17] text-sm font-bold"
                             />
                             <button
                               type="button"
-                              onClick={() => handleRenameDeck(deck.key, renameDeckValue)}
+                              onClick={() => handleRenameFolderOrDeck(sub.key, renameDeckValue)}
                               className="p-2 rounded-lg bg-[#2D6A4F] text-white cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
@@ -1349,26 +1701,29 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                           </div>
                         ) : (
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <h3 className="font-serif text-base font-bold truncate">{deck.label}</h3>
+                            <div className="flex items-center gap-2">
+                              <span className="w-6 h-6 rounded-lg bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums">
+                                {idx + 1}
+                              </span>
+                              <h3 className="font-serif text-base font-bold truncate">{sub.label}</h3>
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setRenamingDeckKey(deck.key);
-                                  setRenameDeckValue(deck.key === DEFAULT_DECK_KEY ? '' : deck.label);
+                                  setRenamingDeckKey(sub.key);
+                                  setRenameDeckValue(sub.label);
                                 }}
                                 className="p-1 rounded-lg text-[#7D877E] hover:text-[#2D6A4F] cursor-pointer shrink-0"
-                                title={pickL(lang, 'Rename folder', 'Переименовать папку', '重命名文件夹')}
+                                title={pickL(lang, 'Rename subfolder', 'Переименовать', '重命名')}
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                            <p className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+                            <p className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums mt-0.5">
                               {pickL(
                                 lang,
-                                `${deck.cards.length} words · ${deck.mastered} mastered · ${pct}%`,
-                                `${deck.cards.length} слов · осв. ${deck.mastered} · ${pct}%`,
-                                `${deck.cards.length} 词 · 已掌握 ${deck.mastered} · ${pct}%`
+                                `${sub.cards.length} words · ${sub.mastered} mastered · ${pct}%`,
+                                `${sub.cards.length} слов · осв. ${sub.mastered} · ${pct}%`,
+                                `${sub.cards.length} 词 · 已掌握 ${sub.mastered} · ${pct}%`
                               )}
                             </p>
                           </div>
@@ -1383,61 +1738,59 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                       </div>
 
                       <div className="space-y-0.5 text-xs text-[#556157] dark:text-[#A4B2A8]">
-                        {deck.cards.slice(0, 3).map((c) => (
+                        {sub.cards.slice(0, 3).map((c) => (
                           <div key={c.id} className="truncate">
                             <span className="font-semibold text-[#222B24] dark:text-[#F4EFE6]">
                               {c.front}
                             </span>{' '}
                             <span className="text-[#8D968E]">—</span>{' '}
                             <span className="text-[#2D6A4F] dark:text-[#66BA93]">{c.back}</span>
-                            {c.thirdLang && (
-                              <span className="text-[#7D877E]"> · {c.thirdLang}</span>
-                            )}
+                            {c.thirdLang && <span className="text-[#7D877E]"> · {c.thirdLang}</span>}
                           </div>
                         ))}
                       </div>
                     </div>
 
-                    <div className="pt-2.5 border-t border-[#EFE7D4] dark:border-[#25312A] flex items-center justify-between gap-2">
+                    <div className="pt-2 border-t border-[#EFE7D4] dark:border-[#25312A] flex items-center justify-between gap-1.5">
                       <button
                         type="button"
                         onClick={() => {
                           playTapSound();
-                          setSelectedDeck(deck.key);
+                          setSelectedDeck(sub.key);
                           setStudyFilter('all');
                           setViewMode('play');
                         }}
-                        className="btn-primary text-xs py-2 px-3.5 min-h-[36px]"
+                        className="btn-primary text-xs py-1.5 px-3 min-h-[34px]"
                       >
                         <Layers className="w-3.5 h-3.5" />
-                        <span>{pickL(lang, 'Study', 'Учить', '开始学习')}</span>
+                        <span>{pickL(lang, 'Study', 'Учить', '学习')}</span>
                       </button>
 
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => {
-                            playTapSound();
-                            setShareModalDeck({key: deck.key, label: deck.label, cards: deck.cards});
+                            const payload = buildPortableDeckPayload(sub.label, sub.cards);
+                            void openShareModalForPayload(sub.key, sub.label, payload, sub.cards);
                           }}
-                          className="btn-secondary text-xs py-1.5 px-2.5 min-h-[36px]"
-                          title={pickL(lang, 'Share folder', 'Поделиться папкой', '分享词组')}
+                          className="p-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#556157] dark:text-[#A4B2A8] cursor-pointer"
+                          title={pickL(lang, 'Share lesson', 'Поделиться', '分享')}
+                          aria-label={pickL(lang, 'Share lesson', 'Поделиться', '分享')}
                         >
                           <Share2 className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">{pickL(lang, 'Share', 'Поделиться', '分享')}</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => {
                             playTapSound();
-                            triggerDeckJsonDownload(deck.label, deck.cards);
+                            triggerDeckJsonDownload(sub.label, sub.cards);
                             notify(
                               pickL(
                                 lang,
-                                `Downloaded ${deck.label}.json`,
-                                `Файл «${deck.label}» скачан`,
-                                `已下载“${deck.label}”.json`
+                                `Downloaded ${sub.label}.json`,
+                                `Файл «${sub.label}» скачан`,
+                                `已下载“${sub.label}”.json`
                               ),
                               'success'
                             );
@@ -1451,9 +1804,348 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                         {!isConfirmDelete ? (
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteDeckKey(deck.key)}
+                            onClick={() => setConfirmDeleteDeckKey(sub.key)}
+                            className="p-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[#8D968E] hover:text-rose-600 cursor-pointer"
+                            title={pickL(lang, 'Delete subfolder', 'Удалить подпапку', '删除子文件夹')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              clearCustomFlashcards(sub.key);
+                              setConfirmDeleteDeckKey(null);
+                              if (selectedDeck === sub.key) setSelectedDeck('ALL');
+                              notify(
+                                pickL(lang, 'Subfolder deleted', 'Подпапка удалена', '已删除子文件夹'),
+                                'info'
+                              );
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                          >
+                            {pickL(lang, 'Delete?', 'Удалить?', '确认?')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            /* ---- ROOT LEVEL: PARENT FOLDERS (WITH NESTED SUBFOLDERS) + STANDALONE DECKS ---- */
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {topFolders.map((folder: TopFolderGroup) => {
+                const pct = Math.round((folder.mastered / Math.max(1, folder.cards.length)) * 100);
+                const singleDeckKey = folder.subdecks[0]?.key ?? folder.id;
+                const isRenaming = renamingDeckKey === folder.id;
+                const isMoving = movingDeckKey === singleDeckKey;
+                const isConfirmDelete = confirmDeleteDeckKey === folder.id;
+
+                return (
+                  <article
+                    key={folder.id}
+                    className="surface-card p-4 flex flex-col justify-between gap-3.5 hover:border-[#2D6A4F]/50 transition"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        {isRenaming ? (
+                          <div className="flex items-center gap-1.5 flex-1">
+                            <input
+                              type="text"
+                              value={renameDeckValue}
+                              onChange={(e) => setRenameDeckValue(e.target.value)}
+                              maxLength={68}
+                              autoFocus
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  handleRenameFolderOrDeck(
+                                    folder.isParentFolder ? folder.id : singleDeckKey,
+                                    renameDeckValue,
+                                    folder.isParentFolder
+                                  );
+                                }
+                                if (e.key === 'Escape') setRenamingDeckKey(null);
+                              }}
+                              className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#2D6A4F] bg-[#FCF9F2] dark:bg-[#141A17] text-sm font-bold"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleRenameFolderOrDeck(
+                                  folder.isParentFolder ? folder.id : singleDeckKey,
+                                  renameDeckValue,
+                                  folder.isParentFolder
+                                )
+                              }
+                              className="p-2 rounded-lg bg-[#2D6A4F] text-white cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              {folder.isParentFolder ? (
+                                <Folder className="w-4 h-4 text-[#D98A2B] shrink-0" />
+                              ) : (
+                                <BookMarked className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93] shrink-0" />
+                              )}
+                              <h3
+                                onClick={() => {
+                                  if (folder.isParentFolder && folder.parentName) {
+                                    playTapSound();
+                                    setOpenFolderName(folder.parentName);
+                                  }
+                                }}
+                                className={`font-serif text-base font-bold truncate ${
+                                  folder.isParentFolder ? 'cursor-pointer hover:text-[#2D6A4F] dark:hover:text-[#66BA93]' : ''
+                                }`}
+                              >
+                                {folder.label}
+                              </h3>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRenamingDeckKey(folder.id);
+                                  setRenameDeckValue(
+                                    folder.id === DEFAULT_DECK_KEY ? '' : folder.label
+                                  );
+                                }}
+                                className="p-1 rounded-lg text-[#7D877E] hover:text-[#2D6A4F] cursor-pointer shrink-0"
+                                title={pickL(lang, 'Rename', 'Переименовать', '重命名')}
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <p className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums mt-0.5">
+                              {folder.isParentFolder
+                                ? pickL(
+                                    lang,
+                                    `${folder.subdecks.length} subfolders · ${folder.cards.length} words · ${pct}%`,
+                                    `${folder.subdecks.length} подпапок · ${folder.cards.length} слов · осв. ${pct}%`,
+                                    `${folder.subdecks.length} 个子文件夹 · ${folder.cards.length} 词 · ${pct}%`
+                                  )
+                                : pickL(
+                                    lang,
+                                    `${folder.cards.length} words · ${folder.mastered} mastered · ${pct}%`,
+                                    `${folder.cards.length} слов · осв. ${folder.mastered} · ${pct}%`,
+                                    `${folder.cards.length} 词 · 已掌握 ${folder.mastered} · ${pct}%`
+                                  )}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="h-1.5 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
+                        <div
+                          className="h-full bg-[#2D6A4F] dark:bg-[#66BA93] rounded-full transition-all"
+                          style={{width: `${pct}%`}}
+                        />
+                      </div>
+
+                      {folder.isParentFolder ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {folder.subdecks.slice(0, 6).map((sub, sIdx) => (
+                            <button
+                              key={sub.key}
+                              type="button"
+                              onClick={() => {
+                                playTapSound();
+                                setSelectedDeck(sub.key);
+                                setStudyFilter('all');
+                                setViewMode('play');
+                              }}
+                              className="px-2 py-1 rounded-lg bg-[#FCF9F2] dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C] hover:border-[#2D6A4F] text-[11px] font-medium text-[#222B24] dark:text-[#EAE3D5] transition cursor-pointer truncate max-w-[160px]"
+                              title={`${sub.label} (${sub.cards.length})`}
+                            >
+                              {sIdx + 1}. {sub.label} ({sub.cards.length})
+                            </button>
+                          ))}
+                          {folder.subdecks.length > 6 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (folder.parentName) {
+                                  playTapSound();
+                                  setOpenFolderName(folder.parentName);
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] text-[11px] font-bold cursor-pointer"
+                            >
+                              +{folder.subdecks.length - 6}
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-0.5 text-xs text-[#556157] dark:text-[#A4B2A8]">
+                          {folder.cards.slice(0, 3).map((c) => (
+                            <div key={c.id} className="truncate">
+                              <span className="font-semibold text-[#222B24] dark:text-[#F4EFE6]">
+                                {c.front}
+                              </span>{' '}
+                              <span className="text-[#8D968E]">—</span>{' '}
+                              <span className="text-[#2D6A4F] dark:text-[#66BA93]">{c.back}</span>
+                              {c.thirdLang && <span className="text-[#7D877E]"> · {c.thirdLang}</span>}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {!folder.isParentFolder && isMoving && (
+                        <div className="flex items-center gap-1.5 pt-1">
+                          <input
+                            type="text"
+                            list="slovo-parent-folder-list"
+                            value={moveTargetParent}
+                            onChange={(e) => setMoveTargetParent(e.target.value)}
+                            placeholder={pickL(lang, 'Parent folder name...', 'В какую папку перенести...', '移入文件夹...')}
+                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#2D6A4F] bg-[#FCF9F2] dark:bg-[#141A17] text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleMoveSubdeckToFolder(singleDeckKey, moveTargetParent)}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#2D6A4F] text-white text-xs font-bold cursor-pointer"
+                          >
+                            {pickL(lang, 'Move', 'ОК', '确定')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMovingDeckKey(null)}
+                            className="p-1.5 rounded-lg text-[#6B766C] cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-[#EFE7D4] dark:border-[#25312A] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {folder.isParentFolder && folder.parentName ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playTapSound();
+                                setOpenFolderName(folder.parentName);
+                              }}
+                              className="btn-primary text-xs py-1.5 px-3 min-h-[34px] whitespace-nowrap"
+                            >
+                              <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {pickL(
+                                  lang,
+                                  `Open (${folder.subdecks.length})`,
+                                  `Открыть (${folder.subdecks.length})`,
+                                  `打开 (${folder.subdecks.length})`
+                                )}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playTapSound();
+                                setSelectedDeck(folder.id);
+                                setStudyFilter('all');
+                                setViewMode('play');
+                              }}
+                              className="btn-secondary text-xs py-1.5 px-2.5 min-h-[34px]"
+                              title={pickL(lang, 'Study all lessons', 'Учить всю папку', '学习全文件夹')}
+                              aria-label={pickL(lang, 'Study all lessons', 'Учить всю папку', '学习全文件夹')}
+                            >
+                              <Layers className="w-3.5 h-3.5 shrink-0" />
+                              <span className="hidden sm:inline">{pickL(lang, 'Study', 'Учить', '学习')}</span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              setSelectedDeck(singleDeckKey);
+                              setStudyFilter('all');
+                              setViewMode('play');
+                            }}
+                            className="btn-primary text-xs py-1.5 px-3.5 min-h-[34px]"
+                          >
+                            <Layers className="w-3.5 h-3.5 shrink-0" />
+                            <span>{pickL(lang, 'Study', 'Учить', '开始学习')}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0 ml-auto">
+                        {!folder.isParentFolder && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMovingDeckKey(isMoving ? null : singleDeckKey);
+                              setMoveTargetParent(parentFolderNames[0] ?? '');
+                            }}
+                            className="p-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#556157] dark:text-[#A4B2A8] cursor-pointer"
+                            title={pickL(lang, 'Move to parent folder', 'Положить в папку', '移入文件夹')}
+                            aria-label={pickL(lang, 'Move to parent folder', 'Положить в папку', '移入文件夹')}
+                          >
+                            <FolderInput className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const payload: AnyPortableSharePayload = folder.isParentFolder
+                              ? buildPortableFolderBundlePayload(
+                                  folder.label,
+                                  folder.subdecks.map((s) => ({name: s.label, cards: s.cards}))
+                                )
+                              : buildPortableDeckPayload(folder.label, folder.cards);
+                            void openShareModalForPayload(folder.id, folder.label, payload, folder.cards);
+                          }}
+                          className="p-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#556157] dark:text-[#A4B2A8] cursor-pointer"
+                          title={pickL(lang, 'Share folder', 'Поделиться папкой', '分享文件夹')}
+                          aria-label={pickL(lang, 'Share folder', 'Поделиться папкой', '分享文件夹')}
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playTapSound();
+                            if (folder.isParentFolder) {
+                              triggerBundleJsonDownload(
+                                folder.label,
+                                folder.subdecks.map((s) => ({name: s.label, cards: s.cards}))
+                              );
+                            } else {
+                              triggerDeckJsonDownload(folder.label, folder.cards);
+                            }
+                            notify(
+                              pickL(
+                                lang,
+                                `Downloaded ${folder.label}.json`,
+                                `Файл «${folder.label}» скачан`,
+                                `已下载“${folder.label}”.json`
+                              ),
+                              'success'
+                            );
+                          }}
+                          className="p-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#556157] dark:text-[#A4B2A8] cursor-pointer"
+                          title={pickL(lang, 'Download .json', 'Скачать .json', '下载 .json')}
+                          aria-label={pickL(lang, 'Download .json', 'Скачать .json', '下载 .json')}
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+
+                        {!isConfirmDelete ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteDeckKey(folder.id)}
                             className="p-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[#8D968E] hover:text-rose-600 cursor-pointer"
                             title={pickL(lang, 'Delete folder', 'Удалить папку', '删除文件夹')}
+                            aria-label={pickL(lang, 'Delete folder', 'Удалить папку', '删除文件夹')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1462,10 +2154,16 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                             type="button"
                             onClick={() => {
                               clearCustomFlashcards(
-                                deck.key === DEFAULT_DECK_KEY ? DEFAULT_DECK_KEY : deck.key
+                                folder.isParentFolder
+                                  ? folder.id
+                                  : singleDeckKey === DEFAULT_DECK_KEY
+                                    ? DEFAULT_DECK_KEY
+                                    : singleDeckKey
                               );
                               setConfirmDeleteDeckKey(null);
-                              if (selectedDeck === deck.key) setSelectedDeck('ALL');
+                              if (selectedDeck === folder.id || selectedDeck === singleDeckKey) {
+                                setSelectedDeck('ALL');
+                              }
                               notify(
                                 pickL(lang, 'Folder deleted', 'Папка удалена', '已删除文件夹'),
                                 'info'
@@ -1483,14 +2181,20 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               })}
             </div>
           )}
+
+          <datalist id="slovo-parent-folder-list">
+            {parentFolderNames.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
         </div>
       )}
 
-      {/* ==================== SHARE DECK MODAL ==================== */}
-      {shareModalDeck && (
+      {/* ==================== SHARE DECK / FOLDER MODAL (SHORT LINKS!) ==================== */}
+      {shareModalTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
-          onClick={() => setShareModalDeck(null)}
+          onClick={() => setShareModalTarget(null)}
           role="dialog"
           aria-modal="true"
         >
@@ -1499,79 +2203,119 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
-                  {pickL(lang, 'Share Folder', 'Поделиться папкой', '分享单词文件夹')}
+                  {isPortableDeckBundle(shareModalTarget.payload)
+                    ? pickL(
+                        lang,
+                        `Share Whole Folder (${shareModalTarget.payload.decks.length} subfolders)`,
+                        `Поделиться всей папкой (${shareModalTarget.payload.decks.length} подпапок)`,
+                        `分享整个文件夹（${shareModalTarget.payload.decks.length} 个子文件夹）`
+                      )
+                    : pickL(lang, 'Share Folder', 'Поделиться папкой', '分享单词组')}
                 </p>
-                <h3 className="font-serif text-lg font-bold">
-                  {shareModalDeck.label} ({shareModalDeck.cards.length})
+                <h3 className="font-serif text-lg font-bold truncate">
+                  {shareModalTarget.label} ({shareModalTarget.cards.length})
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setShareModalDeck(null)}
-                className="p-1.5 rounded-xl text-[#6B766C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+                onClick={() => setShareModalTarget(null)}
+                className="p-1.5 rounded-xl text-[#6B766C] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-              {pickL(
-                lang,
-                'Send the link, code, or .json file to a friend so they can add this deck in 1 tap.',
-                'Отправьте другу ссылку, код или файл .json — он откроет его и добавит себе в 1 клик.',
-                '将链接、分享代码或 .json 文件发给朋友，对方可一键导入学习。'
-              )}
-            </p>
+            {shareShortLoading ? (
+              <div className="p-4 rounded-xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] flex items-center justify-center gap-2 text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>
+                  {pickL(lang, 'Creating short link...', 'Создаём короткую ссылку...', '正在生成短链接...')}
+                </span>
+              </div>
+            ) : shareShortCode ? (
+              <div className="space-y-2.5">
+                <div className="p-3 rounded-xl bg-[#F4FAF6] dark:bg-[#14231B] border border-[#2D6A4F]/35 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[#6B766C] dark:text-[#98A69C]">
+                      {pickL(lang, 'Short Link', 'Короткая ссылка', '短链接')}
+                    </span>
+                    <span className="text-xs font-mono font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+                      {buildShortShareCode(shareShortCode)}
+                    </span>
+                  </div>
+                  <div className="text-xs font-mono truncate text-[#222B24] dark:text-[#F4EFE6]">
+                    {buildShortShareUrl(shareShortCode)}
+                  </div>
+                </div>
 
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={async () => {
-                  const url = buildDeckShareUrl(shareModalDeck.label, shareModalDeck.cards);
-                  await navigator.clipboard?.writeText(url);
-                  playCorrectSound();
-                  notify(
-                    pickL(
-                      lang,
-                      'Share link copied!',
-                      'Ссылка на папку скопирована!',
-                      '已复制分享链接！'
-                    ),
-                    'success'
-                  );
-                }}
-                className="btn-primary w-full py-2.5 text-xs sm:text-sm"
-              >
-                <Link2 className="w-4 h-4" />
-                <span>{pickL(lang, 'Copy Share Link', 'Скопировать ссылку-приглашение', '复制分享链接')}</span>
-              </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard?.writeText(buildShortShareUrl(shareShortCode));
+                      playCorrectSound();
+                      notify(
+                        pickL(lang, 'Short link copied!', 'Короткая ссылка скопирована!', '已复制短链接！'),
+                        'success'
+                      );
+                    }}
+                    className="btn-primary py-2.5 text-xs"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>{pickL(lang, 'Copy Link', 'Ссылка', '复制链接')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard?.writeText(buildShortShareCode(shareShortCode));
+                      playCorrectSound();
+                      notify(
+                        pickL(lang, 'Short code copied!', 'Код скопирован!', '已复制短代码！'),
+                        'success'
+                      );
+                    }}
+                    className="btn-secondary py-2.5 text-xs"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{pickL(lang, 'Copy Code', 'Код SLOVO', '复制代码')}</span>
+                  </button>
+                </div>
+              </div>
+            ) : profile.isGuest && isCloudEnabled ? (
+              <div className="p-3 rounded-xl bg-[#FDF4E2] dark:bg-[#241E12] border border-[#D98A2B]/40 flex items-center justify-between gap-2">
+                <span className="text-xs text-[#9A5E14] dark:text-[#F3C86B]">
+                  {pickL(
+                    lang,
+                    'Sign in to get a 6-char short link & code',
+                    'Войдите через Google, чтобы получить короткую ссылку',
+                    '登录 Google 即可生成超短分享链接与代码'
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  className="btn-accent text-xs py-1.5 px-3 shrink-0"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>{pickL(lang, 'Sign in', 'Войти', '登录')}</span>
+                </button>
+              </div>
+            ) : null}
 
-              <button
-                type="button"
-                onClick={async () => {
-                  const code = encodeDeckShareCode(shareModalDeck.label, shareModalDeck.cards);
-                  await navigator.clipboard?.writeText(code);
-                  playCorrectSound();
-                  notify(
-                    pickL(lang, 'Deck code copied!', 'Код набора скопирован!', '已复制词组代码！'),
-                    'success'
-                  );
-                }}
-                className="btn-secondary w-full py-2.5 text-xs sm:text-sm"
-              >
-                <Copy className="w-4 h-4" />
-                <span>{pickL(lang, 'Copy Share Code (SLOVO1)', 'Скопировать код набора', '复制词组代码 (SLOVO1)')}</span>
-              </button>
-
+            <div className="space-y-2 pt-1 border-t border-[#EFE7D4] dark:border-[#25312A]">
               <button
                 type="button"
                 onClick={() => {
-                  triggerDeckJsonDownload(shareModalDeck.label, shareModalDeck.cards);
+                  if (isPortableDeckBundle(shareModalTarget.payload)) {
+                    triggerBundleJsonDownload(shareModalTarget.label, shareModalTarget.payload.decks);
+                  } else {
+                    triggerDeckJsonDownload(shareModalTarget.label, shareModalTarget.cards);
+                  }
                   playCorrectSound();
                   notify(
-                    pickL(lang, 'Deck .json downloaded', 'Файл .json скачан', '已下载 .json 文件'),
+                    pickL(lang, 'Folder .json downloaded', 'Файл .json скачан', '已下载 .json 文件'),
                     'success'
                   );
                 }}
@@ -1580,6 +2324,25 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 <Download className="w-4 h-4" />
                 <span>{pickL(lang, 'Download .json File', 'Скачать файл (.json)', '下载 .json 文件')}</span>
               </button>
+
+              {!shareShortCode && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const token = encodeSharePayloadToken(shareModalTarget.payload);
+                    await navigator.clipboard?.writeText(token);
+                    playCorrectSound();
+                    notify(
+                      pickL(lang, 'Offline token copied!', 'Офлайн-код скопирован!', '已复制离线代码！'),
+                      'success'
+                    );
+                  }}
+                  className="btn-secondary w-full py-2 text-xs"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>{pickL(lang, 'Copy Offline Code', 'Скопировать офлайн-код', '复制离线编码')}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1593,17 +2356,17 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               <h2 className="font-serif text-lg font-bold">
                 {pickL(
                   lang,
-                  'Paste one or many lessons in a single message',
-                  'Вставьте слова сразу по папкам или списком',
-                  '一次粘贴多个课程或整批单词'
+                  'Paste one or many lessons into subfolders',
+                  'Создайте папку с подпапками за одно сообщение',
+                  '一次创建多课并自动放入文件夹子目录'
                 )}
               </h2>
               <p className="text-xs text-[#6B766C] dark:text-[#98A69C] leading-relaxed">
                 {pickL(
                   lang,
-                  'Split folders automatically with headings like "Lesson 1", "Unit 2: Food", or "---". Russian stress (80k+ offline + dictionary) and EN/ZH translations are added automatically.',
-                  'Начните блок с «Урок 1», «Урок 2 - Семья», «Тема: ...» или «===» — папки создадутся сами. Ударения (оффлайн-словарь 80 000+ слов) и перевод на английский/китайский добавятся автоматически.',
-                  '使用“Урок 1 / Lesson 2 / 第一课 / ===”自动分文件夹；8万+离线俄语重音词库与英/中文释义自动补齐。'
+                  'Start sections with "Урок 1", "Lesson 2: Food", or "---" — they become sorted subfolders inside your parent folder. Stress & EN/ZH translations fill in automatically.',
+                  'Начните блоки с «Урок 1», «Урок 2 - Семья» или «===» — каждый урок станет подпапкой по порядку внутри общей папки. Ударения (80 000+ слов) и перевод EN/ZH добавятся сами.',
+                  '使用“Урок 1 / Lesson 2 / ===”自动拆分为子文件夹，8万+离线重音与英/中文释义自动补全。'
                 )}
               </p>
             </div>
@@ -1615,30 +2378,63 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               }}
               className="btn-secondary text-xs py-2 px-3 shrink-0"
             >
-              {pickL(lang, 'Try Multi-Folder Sample', 'Пример с папками', '填入多课示例')}
+              {pickL(lang, 'Try Multi-Folder Sample', 'Пример с уроками', '填入多课示例')}
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="sm:col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+            <div className="sm:col-span-4">
               <label className="block text-xs font-semibold text-[#556157] dark:text-[#A4B2A8] mb-1">
                 {pickL(
                   lang,
-                  'Default folder name (if no lesson headings in text)',
-                  'Название папки (если в тексте нет заголовков «Урок 1...»)',
-                  '默认文件夹名（文本无课程标题时使用）'
+                  'Parent Folder (holds subfolders)',
+                  'Общая папка (для подпапок)',
+                  '主文件夹（存放各课子目录）'
+                )}
+              </label>
+              <input
+                type="text"
+                list="slovo-import-parent-folders"
+                value={parentFolderInput}
+                onChange={(e) => {
+                  setParentFolderInput(e.target.value);
+                  if (e.target.value.trim()) setGroupBatchIntoParent(true);
+                }}
+                maxLength={64}
+                placeholder={
+                  previewDecks.length > 1 && groupBatchIntoParent
+                    ? effectiveBatchParentFolder
+                    : pickL(lang, 'Optional parent folder...', 'Например: Китайский курс', '可选主文件夹名...')
+                }
+                className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-sm"
+              />
+              <datalist id="slovo-import-parent-folders">
+                {parentFolderNames.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="sm:col-span-4">
+              <label className="block text-xs font-semibold text-[#556157] dark:text-[#A4B2A8] mb-1">
+                {pickL(
+                  lang,
+                  'Subfolder / lesson name (if 1 list)',
+                  'Название урока (если 1 список)',
+                  '子文件夹名称（单个列表时）'
                 )}
               </label>
               <input
                 type="text"
                 value={deckNameInput}
                 onChange={(e) => setDeckNameInput(e.target.value)}
-                maxLength={80}
-                placeholder={pickL(lang, 'e.g. HSK 3, Daily Verbs...', 'Например: Китайский HSK 2, Глаголы...', '例如：日常词汇、俄语动词...')}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-sm"
+                maxLength={68}
+                placeholder={pickL(lang, 'e.g. Lesson 1, Verbs...', 'Например: Урок 1, Глаголы...', '例如：第一课、常用动词...')}
+                className="w-full px-3 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-sm"
               />
             </div>
-            <div className="flex items-end">
+
+            <div className="sm:col-span-4">
               <button
                 type="button"
                 disabled={totalPreviewCards === 0 || enrichingImport}
@@ -1656,9 +2452,9 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                     : previewDecks.length > 1
                       ? pickL(
                           lang,
-                          `Create ${previewDecks.length} Folders (${totalPreviewCards})`,
-                          `Создать ${previewDecks.length} папок (${totalPreviewCards})`,
-                          `生成 ${previewDecks.length} 个词组 (${totalPreviewCards})`
+                          `Create ${previewDecks.length} Subfolders (${totalPreviewCards})`,
+                          `Создать ${previewDecks.length} подпапок (${totalPreviewCards})`,
+                          `创建 ${previewDecks.length} 个子文件夹 (${totalPreviewCards})`
                         )
                       : pickL(
                           lang,
@@ -1670,6 +2466,38 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               </button>
             </div>
           </div>
+
+          {previewDecks.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F4FAF6] dark:bg-[#14231B] border border-[#2D6A4F]/30 text-xs">
+              <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+                <input
+                  type="checkbox"
+                  checked={groupBatchIntoParent || Boolean(parentFolderInput.trim())}
+                  onChange={(e) => {
+                    setGroupBatchIntoParent(e.target.checked);
+                    if (!e.target.checked) setParentFolderInput('');
+                  }}
+                  className="accent-[#2D6A4F] w-4 h-4"
+                />
+                <FolderPlus className="w-3.5 h-3.5" />
+                <span>
+                  {groupBatchIntoParent || parentFolderInput.trim()
+                    ? pickL(
+                        lang,
+                        `Place all ${previewDecks.length} lessons into folder: "${effectiveBatchParentFolder}"`,
+                        `Положить все ${previewDecks.length} уроков в подпапки внутри: «${effectiveBatchParentFolder}»`,
+                        `将全部 ${previewDecks.length} 课存入主文件夹：“${effectiveBatchParentFolder}”`
+                      )
+                    : pickL(
+                        lang,
+                        'Save as separate top-level folders',
+                        'Сохранить как отдельные корневые папки',
+                        '保存为独立顶层文件夹'
+                      )}
+                </span>
+              </label>
+            </div>
+          )}
 
           {enrichingImport && enrichProgress && (
             <div className="space-y-1.5">
@@ -1996,22 +2824,19 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               </div>
             </section>
           ) : (
-            <div className="max-w-2xl mx-auto space-y-3.5">
+            <div className="max-w-2xl mx-auto space-y-2.5 sm:space-y-3">
               {/* Progress Line */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] sm:text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
                   <span>
-                    {pickL(lang, 'Card', 'Карточка', '第')} {cardIndex + 1} / {sessionIds.length}
+                    {cardIndex + 1} / {sessionIds.length}
                   </span>
-                  <span className="truncate max-w-[65%]">
+                  <span className="truncate max-w-[75%]">
                     {selectedDeck !== 'ALL'
-                      ? `${selectedDeckLabel} · `
-                      : currentCard.deckName
-                        ? `${currentCard.deckName} · `
-                        : ''}
-                    {direction === 'forward'
-                      ? pickL(lang, 'Forward', 'Прямой', '正向')
-                      : pickL(lang, 'Reverse', 'Обратный', '反向')}
+                      ? selectedDeckLabel
+                      : currentCard.deckName || (direction === 'forward'
+                          ? pickL(lang, 'Forward', 'Прямой', '正向')
+                          : pickL(lang, 'Reverse', 'Обратный', '反向'))}
                   </span>
                 </div>
                 <div className="h-1.5 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
@@ -2022,7 +2847,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 </div>
               </div>
 
-              {/* Fixed-Geometry Interactive Flashcard Canvas (Zero Height Jump on Flip) */}
+              {/* Fixed-Geometry Interactive Flashcard Canvas (Compact & Jump-Free on Mobile) */}
               <div
                 onClick={handleFlip}
                 role="button"
@@ -2030,16 +2855,16 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleFlip();
                 }}
-                className="surface-card p-4 sm:p-7 h-[340px] sm:h-[370px] flex flex-col justify-between cursor-pointer hover:border-[#2D6A4F]/60 transition-colors select-none overflow-hidden"
+                className="surface-card p-3.5 sm:p-6 h-[252px] sm:h-[330px] flex flex-col justify-between cursor-pointer hover:border-[#2D6A4F]/60 transition-colors select-none overflow-hidden"
               >
                 {/* Fixed Card Header Row */}
-                <div className="h-9 shrink-0 flex items-center justify-between gap-2 text-xs text-[#6B766C] dark:text-[#98A69C]">
+                <div className="h-8 shrink-0 flex items-center justify-between gap-2 text-[11px] sm:text-xs text-[#6B766C] dark:text-[#98A69C]">
                   <span className="font-semibold text-[#2D6A4F] dark:text-[#66BA93] truncate">
                     {flipped
                       ? pickL(lang, 'Translation', 'Перевод', '释义')
-                      : pickL(lang, 'Tap card to reveal', 'Нажмите, чтобы раскрыть', '点击卡片查看释义')}
+                      : pickL(lang, 'Tap to reveal', 'Нажмите для перевода', '点击翻看')}
                   </span>
-                  <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
                       onClick={() =>
@@ -2049,8 +2874,8 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                           settings.ttsVoiceName
                         )
                       }
-                      className="btn-secondary text-xs py-1.5 px-2.5 min-h-[36px]"
-                      title={pickL(lang, 'Listen (R)', 'Озвучить (клавиша R)', '朗读（快捷键 R）')}
+                      className="btn-secondary text-[11px] sm:text-xs py-1 px-2 min-h-[32px]"
+                      title={pickL(lang, 'Listen (R)', 'Озвучить (R)', '朗读 (R)')}
                       aria-label={pickL(lang, 'Speak', 'Озвучить', '朗读')}
                     >
                       <Volume2 className="w-3.5 h-3.5" />
@@ -2067,10 +2892,10 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                             true
                           )
                         }
-                        className="btn-secondary text-xs py-1.5 px-2.5 min-h-[36px]"
-                        title={pickL(lang, 'Speak slowly', 'Произнести медленно', '慢速朗读')}
+                        className="btn-secondary text-[11px] sm:text-xs py-1 px-2 min-h-[32px]"
+                        title={pickL(lang, 'Speak slowly', 'Медленно', '慢速朗读')}
                       >
-                        {pickL(lang, 'Slow', 'Медл.', '慢速')}
+                        {pickL(lang, '0.7×', 'Медл.', '慢速')}
                       </button>
                     )}
                   </div>
@@ -2078,14 +2903,14 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
 
                 {/* Fixed Center Stage: Upper Prompt + Pre-Reserved Lower Answer Slot */}
                 <div className="flex-1 min-h-0 flex flex-col justify-between py-1 overflow-hidden">
-                  <div className="flex-1 min-h-0 flex items-center justify-center px-2 overflow-y-auto no-scrollbar">
+                  <div className="flex-1 min-h-0 flex items-center justify-center px-1.5 overflow-y-auto no-scrollbar">
                     <div
                       className={`font-serif font-bold leading-snug text-center text-[#222B24] dark:text-[#F4EFE6] break-words ${
                         promptText.length > 34
-                          ? 'text-xl sm:text-2xl'
+                          ? 'text-lg sm:text-2xl'
                           : promptText.length > 18
-                            ? 'text-2xl sm:text-3xl'
-                            : 'text-3xl sm:text-4xl'
+                            ? 'text-xl sm:text-3xl'
+                            : 'text-2xl sm:text-4xl'
                       }`}
                     >
                       {promptText}
@@ -2093,16 +2918,16 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   </div>
 
                   {/* Pre-Reserved Answer Compartment (exact fixed height prevents jumping buttons) */}
-                  <div className="h-[132px] sm:h-[144px] shrink-0 pt-3 border-t border-[#E7DEC9] dark:border-[#27332C] flex flex-col items-center justify-center px-2 overflow-y-auto no-scrollbar">
+                  <div className="h-[96px] sm:h-[132px] shrink-0 pt-2 border-t border-[#E7DEC9] dark:border-[#27332C] flex flex-col items-center justify-center px-1.5 overflow-y-auto no-scrollbar">
                     {flipped ? (
-                      <div className="w-full text-center space-y-1.5 transition-opacity duration-150 opacity-100">
+                      <div className="w-full text-center space-y-1 transition-opacity duration-150 opacity-100">
                         <div
                           className={`font-serif font-bold text-[#2D6A4F] dark:text-[#66BA93] break-words leading-snug ${
                             answerText.length > 34
-                              ? 'text-lg sm:text-xl'
+                              ? 'text-base sm:text-xl'
                               : answerText.length > 18
-                                ? 'text-xl sm:text-2xl'
-                                : 'text-2xl sm:text-3xl'
+                                ? 'text-lg sm:text-2xl'
+                                : 'text-xl sm:text-3xl'
                           }`}
                         >
                           {answerText}
@@ -2124,26 +2949,26 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                         )}
                       </div>
                     ) : (
-                      <div className="flex flex-col items-center justify-center gap-1 text-[#8D968E] dark:text-[#7D8B81]">
-                        <Eye className="w-4 h-4 opacity-50" />
+                      <div className="flex items-center justify-center gap-1.5 text-[#8D968E] dark:text-[#7D8B81]">
+                        <Eye className="w-3.5 h-3.5 opacity-60" />
                         <span className="text-xs">
-                          {pickL(lang, 'Translation hidden', 'Перевод скрыт', '释义已隐藏')}
+                          {pickL(lang, 'Hidden', 'Перевод скрыт', '释义已隐藏')}
                         </span>
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* Fixed Card Footer Row */}
-                <div className="h-5 shrink-0 flex items-center justify-between text-[11px] text-[#7D877E] dark:text-[#8E9C92] tabular-nums">
+                {/* Quiet Single-Line Card Footer */}
+                <div className="h-4 shrink-0 flex items-center justify-between text-[10px] sm:text-[11px] text-[#7D877E] dark:text-[#8E9C92] tabular-nums">
                   <span>
                     {currentCard.mastered
                       ? pickL(lang, 'Mastered', 'Освоено', '已掌握')
                       : pickL(
                           lang,
                           `Reviews: ${currentCard.reviewCount}`,
-                          `Повторений: ${currentCard.reviewCount}`,
-                          `复习次数：${currentCard.reviewCount}`
+                          `Повт.: ${currentCard.reviewCount}`,
+                          `复习 ${currentCard.reviewCount}`
                         )}
                   </span>
                   <span className="hidden sm:inline">
@@ -2157,34 +2982,34 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 </div>
               </div>
 
-              {/* Anchored Fixed-Height Action Bar (Same Y-position before and after flip) */}
-              <div className="h-[52px]">
+              {/* Anchored Compact Action Bar (Same Y-position before and after flip) */}
+              <div className="h-[44px] sm:h-[48px]">
                 {!flipped ? (
                   <button
                     type="button"
                     onClick={handleFlip}
-                    className="btn-primary w-full h-full text-sm"
+                    className="btn-primary w-full h-full text-xs sm:text-sm"
                   >
-                    <Eye className="w-4 h-4" />
+                    <Eye className="w-4 h-4 shrink-0" />
                     <span>{pickL(lang, 'Show Translation', 'Показать перевод', '显示释义')}</span>
                   </button>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3 h-full">
+                  <div className="grid grid-cols-2 gap-2.5 h-full">
                     <button
                       type="button"
                       onClick={() => handleGrade(false)}
-                      className="h-full px-3 sm:px-4 rounded-2xl border border-[#DEB8B3] dark:border-[#5D2E2A] bg-[#FBF2F1] dark:bg-[#2A1716] text-[#9A382E] dark:text-[#F09A91] text-sm font-bold cursor-pointer hover:opacity-90 transition flex items-center justify-center gap-2"
+                      className="h-full px-2.5 sm:px-4 rounded-xl sm:rounded-2xl border border-[#DEB8B3] dark:border-[#5D2E2A] bg-[#FBF2F1] dark:bg-[#2A1716] text-[#9A382E] dark:text-[#F09A91] text-xs sm:text-sm font-bold cursor-pointer hover:opacity-90 transition flex items-center justify-center gap-1.5"
                     >
-                      <RotateCcw className="w-4 h-4 shrink-0" />
-                      <span>{pickL(lang, 'Repeat', 'Повторить', '再看一次')}</span>
+                      <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                      <span className="truncate">{pickL(lang, 'Repeat', 'Повторить', '重温')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleGrade(true)}
-                      className="h-full px-3 sm:px-4 rounded-2xl bg-[#2D6A4F] dark:bg-[#388663] text-white text-sm font-bold cursor-pointer hover:opacity-90 transition flex items-center justify-center gap-2"
+                      className="h-full px-2.5 sm:px-4 rounded-xl sm:rounded-2xl bg-[#2D6A4F] dark:bg-[#388663] text-white text-xs sm:text-sm font-bold cursor-pointer hover:opacity-90 transition flex items-center justify-center gap-1.5"
                     >
-                      <Check className="w-4 h-4 shrink-0" />
-                      <span>{pickL(lang, 'Know It (+5 XP)', 'Знаю (+5 XP)', '记住了 (+5 XP)')}</span>
+                      <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                      <span className="truncate">{pickL(lang, 'Know (+5 XP)', 'Знаю (+5)', '记住 (+5)')}</span>
                     </button>
                   </div>
                 )}
@@ -2196,9 +3021,9 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
 
       {/* ==================== VIEW 3: MANAGE WORD LIST ==================== */}
       {viewMode === 'manage' && (
-        <section className="surface-card p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="relative flex-1 min-w-[200px]">
+        <section className="surface-card p-3 sm:p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="relative flex-1 min-w-0">
               <Search className="w-4 h-4 text-[#6B766C] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -2207,59 +3032,56 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   setSearchQuery(e.target.value);
                   setManageLimit(100);
                 }}
-                placeholder={pickL(lang, 'Search words...', 'Поиск по словам и переводам...', '搜索单词或释义...')}
+                placeholder={pickL(lang, 'Search words...', 'Поиск слов...', '搜索单词...')}
                 className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-xs"
               />
             </div>
 
-            {deckNames.length > 0 && (
-              <select
-                value={selectedDeck}
-                onChange={(e) => {
-                  setSelectedDeck(e.target.value);
-                  setManageLimit(100);
-                }}
-                aria-label={pickL(lang, 'Filter folder', 'Папка', '筛选文件夹')}
-                className="px-2.5 py-2 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] max-w-[170px]"
-              >
-                <option value="ALL">{pickL(lang, 'All Folders', 'Все папки', '全部文件夹')}</option>
-                {deckNames.map((d) => (
-                  <option key={d.key} value={d.key}>
-                    {d.label} ({d.count})
-                  </option>
-                ))}
-              </select>
-            )}
+            <div className="flex items-center gap-1.5 min-w-0">
+              {allSubdecks.length > 0 && (
+                <select
+                  value={selectedDeck}
+                  onChange={(e) => {
+                    setSelectedDeck(e.target.value);
+                    setManageLimit(100);
+                  }}
+                  aria-label={pickL(lang, 'Filter folder', 'Папка', '筛选文件夹')}
+                  className="px-2.5 py-2 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] min-w-0 flex-1 sm:max-w-[205px]"
+                >
+                  {renderFolderSelectOptions()}
+                </select>
+              )}
 
-            {customFlashcards.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  clearCustomFlashcards(
+              {customFlashcards.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    clearCustomFlashcards(
+                      selectedDeck === 'ALL'
+                        ? undefined
+                        : selectedDeck === DEFAULT_DECK_KEY
+                          ? DEFAULT_DECK_KEY
+                          : selectedDeck
+                    );
+                    notify(pickL(lang, 'Cards cleared', 'Карточки удалены', '卡片已清除'), 'info');
+                  }}
+                  title={
                     selectedDeck === 'ALL'
-                      ? undefined
-                      : selectedDeck === DEFAULT_DECK_KEY
-                        ? DEFAULT_DECK_KEY
-                        : selectedDeck
-                  );
-                  notify(pickL(lang, 'Cards cleared', 'Карточки удалены', '卡片已清除'), 'info');
-                }}
-                className="btn-secondary text-xs py-2 px-3 text-rose-700 dark:text-rose-300"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>
-                  {selectedDeck === 'ALL'
-                    ? pickL(lang, 'Clear All', 'Очистить всё', '清空全部')
-                    : pickL(
-                        lang,
-                        `Delete "${selectedDeckLabel}"`,
-                        `Удалить «${selectedDeckLabel}»`,
-                        `删除“${selectedDeckLabel}”`
-                      )}
-                </span>
-              </button>
-            )}
+                      ? pickL(lang, 'Clear All', 'Очистить всё', '清空全部')
+                      : pickL(lang, `Delete "${selectedDeckLabel}"`, `Удалить «${selectedDeckLabel}»`, `删除“${selectedDeckLabel}”`)
+                  }
+                  className="btn-secondary text-xs py-2 px-2.5 text-rose-700 dark:text-rose-300 shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">
+                    {selectedDeck === 'ALL'
+                      ? pickL(lang, 'Clear All', 'Очистить', '清空')
+                      : pickL(lang, 'Delete', 'Удалить', '删除')}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
 
           {filteredManageCards.length === 0 ? (

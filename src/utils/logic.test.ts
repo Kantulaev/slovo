@@ -812,7 +812,28 @@ test('Smart flashcard parser handles any language pair and arbitrary pasted form
 });
 
 import {formatMultipleVersesCopy, formatVerseNumberRanges} from './verseCopy';
-import {buildDeckShareUrl, decodeSharedDeckInput, encodeDeckShareCode} from './flashcardDeckShare';
+import {
+  buildDeckShareUrl,
+  buildPortableFolderBundlePayload,
+  buildShortShareCode,
+  buildShortShareUrl,
+  decodeBase64ZPayload,
+  decodeSharedDeckInput,
+  encodeDeckShareCode,
+  encodePayloadToBase64Z,
+  encodeSharePayloadToken,
+  extractShortDeckCode,
+  flattenPortableToCardDrafts,
+  isPortableDeckBundle,
+} from './flashcardDeckShare';
+import {
+  buildFolderHierarchy,
+  cardMatchesDeckSelection,
+  DEFAULT_COLLECTION_NAME,
+  joinDeckPath,
+  splitDeckPath,
+} from './flashcardFolders';
+import {buildCardsFromDefaultBundle} from './defaultFlashcardBundle';
 import {detectSystemUiLang} from './settingsStorage';
 import {hasUnstressedRussianWord, needsBridgeThirdLang, needsFullTranslation} from './flashcardEnricher';
 
@@ -859,18 +880,18 @@ test('Flashcard deck share encode/decode round-trips JSON, SLOVO1 code, and URL 
   assert.ok(code.startsWith('SLOVO1:'));
 
   const fromCode = decodeSharedDeckInput(code);
-  assert.ok(fromCode);
+  assert.ok(fromCode && !isPortableDeckBundle(fromCode));
   assert.equal(fromCode.name, 'Глаголы');
   assert.equal(fromCode.cards.length, 2);
   assert.equal(fromCode.cards[0].thirdLang, 'to cook');
 
   const url = buildDeckShareUrl('Глаголы', sampleCards, 'https://example.com');
   const fromUrl = decodeSharedDeckInput(url);
-  assert.ok(fromUrl);
+  assert.ok(fromUrl && !isPortableDeckBundle(fromUrl));
   assert.equal(fromUrl.cards[1].back, '学习');
 
   const fromJson = decodeSharedDeckInput(JSON.stringify(fromCode));
-  assert.ok(fromJson);
+  assert.ok(fromJson && !isPortableDeckBundle(fromJson));
   assert.equal(fromJson.name, 'Глаголы');
 });
 
@@ -978,4 +999,130 @@ test('Quick search parses EN/RU/ZH Bible references, matches 66 books, and order
 
   assert.equal(normalizeSearchField('Гото́вить ёлка'), 'готовить елка');
 });
+
+test('Folder hierarchy splits/joins paths, sorts lessons naturally 1..11, and matches folder selections', () => {
+  const joined = joinDeckPath('Мои уроки', 'Урок 10');
+  assert.equal(joined, 'Мои уроки / Урок 10');
+  const parts = splitDeckPath(joined);
+  assert.equal(parts.parent, 'Мои уроки');
+  assert.equal(parts.child, 'Урок 10');
+  assert.equal(parts.isNested, true);
+
+  const now = 1_700_000_000_000;
+  const sample = [
+    {id: 'c10', front: 'а', back: 'a', deckName: 'Курс / Урок 10', correctCount: 0, reviewCount: 0, mastered: false, createdAt: now, updatedAt: now},
+    {id: 'c2', front: 'б', back: 'b', deckName: 'Курс / Урок 2', correctCount: 0, reviewCount: 0, mastered: false, createdAt: now + 1, updatedAt: now + 1},
+    {id: 'c1', front: 'в', back: 'c', deckName: 'Курс / Урок 1', correctCount: 0, reviewCount: 0, mastered: false, createdAt: now + 2, updatedAt: now + 2},
+    {id: 'c11', front: 'г', back: 'd', deckName: 'Курс / Урок 11', correctCount: 0, reviewCount: 0, mastered: false, createdAt: now + 3, updatedAt: now + 3},
+    {id: 'solo', front: 'д', back: 'e', deckName: 'Разговорник', correctCount: 0, reviewCount: 0, mastered: false, createdAt: now + 4, updatedAt: now + 4},
+  ];
+  const hierarchy = buildFolderHierarchy(sample, 'Без папки');
+  assert.equal(hierarchy.topFolders.length, 2);
+  const courseFolder = hierarchy.topFolders.find((f) => f.parentName === 'Курс');
+  assert.ok(courseFolder);
+  assert.deepEqual(
+    courseFolder.subdecks.map((s) => s.label),
+    ['Урок 1', 'Урок 2', 'Урок 10', 'Урок 11']
+  );
+  assert.equal(cardMatchesDeckSelection(sample[0], 'FOLDER:Курс'), true);
+  assert.equal(cardMatchesDeckSelection(sample[4], 'FOLDER:Курс'), false);
+  assert.equal(cardMatchesDeckSelection(sample[0], 'Курс / Урок 10'), true);
+});
+
+test('Default Small Apple flashcard bundle sorts all 16 lessons (1..11) top-to-bottom and validates gz when present', async () => {
+  const fs = await import('node:fs');
+  const zlib = await import('node:zlib');
+  const path = await import('node:path');
+  const {DEFAULT_COLLECTION_ORDER} = await import('./flashcardFolders');
+
+  const gzPath = path.resolve(process.cwd(), 'public/data/default-flashcard-bundle.json.gz');
+  const bundleData = fs.existsSync(gzPath)
+    ? JSON.parse(zlib.gunzipSync(fs.readFileSync(gzPath)).toString('utf8'))
+    : {
+        parentFolder: DEFAULT_COLLECTION_NAME,
+        decks: [...DEFAULT_COLLECTION_ORDER].reverse().map((name, idx) => ({
+          name,
+          cards: [{front: `слово${idx}`, back: `词${idx}`, thirdLang: `word${idx}`}],
+        })),
+      };
+
+  assert.equal(bundleData.parentFolder, DEFAULT_COLLECTION_NAME);
+  assert.equal(bundleData.decks.length, 16);
+
+  const cards = buildCardsFromDefaultBundle(bundleData);
+  if (fs.existsSync(gzPath)) {
+    assert.equal(cards.length, 962);
+  } else {
+    assert.equal(cards.length, 16);
+  }
+
+  const hierarchy = buildFolderHierarchy(cards, 'Без папки');
+  assert.equal(hierarchy.topFolders.length, 1);
+  assert.equal(hierarchy.topFolders[0].parentName, DEFAULT_COLLECTION_NAME);
+  assert.deepEqual(
+    hierarchy.topFolders[0].subdecks.map((s) => s.label),
+    [
+      'Урок 1',
+      'УРОК 2',
+      'УРОК 3',
+      '高频日常短语',
+      'УРОК 4',
+      '动词',
+      'УРОК 5',
+      '本课动词',
+      'УРОК 6',
+      'УРОК 7',
+      'курс',
+      'УРОК 8',
+      'день рождения 生日',
+      'УРОК 9',
+      'УРОК 10',
+      'УРОК 11',
+    ]
+  );
+});
+
+test('Whole-folder SLOVO2 bundle share & short ?s= / SLOVO-XXXXXX codes round-trip cleanly', () => {
+  const bundle = buildPortableFolderBundlePayload('Мой курс', [
+    {
+      name: 'Мой курс / Урок 1',
+      cards: [{front: 'Мир', back: '和平', thirdLang: 'peace'}],
+    },
+    {
+      name: 'Мой курс / Урок 2',
+      cards: [{front: 'Свет', back: '光', thirdLang: 'light', note: 'guāng'}],
+    },
+  ]);
+  assert.equal(bundle.slovoBundle, 2);
+  assert.equal(bundle.decks.length, 2);
+  assert.equal(bundle.decks[0].name, 'Урок 1');
+
+  const slovo2 = encodeSharePayloadToken(bundle);
+  assert.ok(slovo2.startsWith('SLOVO2:'));
+  const decoded = decodeSharedDeckInput(slovo2);
+  assert.ok(decoded && isPortableDeckBundle(decoded));
+  assert.equal(decoded.name, 'Мой курс');
+  assert.equal(decoded.decks.length, 2);
+
+  const drafts = flattenPortableToCardDrafts(decoded);
+  assert.equal(drafts.length, 2);
+  assert.equal(drafts[0].deckName, 'Мой курс / Урок 1');
+  assert.equal(drafts[1].deckName, 'Мой курс / Урок 2');
+  assert.equal(drafts[1].note, 'guāng');
+
+  // Firestore compressed payloadZ round-trip
+  const payloadZ = encodePayloadToBase64Z(bundle);
+  const decodedZ = decodeBase64ZPayload(payloadZ);
+  assert.ok(decodedZ && isPortableDeckBundle(decodedZ));
+  assert.equal(decodedZ.decks[1].cards[0].front, 'Свет');
+
+  // Short URL & SLOVO-XXXXXX code extraction
+  assert.equal(buildShortShareUrl('k7m3p9', 'https://slovo.app'), 'https://slovo.app/?s=K7M3P9');
+  assert.equal(buildShortShareCode('k7m3p9'), 'SLOVO-K7M3P9');
+  assert.equal(extractShortDeckCode('https://slovo.app/?s=k7m3p9'), 'K7M3P9');
+  assert.equal(extractShortDeckCode('SLOVO-K7M3P9'), 'K7M3P9');
+  assert.equal(extractShortDeckCode('k7m3p9'), 'K7M3P9');
+  assert.equal(extractShortDeckCode('SLOVO2:abc'), null);
+});
+
 

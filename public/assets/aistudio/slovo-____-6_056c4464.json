@@ -1,0 +1,536 @@
+{
+  "slovoDeck": 1,
+  "name": "УРОК 6",
+  "exportedAt": "2026-12-06T16:46:12.600Z",
+  "cards": [
+    {
+      "front": "шестьсо́т 600",
+      "back": "六百 600",
+      "thirdLang": "six hundred 600"
+    },
+    {
+      "front": "четы́реста 400",
+      "back": "四百 400",
+      "thirdLang": "four hundred 400"
+    },
+    {
+      "front": "ты́сяча 1000",
+      "back": "一千 1000",
+      "thirdLang": "one thousand 1000"
+    },
+    {
+      "front": "три́ста 300",
+      "back": "三百 300",
+      "thirdLang": "three hundred 300"
+    },
+    {
+      "front": "сто 100",
+      "back": "一百 100",
+      "thirdLang": "one hundred 100"
+    },
+    {
+      "front": "семьсо́т 700",
+      "back": "七百 700",
+      "thirdLang": "seven hundred 700"
+    },
+    {
+      "front": "пятьсо́т 500",
+      "back": "五百 500",
+      "thirdLang": "five hundred 500"
+    },
+    {
+      "front": "девятьсо́т 900",
+      "back": "九百 900",
+      "thirdLang": "nine hundred 900"
+    },
+    {
+      "front": "две́сти 200",
+      "back": "两百 200",
+      "thirdLang": "two hundred 200"
+    },
+    {
+      "front": "восемьсо́т 800",
+      "back": "八百 800",
+      "thirdLang": "eight hundred 800"
+    },
+    {
+      "front": "яйцо́",
+      "back": "蛋，鸡蛋",
+      "thirdLang": "egg"
+    },
+    {
+      "front": "ю́бка",
+      "back": "短裙",
+      "thirdLang": "skirt"
+    },
+    {
+      "front": "э́тот-э́та-э́то-э́ти",
+      "back": "这个",
+      "thirdLang": "this-these"
+    },
+    {
+      "front": "экску́рсия",
+      "back": "参观/游览/郊游",
+      "thirdLang": "tour"
+    },
+    {
+      "front": "шту́ка",
+      "back": "个，件",
+      "thirdLang": "piece"
+    },
+    {
+      "front": "четве́рг",
+      "back": "周四",
+      "thirdLang": "Thursday"
+    },
+    {
+      "front": "чесно́к",
+      "back": "大蒜",
+      "thirdLang": "garlic"
+    },
+    {
+      "front": "ча́йник",
+      "back": "茶壶",
+      "thirdLang": "kettle"
+    },
+    {
+      "front": "цена́",
+      "back": "价格/代价",
+      "thirdLang": "price"
+    },
+    {
+      "front": "ту́фли",
+      "back": "皮鞋或者高跟鞋",
+      "thirdLang": "shoes"
+    },
+    {
+      "front": "суббо́та",
+      "back": "周六",
+      "thirdLang": "Saturday"
+    },
+    {
+      "front": "среда́",
+      "back": "周三/环境",
+      "thirdLang": "Wednesday"
+    },
+    {
+      "front": "соси́ска",
+      "back": "小香肠",
+      "thirdLang": "sausage"
+    },
+    {
+      "front": "со́лнце",
+      "back": "太阳",
+      "thirdLang": "sun"
+    },
+    {
+      "front": "собра́ние",
+      "back": "会议/文集，汇编",
+      "thirdLang": "meeting"
+    },
+    {
+      "front": "смета́на",
+      "back": "酸奶油",
+      "thirdLang": "sour cream"
+    },
+    {
+      "front": "сковорода́(сковоро́дка)",
+      "back": "煎锅，平底炒锅",
+      "thirdLang": "frying pan"
+    },
+    {
+      "front": "сви́тер",
+      "back": "毛衣",
+      "thirdLang": "sweater"
+    },
+    {
+      "front": "свёкла",
+      "back": "甜菜",
+      "thirdLang": "beets"
+    },
+    {
+      "front": "сапоги́",
+      "back": "长靴",
+      "thirdLang": "boots"
+    },
+    {
+      "front": "рубль",
+      "back": "卢布",
+      "thirdLang": "ruble"
+    },
+    {
+      "front": "пя́тница",
+      "back": "周五",
+      "thirdLang": "Friday"
+    },
+    {
+      "front": "проду́кты",
+      "back": "食品",
+      "thirdLang": "groceries"
+    },
+    {
+      "front": "продаве́ц",
+      "back": "卖家",
+      "thirdLang": "seller"
+    },
+    {
+      "front": "посу́да",
+      "back": "餐具器皿",
+      "thirdLang": "dishes"
+    },
+    {
+      "front": "понеде́льник",
+      "back": "周一",
+      "thirdLang": "Monday"
+    },
+    {
+      "front": "помидо́р",
+      "back": "тома́т 西红柿"
+    },
+    {
+      "front": "полтора́",
+      "back": "一个半",
+      "thirdLang": "one and a half"
+    },
+    {
+      "front": "полкило 半公斤",
+      "back": "1斤=500克",
+      "thirdLang": "half a kilo 半公斤"
+    },
+    {
+      "front": "покупа́тель",
+      "back": "顾客",
+      "thirdLang": "buyer"
+    },
+    {
+      "front": "по телефону",
+      "back": "通过手机",
+      "thirdLang": "by phone",
+      "note": "打电话"
+    },
+    {
+      "front": "по телевизору",
+      "back": "通过电视",
+      "thirdLang": "on TV",
+      "note": "看"
+    },
+    {
+      "front": "пла́тье",
+      "back": "连衣裙，流传到了中国叫布拉吉",
+      "thirdLang": "dress"
+    },
+    {
+      "front": "пирожо́к",
+      "back": "俄式烤包子，一般是用发面制作而成",
+      "thirdLang": "pie"
+    },
+    {
+      "front": "пиджа́к",
+      "back": "西装上衣",
+      "thirdLang": "jacket"
+    },
+    {
+      "front": "перча́тки",
+      "back": "手套",
+      "thirdLang": "gloves"
+    },
+    {
+      "front": "пельме́ни",
+      "back": "俄式饺子",
+      "thirdLang": "dumplings"
+    },
+    {
+      "front": "оде́жда",
+      "back": "衣服",
+      "thirdLang": "clothing"
+    },
+    {
+      "front": "огуре́ц(огурцы́)",
+      "back": "黄瓜",
+      "thirdLang": "cucumber(s)"
+    },
+    {
+      "front": "о́бувь",
+      "back": "鞋类的总称",
+      "thirdLang": "shoes"
+    },
+    {
+      "front": "носки́",
+      "back": "袜子",
+      "thirdLang": "socks"
+    },
+    {
+      "front": "морко́вь",
+      "back": "胡萝卜",
+      "thirdLang": "carrots"
+    },
+    {
+      "front": "мно́го",
+      "back": "多",
+      "thirdLang": "a lot"
+    },
+    {
+      "front": "ме́бель",
+      "back": "家具",
+      "thirdLang": "furniture"
+    },
+    {
+      "front": "матч(футбо́льный)",
+      "back": "足球赛",
+      "thirdLang": "match (soccer)"
+    },
+    {
+      "front": "ма́ло",
+      "back": "少",
+      "thirdLang": "little"
+    },
+    {
+      "front": "макаро́ны",
+      "back": "意面(短)，长的像面条的叫",
+      "thirdLang": "pasta",
+      "note": "спагетти"
+    },
+    {
+      "front": "лук",
+      "back": "洋葱",
+      "thirdLang": "onion",
+      "note": "大葱是зелёный лку绿葱"
+    },
+    {
+      "front": "лимо́н",
+      "back": "柠檬",
+      "thirdLang": "lemon"
+    },
+    {
+      "front": "ле́кция",
+      "back": "讲座",
+      "thirdLang": "lecture"
+    },
+    {
+      "front": "ку́рица",
+      "back": "鸡肉，母鸡",
+      "thirdLang": "chicken"
+    },
+    {
+      "front": "кроссо́вки",
+      "back": "运动鞋，潮鞋",
+      "thirdLang": "sneakers"
+    },
+    {
+      "front": "котле́та",
+      "back": "肉饼",
+      "thirdLang": "cutlet"
+    },
+    {
+      "front": "костю́м",
+      "back": "西服三件套/套装",
+      "thirdLang": "suit"
+    },
+    {
+      "front": "копе́йка",
+      "back": "戈比",
+      "thirdLang": "kopeck",
+      "note": "等同于人民币的1分钱，现基本已经不流通"
+    },
+    {
+      "front": "конфе́та",
+      "back": "糖果",
+      "thirdLang": "candy",
+      "note": "白砂糖是сахар"
+    },
+    {
+      "front": "контро́льная рабо́та",
+      "back": "小测验，小考，月考",
+      "thirdLang": "test"
+    },
+    {
+      "front": "колбаса́",
+      "back": "熏肠腊肠",
+      "thirdLang": "sausage"
+    },
+    {
+      "front": "килогра́мм 1公斤",
+      "back": "2斤=1000克",
+      "thirdLang": "kilogram 1公斤"
+    },
+    {
+      "front": "ка́ша",
+      "back": "稠粥，饭",
+      "thirdLang": "porridge"
+    },
+    {
+      "front": "кастрю́ля",
+      "back": "煮锅",
+      "thirdLang": "saucepan"
+    },
+    {
+      "front": "карто́фель",
+      "back": "土豆",
+      "thirdLang": "potatoes"
+    },
+    {
+      "front": "капу́ста",
+      "back": "圆白菜，包菜，包包菜",
+      "thirdLang": "cabbage",
+      "note": "长白菜是китайская капуста"
+    },
+    {
+      "front": "кани́кулы (",
+      "back": "学生的)假期",
+      "thirdLang": "vacation"
+    },
+    {
+      "front": "интере́сно",
+      "back": "有意思地",
+      "thirdLang": "interesting"
+    },
+    {
+      "front": "инди́йский",
+      "back": "印度的",
+      "thirdLang": "Indian"
+    },
+    {
+      "front": "икра́",
+      "back": "鱼子酱",
+      "thirdLang": "caviar"
+    },
+    {
+      "front": "жа́рко",
+      "back": "热地，热烈地",
+      "thirdLang": "hot"
+    },
+    {
+      "front": "доста́точно",
+      "back": "足够地/相当",
+      "thirdLang": "enough"
+    },
+    {
+      "front": "до́ллар",
+      "back": "美元",
+      "thirdLang": "dollar"
+    },
+    {
+      "front": "до́лго",
+      "back": "长久地，长期地",
+      "thirdLang": "long"
+    },
+    {
+      "front": "докуме́нт",
+      "back": "文件，公文，证件/历史文献",
+      "thirdLang": "document"
+    },
+    {
+      "front": "диск",
+      "back": "光盘碟片，唱片",
+      "thirdLang": "disc"
+    },
+    {
+      "front": "дива́н",
+      "back": "沙发",
+      "thirdLang": "sofa"
+    },
+    {
+      "front": "джи́нсы",
+      "back": "牛仔裤",
+      "thirdLang": "jeans"
+    },
+    {
+      "front": "де́ло",
+      "back": "事情",
+      "thirdLang": "case"
+    },
+    {
+      "front": "гру́ша",
+      "back": "梨子",
+      "thirdLang": "pear"
+    },
+    {
+      "front": "год (",
+      "back": "一)年/岁",
+      "thirdLang": "year ("
+    },
+    {
+      "front": "га́лстук",
+      "back": "领带",
+      "thirdLang": "tie"
+    },
+    {
+      "front": "воскресе́нье",
+      "back": "周日",
+      "thirdLang": "Sunday"
+    },
+    {
+      "front": "вто́рник",
+      "back": "周二",
+      "thirdLang": "Tuesday"
+    },
+    {
+      "front": "вку́сно",
+      "back": "好吃地，很香地",
+      "thirdLang": "delicious"
+    },
+    {
+      "front": "вечери́нка",
+      "back": "娱乐晚会，派对",
+      "thirdLang": "party",
+      "note": "party"
+    },
+    {
+      "front": "ве́тер",
+      "back": "风",
+      "thirdLang": "wind"
+    },
+    {
+      "front": "весь",
+      "back": "全，全部，整个",
+      "thirdLang": "all"
+    },
+    {
+      "front": "ва́жно",
+      "back": "重要得",
+      "thirdLang": "important"
+    },
+    {
+      "front": "буфе́т",
+      "back": "小卖部/餐具橱",
+      "thirdLang": "sideboard"
+    },
+    {
+      "front": "брю́ки",
+      "back": "西服裤子/休闲裤",
+      "thirdLang": "trousers"
+    },
+    {
+      "front": "боти́нки",
+      "back": "短靴",
+      "thirdLang": "boots"
+    },
+    {
+      "front": "борщ",
+      "back": "红菜汤",
+      "thirdLang": "borscht",
+      "note": "起源是乌克兰"
+    },
+    {
+      "front": "блины́",
+      "back": "俄式煎饼",
+      "thirdLang": "pancakes"
+    },
+    {
+      "front": "бифште́кс",
+      "back": "beefsteak=стейк=steak牛排",
+      "thirdLang": "牛排"
+    },
+    {
+      "front": "апельси́новый (сок)",
+      "back": "橙子的",
+      "thirdLang": "orange (juice)",
+      "note": "果汁"
+    },
+    {
+      "front": "апельси́н",
+      "back": "橙子",
+      "thirdLang": "orange"
+    }
+  ]
+}

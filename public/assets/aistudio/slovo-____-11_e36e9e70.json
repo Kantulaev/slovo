@@ -1,0 +1,569 @@
+{
+  "slovoDeck": 1,
+  "name": "УРОК 11",
+  "exportedAt": "2026-12-06T16:46:22.369Z",
+  "cards": [
+    {
+      "front": "рекомендова́ть что?",
+      "back": "推荐某物",
+      "thirdLang": "To recommend what?"
+    },
+    {
+      "front": "провести́(вре́мя)",
+      "back": "度过时间",
+      "thirdLang": "to spend (time)"
+    },
+    {
+      "front": "останови́ть(остановите!)",
+      "back": "使某物停止",
+      "thirdLang": "to stop (stop!)"
+    },
+    {
+      "front": "закрыва́ться",
+      "back": "关上/停止/关门 物品作主语",
+      "thirdLang": "to close"
+    },
+    {
+      "front": "шу́мно",
+      "back": "吵闹地",
+      "thirdLang": "noisy"
+    },
+    {
+      "front": "широ́кий-широко́",
+      "back": "宽阔的",
+      "thirdLang": "wide open"
+    },
+    {
+      "front": "шашлы́к",
+      "back": "烤肉/烤串",
+      "thirdLang": "shashlik"
+    },
+    {
+      "front": "чи́сто-чи́стый",
+      "back": "干净的",
+      "thirdLang": "spotlessly clean"
+    },
+    {
+      "front": "че́стно-че́стный",
+      "back": "诚实的",
+      "thirdLang": "utterly honest"
+    },
+    {
+      "front": "ча́стный",
+      "back": "个人的/私人的",
+      "thirdLang": "private"
+    },
+    {
+      "front": "цвет",
+      "back": "颜色",
+      "thirdLang": "color"
+    },
+    {
+      "front": "цари́ца",
+      "back": "女皇",
+      "thirdLang": "queen"
+    },
+    {
+      "front": "хи́трый",
+      "back": "狡猾的",
+      "thirdLang": "cunning"
+    },
+    {
+      "front": "фра́за",
+      "back": "句子",
+      "thirdLang": "phrase"
+    },
+    {
+      "front": "у́тро",
+      "back": "早晨",
+      "thirdLang": "morning"
+    },
+    {
+      "front": "у́зкий",
+      "back": "у́зко 窄的/狭窄的",
+      "thirdLang": "narrow"
+    },
+    {
+      "front": "удо́бно",
+      "back": "方便地",
+      "thirdLang": "comfortable"
+    },
+    {
+      "front": "трава́",
+      "back": "绿草",
+      "thirdLang": "grass"
+    },
+    {
+      "front": "то́нкий",
+      "back": "то́нко 薄的/敏锐的/敏感的/精明的",
+      "thirdLang": "thin"
+    },
+    {
+      "front": "то́лстый",
+      "back": "胖的/厚的",
+      "thirdLang": "fat"
+    },
+    {
+      "front": "ти́хий-ти́хо",
+      "back": "安静的",
+      "thirdLang": "quiet-quietly"
+    },
+    {
+      "front": "темно́-тёмный",
+      "back": "黑暗的/深色的",
+      "thirdLang": "dark-dark"
+    },
+    {
+      "front": "ста́рший",
+      "back": "年纪稍大的，岁数稍大的",
+      "thirdLang": "senior"
+    },
+    {
+      "front": "ста́нция(метро́)",
+      "back": "地铁站",
+      "thirdLang": "station (subway)"
+    },
+    {
+      "front": "солёный",
+      "back": "咸的/腌的",
+      "thirdLang": "salty"
+    },
+    {
+      "front": "совреме́нно-совреме́нный",
+      "back": "现代的",
+      "thirdLang": "modern-modern"
+    },
+    {
+      "front": "сме́ло-сме́лый",
+      "back": "勇敢的",
+      "thirdLang": "bold-bold"
+    },
+    {
+      "front": "сле́дующий",
+      "back": "下一个的",
+      "thirdLang": "next"
+    },
+    {
+      "front": "сла́дкий-сла́дко",
+      "back": "甜的/甜蜜的",
+      "thirdLang": "sweet-sweetly"
+    },
+    {
+      "front": "ску́чно",
+      "back": "枯燥无聊地/寂寞苦闷地",
+      "thirdLang": "boring"
+    },
+    {
+      "front": "ско́льзко",
+      "back": "路面光滑地",
+      "thirdLang": "slippery"
+    },
+    {
+      "front": "си́льно",
+      "back": "си́льный 强壮有力的/强烈的",
+      "thirdLang": "strongly"
+    },
+    {
+      "front": "серьёзно",
+      "back": "серьёзный 认真的/严肃正劲的/严重的",
+      "thirdLang": "seriously"
+    },
+    {
+      "front": "се́рый",
+      "back": "灰色的",
+      "thirdLang": "gray"
+    },
+    {
+      "front": "сере́бряный",
+      "back": "银制的/银色的",
+      "thirdLang": "silver"
+    },
+    {
+      "front": "свобо́дно",
+      "back": "自由地",
+      "thirdLang": "free"
+    },
+    {
+      "front": "свини́на",
+      "back": "猪肉",
+      "thirdLang": "pork"
+    },
+    {
+      "front": "светло́-све́тлый",
+      "back": "浅色的/光亮的",
+      "thirdLang": "very light"
+    },
+    {
+      "front": "све́жий",
+      "back": "新鲜的",
+      "thirdLang": "fresh"
+    },
+    {
+      "front": "са́мый",
+      "back": "最.../正是，就是",
+      "thirdLang": "the most",
+      "note": "то же самое 一样的"
+    },
+    {
+      "front": "самостоя́тельно",
+      "back": "独立自主的",
+      "thirdLang": "independently"
+    },
+    {
+      "front": "ра́нний",
+      "back": "ра́но 早的/早期的，初期的",
+      "thirdLang": "early"
+    },
+    {
+      "front": "ра́зный",
+      "back": "不同的",
+      "thirdLang": "different"
+    },
+    {
+      "front": "райо́н",
+      "back": "地区",
+      "thirdLang": "district"
+    },
+    {
+      "front": "прохла́дно-прохла́дный",
+      "back": "凉爽的",
+      "thirdLang": "cool-chilly"
+    },
+    {
+      "front": "про́сто-просто́й",
+      "back": "简单的，普通的",
+      "thirdLang": "simple-plain"
+    },
+    {
+      "front": "прогно́з(пого́ды)",
+      "back": "天气预报",
+      "thirdLang": "forecast (weather)"
+    },
+    {
+      "front": "прекра́сно-прекра́сный",
+      "back": "非常好的",
+      "thirdLang": "wonderful-wonderful"
+    },
+    {
+      "front": "пра́вильный",
+      "back": "正确的",
+      "thirdLang": "correct"
+    },
+    {
+      "front": "после́дний",
+      "back": "最后的/最新的/最近的/最坏的",
+      "thirdLang": "last"
+    },
+    {
+      "front": "по́рция",
+      "back": "一份",
+      "thirdLang": "serving",
+      "note": "食物"
+    },
+    {
+      "front": "по́здно",
+      "back": "晚地/迟地",
+      "thirdLang": "late"
+    },
+    {
+      "front": "официа́нт",
+      "back": "服务员",
+      "thirdLang": "waiter"
+    },
+    {
+      "front": "осторо́жно-осторо́жный",
+      "back": "小心的/细心的/谨慎的",
+      "thirdLang": "cautious-careful"
+    },
+    {
+      "front": "о́пытный",
+      "back": "有经验的",
+      "thirdLang": "experienced"
+    },
+    {
+      "front": "опа́сно-опа́сный",
+      "back": "危险的",
+      "thirdLang": "dangerous-perilous"
+    },
+    {
+      "front": "обяза́тельно",
+      "back": "一定，务必，必须",
+      "thirdLang": "mandatory"
+    },
+    {
+      "front": "о́блако",
+      "back": "云彩",
+      "thirdLang": "cloud"
+    },
+    {
+      "front": "не́который",
+      "back": "有些，某些",
+      "thirdLang": "some"
+    },
+    {
+      "front": "не́бо",
+      "back": "天空",
+      "thirdLang": "sky"
+    },
+    {
+      "front": "национа́льный",
+      "back": "民族的/国家的",
+      "thirdLang": "national"
+    },
+    {
+      "front": "наоборо́т",
+      "back": "相反",
+      "thirdLang": "on the contrary"
+    },
+    {
+      "front": "молоде́ц",
+      "back": "好样的",
+      "thirdLang": "well done"
+    },
+    {
+      "front": "мла́дший",
+      "back": "年纪较小的",
+      "thirdLang": "younger"
+    },
+    {
+      "front": "меню́",
+      "back": "菜单",
+      "thirdLang": "menu"
+    },
+    {
+      "front": "ме́дленно-ме́дленный",
+      "back": "慢的",
+      "thirdLang": "slow"
+    },
+    {
+      "front": "маршру́тка",
+      "back": "小巴",
+      "thirdLang": "minibus"
+    },
+    {
+      "front": "лени́вый",
+      "back": "懒惰的",
+      "thirdLang": "lazy"
+    },
+    {
+      "front": "лёгкий",
+      "back": "легко́ 简单的/重量轻的",
+      "thirdLang": "easy"
+    },
+    {
+      "front": "краси́во",
+      "back": "美丽地",
+      "thirdLang": "beautiful"
+    },
+    {
+      "front": "коро́ткий-ко́ротко",
+      "back": "短的/迅速的",
+      "thirdLang": "short-short"
+    },
+    {
+      "front": "кори́чневый",
+      "back": "褐色的",
+      "thirdLang": "brown"
+    },
+    {
+      "front": "кольцо́",
+      "back": "戒指/圈",
+      "thirdLang": "ring"
+    },
+    {
+      "front": "ко́жаный",
+      "back": "皮质的",
+      "thirdLang": "leather"
+    },
+    {
+      "front": "ка́сса",
+      "back": "收银台",
+      "thirdLang": "cash desk"
+    },
+    {
+      "front": "изве́стный",
+      "back": "著名的",
+      "thirdLang": "famous"
+    },
+    {
+      "front": "из чего́?",
+      "back": "由...制成",
+      "thirdLang": "from what?"
+    },
+    {
+      "front": "золото́й",
+      "back": "金色的/黄金的",
+      "thirdLang": "golden"
+    },
+    {
+      "front": "знако́мый",
+      "back": "认识的/熟悉的/熟人",
+      "thirdLang": "familiar"
+    },
+    {
+      "front": "зи́мний",
+      "back": "冬天的",
+      "thirdLang": "winter"
+    },
+    {
+      "front": "зелёный",
+      "back": "绿色的",
+      "thirdLang": "green"
+    },
+    {
+      "front": "жёлтый",
+      "back": "黄色的",
+      "thirdLang": "yellow"
+    },
+    {
+      "front": "жаль",
+      "back": "遗憾",
+      "thirdLang": "too bad"
+    },
+    {
+      "front": "до́рого-доро́гой",
+      "back": "昂贵的/亲爱的",
+      "thirdLang": "expensive – dear"
+    },
+    {
+      "front": "долма́",
+      "back": "葡萄叶羊肉卷",
+      "thirdLang": "dolma"
+    },
+    {
+      "front": "до́брый",
+      "back": "善良的",
+      "thirdLang": "kind"
+    },
+    {
+      "front": "дли́нный",
+      "back": "长的",
+      "thirdLang": "long"
+    },
+    {
+      "front": "дёшево-дешёвый",
+      "back": "便宜的",
+      "thirdLang": "cheap-inexpensive"
+    },
+    {
+      "front": "гря́зно-гря́зный",
+      "back": "脏的",
+      "thirdLang": "dirty-filthy"
+    },
+    {
+      "front": "гру́бый",
+      "back": "不礼貌的，粗鲁的/粗糙的/不可容忍的",
+      "thirdLang": "rough"
+    },
+    {
+      "front": "гро́мкий",
+      "back": "гро́мко 大声的/声音很响的/轰动一时的",
+      "thirdLang": "loud"
+    },
+    {
+      "front": "горя́чий-горячо́",
+      "back": "烫的/热的",
+      "thirdLang": "hot-warm"
+    },
+    {
+      "front": "голубо́й",
+      "back": "天蓝色的",
+      "thirdLang": "blue"
+    },
+    {
+      "front": "голо́дный",
+      "back": "饥饿的",
+      "thirdLang": "hungry"
+    },
+    {
+      "front": "говя́дина",
+      "back": "牛肉",
+      "thirdLang": "beef"
+    },
+    {
+      "front": "глу́по-глу́пый",
+      "back": "愚蠢糊涂的",
+      "thirdLang": "silly-silly"
+    },
+    {
+      "front": "гла́вный",
+      "back": "重要的",
+      "thirdLang": "main"
+    },
+    {
+      "front": "высо́кий-высоко́",
+      "back": "高的",
+      "thirdLang": "tall-very tall"
+    },
+    {
+      "front": "во́лосы",
+      "back": "头发",
+      "thirdLang": "hair"
+    },
+    {
+      "front": "внима́тельно",
+      "back": "注意地/仔细地",
+      "thirdLang": "carefully"
+    },
+    {
+      "front": "ве́чер",
+      "back": "晚上/晚会",
+      "thirdLang": "evening"
+    },
+    {
+      "front": "весёлый",
+      "back": "欢乐的",
+      "thirdLang": "cheerful"
+    },
+    {
+      "front": "везде́",
+      "back": "到处",
+      "thirdLang": "everywhere"
+    },
+    {
+      "front": "ва́нная",
+      "back": "浴室",
+      "thirdLang": "bathroom"
+    },
+    {
+      "front": "ва́жно",
+      "back": "重要地",
+      "thirdLang": "important"
+    },
+    {
+      "front": "бы́стрый",
+      "back": "快速的",
+      "thirdLang": "fast"
+    },
+    {
+      "front": "бо́лее +",
+      "back": "形容词构成比较级，更....",
+      "thirdLang": "more +"
+    },
+    {
+      "front": "бли́зко",
+      "back": "近，接近，离..近",
+      "thirdLang": "close"
+    },
+    {
+      "front": "беспла́тно-беспла́тный",
+      "back": "免费的",
+      "thirdLang": "free-of-charge"
+    },
+    {
+      "front": "бе́лые но́чи",
+      "back": "白夜/极昼",
+      "thirdLang": "white nights"
+    },
+    {
+      "front": "бе́дный",
+      "back": "贫穷的/不幸的/简陋的",
+      "thirdLang": "poor"
+    },
+    {
+      "front": "авиакасса",
+      "back": "航班售票处",
+      "thirdLang": "airline ticket office"
+    }
+  ]
+}

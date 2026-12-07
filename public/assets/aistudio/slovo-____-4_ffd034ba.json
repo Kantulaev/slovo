@@ -1,0 +1,484 @@
+{
+  "slovoDeck": 1,
+  "name": "УРОК 4",
+  "exportedAt": "2026-12-06T16:46:05.331Z",
+  "cards": [
+    {
+      "front": "япо́нский",
+      "back": "日本的",
+      "thirdLang": "Japanese"
+    },
+    {
+      "front": "Япония",
+      "back": "日本",
+      "thirdLang": "Japan"
+    },
+    {
+      "front": "япо́нец",
+      "back": "日本人",
+      "thirdLang": "Japanese"
+    },
+    {
+      "front": "язы́к",
+      "back": "语言/舌头",
+      "thirdLang": "language"
+    },
+    {
+      "front": "шокола́д",
+      "back": "巧克力",
+      "thirdLang": "chocolate"
+    },
+    {
+      "front": "шко́льник",
+      "back": "小/中学生",
+      "thirdLang": "schoolchild"
+    },
+    {
+      "front": "шесто́й",
+      "back": "第6个，第6的",
+      "thirdLang": "sixth"
+    },
+    {
+      "front": "чуть",
+      "back": "чуть 一点点/很少/稍微",
+      "thirdLang": "a little"
+    },
+    {
+      "front": "четвёртый",
+      "back": "第4个，第4的",
+      "thirdLang": "fourth"
+    },
+    {
+      "front": "чемода́н",
+      "back": "行李箱，旅行箱",
+      "thirdLang": "suitcase"
+    },
+    {
+      "front": "чем",
+      "back": "X",
+      "thirdLang": "什么",
+      "note": "比 X… 用于比较级后面"
+    },
+    {
+      "front": "цветы́",
+      "back": "花",
+      "thirdLang": "flowers",
+      "note": "复数"
+    },
+    {
+      "front": "хоро́ший",
+      "back": "好的",
+      "thirdLang": "good"
+    },
+    {
+      "front": "францу́з",
+      "back": "法国人",
+      "thirdLang": "Frenchman"
+    },
+    {
+      "front": "тролле́йбус",
+      "back": "无轨电车",
+      "thirdLang": "trolleybus"
+    },
+    {
+      "front": "тре́тий",
+      "back": "第3个，第3的",
+      "thirdLang": "third"
+    },
+    {
+      "front": "то́лько",
+      "back": "只，仅仅",
+      "thirdLang": "only"
+    },
+    {
+      "front": "темно́",
+      "back": "昏暗得",
+      "thirdLang": "dark"
+    },
+    {
+      "front": "так себе́",
+      "back": "一般般",
+      "thirdLang": "so-so"
+    },
+    {
+      "front": "сувени́р",
+      "back": "纪念品",
+      "thirdLang": "souvenir"
+    },
+    {
+      "front": "ста́рый",
+      "back": "老旧的",
+      "thirdLang": "old"
+    },
+    {
+      "front": "си́ний",
+      "back": "蓝色的",
+      "thirdLang": "blue"
+    },
+    {
+      "front": "сейча́с",
+      "back": "现在/马上",
+      "thirdLang": "now"
+    },
+    {
+      "front": "седьмо́й",
+      "back": "第7个，第7的",
+      "thirdLang": "seventh"
+    },
+    {
+      "front": "светло́",
+      "back": "明亮得",
+      "thirdLang": "light"
+    },
+    {
+      "front": "ряд",
+      "back": "第",
+      "thirdLang": "row",
+      "note": "X 排/一系列"
+    },
+    {
+      "front": "русский",
+      "back": "俄国的/俄罗斯人",
+      "thirdLang": "Russian"
+    },
+    {
+      "front": "родно́й",
+      "back": "亲生的/故乡的",
+      "thirdLang": "native"
+    },
+    {
+      "front": "рис",
+      "back": "米饭",
+      "thirdLang": "rice"
+    },
+    {
+      "front": "раз",
+      "back": "次，次数",
+      "thirdLang": "time",
+      "note": "ещё раз 又一次，再一次"
+    },
+    {
+      "front": "пя́тый",
+      "back": "第5个，第5的",
+      "thirdLang": "fifth"
+    },
+    {
+      "front": "пра́вильно",
+      "back": "正确地",
+      "thirdLang": "correct"
+    },
+    {
+      "front": "по",
+      "back": "японски 用日本人方式/用日语",
+      "thirdLang": "by"
+    },
+    {
+      "front": "почему́",
+      "back": "为什么？",
+      "thirdLang": "why",
+      "note": "询问原因"
+    },
+    {
+      "front": "по-французски",
+      "back": "用法国人方式/用法语",
+      "thirdLang": "in French"
+    },
+    {
+      "front": "потому́ что",
+      "back": "因为",
+      "thirdLang": "because"
+    },
+    {
+      "front": "по",
+      "back": "немецки 用德国人方式/用德语",
+      "thirdLang": "by"
+    },
+    {
+      "front": "пого́да",
+      "back": "天气",
+      "thirdLang": "weather"
+    },
+    {
+      "front": "по-английски",
+      "back": "用英国人方式/用英语",
+      "thirdLang": "in English"
+    },
+    {
+      "front": "плохо́й",
+      "back": "糟糕的，不好的",
+      "thirdLang": "bad"
+    },
+    {
+      "front": "пе́сня",
+      "back": "歌曲",
+      "thirdLang": "song"
+    },
+    {
+      "front": "пе́рвый",
+      "back": "第1个，第1的",
+      "thirdLang": "first"
+    },
+    {
+      "front": "отли́чно",
+      "back": "非常棒",
+      "thirdLang": "excellent",
+      "note": "考试中得到满分5分"
+    },
+    {
+      "front": "отку́да",
+      "back": "从哪里（来）？",
+      "thirdLang": "from where"
+    },
+    {
+      "front": "о́пера",
+      "back": "歌剧",
+      "thirdLang": "opera"
+    },
+    {
+      "front": "норма́льно",
+      "back": "正常地",
+      "thirdLang": "normal"
+    },
+    {
+      "front": "но́вый",
+      "back": "新的",
+      "thirdLang": "new"
+    },
+    {
+      "front": "но",
+      "back": "但是",
+      "thirdLang": "but"
+    },
+    {
+      "front": "ничего́ не",
+      "back": "什么都没/不…",
+      "thirdLang": "nothing"
+    },
+    {
+      "front": "немно́го",
+      "back": "不多，一些",
+      "thirdLang": "a little"
+    },
+    {
+      "front": "неме́цкий",
+      "back": "德国的",
+      "thirdLang": "German"
+    },
+    {
+      "front": "не́мец",
+      "back": "德国人",
+      "thirdLang": "German"
+    },
+    {
+      "front": "му́зыка",
+      "back": "音乐",
+      "thirdLang": "music"
+    },
+    {
+      "front": "моро́женое",
+      "back": "冰激凌",
+      "thirdLang": "ice cream"
+    },
+    {
+      "front": "ме́сто",
+      "back": "地方/座位",
+      "thirdLang": "place"
+    },
+    {
+      "front": "Марии́нский теа́тр",
+      "back": "马琳剧院",
+      "thirdLang": "Mariinsky Theatre"
+    },
+    {
+      "front": "ма́ленький",
+      "back": "矮小的/无关紧要的/年纪小的",
+      "thirdLang": "small"
+    },
+    {
+      "front": "лу́чше（чем",
+      "back": "比） 比…更好",
+      "thirdLang": "better (than",
+      "note": "比较级"
+    },
+    {
+      "front": "краси́вый",
+      "back": "美丽漂亮的",
+      "thirdLang": "beautiful"
+    },
+    {
+      "front": "конце́рт",
+      "back": "音乐会，演唱会",
+      "thirdLang": "concert"
+    },
+    {
+      "front": "коне́чно",
+      "back": "当然",
+      "thirdLang": "of course"
+    },
+    {
+      "front": "когда́",
+      "back": "什么时候？/当…时",
+      "thirdLang": "when"
+    },
+    {
+      "front": "кита́йский",
+      "back": "中国的",
+      "thirdLang": "Chinese"
+    },
+    {
+      "front": "Китай",
+      "back": "中国",
+      "thirdLang": "China"
+    },
+    {
+      "front": "карти́на",
+      "back": "图画",
+      "thirdLang": "painting"
+    },
+    {
+      "front": "како́й/кака́я/како́е/каки́е",
+      "back": "怎么样的/哪一个",
+      "thirdLang": "what/which"
+    },
+    {
+      "front": "интере́сный",
+      "back": "有意思的",
+      "thirdLang": "interesting"
+    },
+    {
+      "front": "иностра́нный",
+      "back": "外国的",
+      "thirdLang": "foreign"
+    },
+    {
+      "front": "из 来自某地",
+      "back": "由…制成"
+    },
+    {
+      "front": "заво́д",
+      "back": "工厂",
+      "thirdLang": "factory"
+    },
+    {
+      "front": "доро́гой",
+      "back": "贵的/亲爱的",
+      "thirdLang": "expensive",
+      "note": "称呼男性"
+    },
+    {
+      "front": "дома́шнее зада́ние",
+      "back": "家庭作业",
+      "thirdLang": "homework"
+    },
+    {
+      "front": "дешёвый",
+      "back": "便宜的",
+      "thirdLang": "cheap"
+    },
+    {
+      "front": "деся́тый",
+      "back": "第10个，第10的",
+      "thirdLang": "tenth"
+    },
+    {
+      "front": "девя́тый",
+      "back": "第9个，第9的",
+      "thirdLang": "ninth"
+    },
+    {
+      "front": "дворе́ц",
+      "back": "宫殿",
+      "thirdLang": "palace"
+    },
+    {
+      "front": "Герма́ния",
+      "back": "德国",
+      "thirdLang": "Germany"
+    },
+    {
+      "front": "второ́й",
+      "back": "第2个，第2的",
+      "thirdLang": "second"
+    },
+    {
+      "front": "восьмо́й",
+      "back": "第8个，第8的",
+      "thirdLang": "eighth"
+    },
+    {
+      "front": "вме́сте",
+      "back": "一起，共同",
+      "thirdLang": "together"
+    },
+    {
+      "front": "вку́сный",
+      "back": "美味好吃的",
+      "thirdLang": "delicious"
+    },
+    {
+      "front": "век",
+      "back": "世纪",
+      "thirdLang": "century"
+    },
+    {
+      "front": "виногра́д",
+      "back": "葡萄",
+      "thirdLang": "grapes"
+    },
+    {
+      "front": "ва́за",
+      "back": "花瓶",
+      "thirdLang": "vase"
+    },
+    {
+      "front": "бы́стро",
+      "back": "快速得",
+      "thirdLang": "fast"
+    },
+    {
+      "front": "большо́й",
+      "back": "大的",
+      "thirdLang": "big"
+    },
+    {
+      "front": "блю́до",
+      "back": "菜肴，饭菜",
+      "thirdLang": "dish"
+    },
+    {
+      "front": "бе́лый",
+      "back": "白色的",
+      "thirdLang": "white"
+    },
+    {
+      "front": "банк",
+      "back": "银行",
+      "thirdLang": "bank"
+    },
+    {
+      "front": "бале́т",
+      "back": "芭蕾",
+      "thirdLang": "ballet"
+    },
+    {
+      "front": "арбу́з",
+      "back": "西瓜",
+      "thirdLang": "watermelon"
+    },
+    {
+      "front": "а́нглийский",
+      "back": "英国的",
+      "thirdLang": "English"
+    },
+    {
+      "front": "америка́нец",
+      "back": "美国人",
+      "thirdLang": "American"
+    },
+    {
+      "front": "Америка",
+      "back": "美洲/美国",
+      "thirdLang": "America"
+    }
+  ]
+}

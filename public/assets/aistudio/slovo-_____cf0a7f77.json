@@ -1,0 +1,299 @@
+{
+  "slovoDeck": 1,
+  "name": "курс",
+  "exportedAt": "2026-12-06T16:46:15.628Z",
+  "cards": [
+    {
+      "front": "юг",
+      "back": "南方",
+      "thirdLang": "south"
+    },
+    {
+      "front": "эконо́мика",
+      "back": "经济",
+      "thirdLang": "economics"
+    },
+    {
+      "front": "экза́мен",
+      "back": "考试",
+      "thirdLang": "exam"
+    },
+    {
+      "front": "хи́мия",
+      "back": "化学",
+      "thirdLang": "chemistry"
+    },
+    {
+      "front": "фле́йта",
+      "back": "长笛",
+      "thirdLang": "flute"
+    },
+    {
+      "front": "филармо́ния",
+      "back": "音乐厅",
+      "thirdLang": "Philharmonic"
+    },
+    {
+      "front": "фи́зика",
+      "back": "物理",
+      "thirdLang": "physics"
+    },
+    {
+      "front": "факульте́т",
+      "back": "系，院系",
+      "thirdLang": "faculty"
+    },
+    {
+      "front": "учёба",
+      "back": "学习",
+      "thirdLang": "studies"
+    },
+    {
+      "front": "у́мный",
+      "back": "聪明的",
+      "thirdLang": "smart"
+    },
+    {
+      "front": "у́гол",
+      "back": "角落/角度",
+      "thirdLang": "corner"
+    },
+    {
+      "front": "тури́ст",
+      "back": "游客",
+      "thirdLang": "tourist"
+    },
+    {
+      "front": "температу́ра",
+      "back": "温度/体温/发烧",
+      "thirdLang": "temperature"
+    },
+    {
+      "front": "статья́",
+      "back": "论文，文章，(法律)条文",
+      "thirdLang": "article"
+    },
+    {
+      "front": "стадио́н",
+      "back": "大型体育场，运动场",
+      "thirdLang": "stadium"
+    },
+    {
+      "front": "спекта́кль",
+      "back": "戏剧",
+      "thirdLang": "performance"
+    },
+    {
+      "front": "собо́р",
+      "back": "大教堂",
+      "thirdLang": "cathedral"
+    },
+    {
+      "front": "скри́пка",
+      "back": "小提琴",
+      "thirdLang": "violin"
+    },
+    {
+      "front": "си́льный",
+      "back": "强壮有力的/剧烈的，猛烈的",
+      "thirdLang": "strong"
+    },
+    {
+      "front": "се́вер",
+      "back": "北方",
+      "thirdLang": "north"
+    },
+    {
+      "front": "самолёт",
+      "back": "飞机",
+      "thirdLang": "airplane"
+    },
+    {
+      "front": "ры́нок",
+      "back": "市场",
+      "thirdLang": "market"
+    },
+    {
+      "front": "ро́дина",
+      "back": "祖国",
+      "thirdLang": "homeland"
+    },
+    {
+      "front": "ра́ньше",
+      "back": "以前/更早",
+      "thirdLang": "earlier"
+    },
+    {
+      "front": "раз(пе́рвый раз)",
+      "back": "次数",
+      "thirdLang": "time(first time)",
+      "note": "第一次"
+    },
+    {
+      "front": "рабо́та",
+      "back": "工作/作品",
+      "thirdLang": "work"
+    },
+    {
+      "front": "проспе́кт",
+      "back": "大街",
+      "thirdLang": "avenue"
+    },
+    {
+      "front": "приро́да",
+      "back": "大自然/天性",
+      "thirdLang": "nature"
+    },
+    {
+      "front": "предме́т",
+      "back": "学科/物体/(研究的)对象",
+      "thirdLang": "subject"
+    },
+    {
+      "front": "пра́здник",
+      "back": "节日",
+      "thirdLang": "holiday"
+    },
+    {
+      "front": "почти́",
+      "back": "几乎，将近，差不多",
+      "thirdLang": "almost"
+    },
+    {
+      "front": "посо́льство",
+      "back": "大使馆：一般在建交国首都派驻的常设外交代表机关",
+      "thirdLang": "embassy"
+    },
+    {
+      "front": "поли́тика",
+      "back": "政治/政策/政治问题",
+      "thirdLang": "politics"
+    },
+    {
+      "front": "поликли́ника",
+      "back": "门诊部",
+      "thirdLang": "outpatient clinic"
+    },
+    {
+      "front": "пол",
+      "back": "地板/性别",
+      "thirdLang": "floor"
+    },
+    {
+      "front": "пое́здка",
+      "back": "短期旅行",
+      "thirdLang": "trip"
+    },
+    {
+      "front": "плюс",
+      "back": "零上/长处/加号",
+      "thirdLang": "plus"
+    },
+    {
+      "front": "пиани́но",
+      "back": "竖式钢琴",
+      "thirdLang": "piano"
+    },
+    {
+      "front": "Пётр Пе́рвый",
+      "back": "彼得大帝",
+      "thirdLang": "Peter the Great"
+    },
+    {
+      "front": "переда́ча",
+      "back": "广播/电视节目/转交",
+      "thirdLang": "broadcast"
+    },
+    {
+      "front": "пенсия (на пенсии)",
+      "back": "退休金",
+      "thirdLang": "pension (retired)",
+      "note": "某人退休"
+    },
+    {
+      "front": "о́стров",
+      "back": "岛屿",
+      "thirdLang": "island"
+    },
+    {
+      "front": "о́сенью",
+      "back": "在秋天",
+      "thirdLang": "in autumn"
+    },
+    {
+      "front": "о́сень",
+      "back": "秋天",
+      "thirdLang": "autumn"
+    },
+    {
+      "front": "неда́вно",
+      "back": "不久以前",
+      "thirdLang": "recently"
+    },
+    {
+      "front": "наприме́р",
+      "back": "例如，比如…",
+      "thirdLang": "for example"
+    },
+    {
+      "front": "наза́д",
+      "back": "向后，某段时间前",
+      "thirdLang": "back"
+    },
+    {
+      "front": "на́бережная",
+      "back": "沿岸街",
+      "thirdLang": "embankment"
+    },
+    {
+      "front": "ми́нус",
+      "back": "零下/缺点/减号",
+      "thirdLang": "minus"
+    },
+    {
+      "front": "ме́сяц",
+      "back": "月份，某月，一个月",
+      "thirdLang": "month"
+    },
+    {
+      "front": "матема́тика",
+      "back": "数学",
+      "thirdLang": "mathematics"
+    },
+    {
+      "front": "любо́вь",
+      "back": "爱情",
+      "thirdLang": "love"
+    },
+    {
+      "front": "литерату́ра",
+      "back": "文学/文献书籍",
+      "thirdLang": "literature"
+    },
+    {
+      "front": "ле́том",
+      "back": "在夏天",
+      "thirdLang": "in summer"
+    },
+    {
+      "front": "ле́то",
+      "back": "夏天",
+      "thirdLang": "summer"
+    },
+    {
+      "front": "лес",
+      "back": "森林",
+      "thirdLang": "forest"
+    },
+    {
+      "front": "лека́рство",
+      "back": "药品",
+      "thirdLang": "medicine"
+    },
+    {
+      "front": "Лебединое о́зеро",
+      "back": "天鹅湖",
+      "thirdLang": "Swan Lake"
+    }
+  ]
+}

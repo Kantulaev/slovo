@@ -1,0 +1,456 @@
+{
+  "slovoDeck": 1,
+  "name": "УРОК 3",
+  "exportedAt": "2026-12-06T16:46:01.514Z",
+  "cards": [
+    {
+      "front": "шофёр （",
+      "back": "专职）司机",
+      "thirdLang": "driver （"
+    },
+    {
+      "front": "шко́льница",
+      "back": "小学生",
+      "thirdLang": "schoolgirl",
+      "note": "女"
+    },
+    {
+      "front": "челове́к",
+      "back": "人",
+      "thirdLang": "person"
+    },
+    {
+      "front": "чей(чья,чьё,чьи)",
+      "back": "谁得",
+      "thirdLang": "whose"
+    },
+    {
+      "front": "часы́",
+      "back": "钟表，手表",
+      "thirdLang": "hours"
+    },
+    {
+      "front": "цирк",
+      "back": "马戏团",
+      "thirdLang": "circus"
+    },
+    {
+      "front": "центр",
+      "back": "中心",
+      "thirdLang": "center"
+    },
+    {
+      "front": "хорошо́",
+      "back": "好，好得",
+      "thirdLang": "good"
+    },
+    {
+      "front": "хо́лодно",
+      "back": "冷得",
+      "thirdLang": "cold"
+    },
+    {
+      "front": "холоди́льник",
+      "back": "冰箱",
+      "thirdLang": "refrigerator"
+    },
+    {
+      "front": "хлеб",
+      "back": "面包",
+      "thirdLang": "bread"
+    },
+    {
+      "front": "футболи́ст",
+      "back": "足球运动员",
+      "thirdLang": "soccer player"
+    },
+    {
+      "front": "фру́кты",
+      "back": "水果",
+      "thirdLang": "fruits"
+    },
+    {
+      "front": "фотогра́фия",
+      "back": "相片",
+      "thirdLang": "photograph"
+    },
+    {
+      "front": "фотоаппарат",
+      "back": "照相机",
+      "thirdLang": "camera"
+    },
+    {
+      "front": "у́тро",
+      "back": "早晨",
+      "thirdLang": "morning"
+    },
+    {
+      "front": "у́лица",
+      "back": "街道",
+      "thirdLang": "street"
+    },
+    {
+      "front": "уже́",
+      "back": "已经",
+      "thirdLang": "already"
+    },
+    {
+      "front": "тру́дно",
+      "back": "困难得",
+      "thirdLang": "difficult"
+    },
+    {
+      "front": "то́же",
+      "back": "也",
+      "thirdLang": "too"
+    },
+    {
+      "front": "тетра́дь",
+      "back": "练笔本",
+      "thirdLang": "notebook"
+    },
+    {
+      "front": "тепло́",
+      "back": "温暖得",
+      "thirdLang": "warmth"
+    },
+    {
+      "front": "твой",
+      "back": "你的",
+      "thirdLang": "your"
+    },
+    {
+      "front": "страни́ца",
+      "back": "页，页数",
+      "thirdLang": "page"
+    },
+    {
+      "front": "соль",
+      "back": "咸盐",
+      "thirdLang": "salt"
+    },
+    {
+      "front": "снег",
+      "back": "雪，雪花",
+      "thirdLang": "snow"
+    },
+    {
+      "front": "семья́",
+      "back": "家庭/家人",
+      "thirdLang": "family"
+    },
+    {
+      "front": "секрета́рь",
+      "back": "秘书",
+      "thirdLang": "secretary"
+    },
+    {
+      "front": "сего́дня",
+      "back": "今天",
+      "thirdLang": "today"
+    },
+    {
+      "front": "са́хар",
+      "back": "白砂糖",
+      "thirdLang": "sugar"
+    },
+    {
+      "front": "сад",
+      "back": "花园",
+      "thirdLang": "garden"
+    },
+    {
+      "front": "роди́тель",
+      "back": "家长/父母",
+      "thirdLang": "parent"
+    },
+    {
+      "front": "ребёнок",
+      "back": "婴儿/小孩",
+      "thirdLang": "child"
+    },
+    {
+      "front": "расска́з",
+      "back": "短篇文章",
+      "thirdLang": "story",
+      "note": "短篇故事"
+    },
+    {
+      "front": "пробле́ма",
+      "back": "麻烦/毛病",
+      "thirdLang": "problem"
+    },
+    {
+      "front": "пра́вильно",
+      "back": "正确得",
+      "thirdLang": "correct"
+    },
+    {
+      "front": "по-русски （",
+      "back": "说）俄语",
+      "thirdLang": "in Russian （"
+    },
+    {
+      "front": "поня́тно",
+      "back": "明白得",
+      "thirdLang": "clear"
+    },
+    {
+      "front": "пло́щадь",
+      "back": "广场/面积",
+      "thirdLang": "square"
+    },
+    {
+      "front": "пло́хо",
+      "back": "不好得",
+      "thirdLang": "bad"
+    },
+    {
+      "front": "перево́дчик",
+      "back": "翻译人员",
+      "thirdLang": "interpreter"
+    },
+    {
+      "front": "очки́",
+      "back": "眼镜",
+      "thirdLang": "Glasses"
+    },
+    {
+      "front": "оте́ц",
+      "back": "父亲",
+      "thirdLang": "father"
+    },
+    {
+      "front": "остано́вка （",
+      "back": "公交）车站",
+      "thirdLang": "bus stop （"
+    },
+    {
+      "front": "общежи́тие",
+      "back": "宿舍",
+      "thirdLang": "dormitory"
+    },
+    {
+      "front": "ночь",
+      "back": "深夜",
+      "thirdLang": "night"
+    },
+    {
+      "front": "мышь",
+      "back": "老鼠/鼠标",
+      "thirdLang": "mouse"
+    },
+    {
+      "front": "мы́ло",
+      "back": "肥皂",
+      "thirdLang": "soap"
+    },
+    {
+      "front": "мужчи́на",
+      "back": "男人，男士",
+      "thirdLang": "man"
+    },
+    {
+      "front": "метро́",
+      "back": "地铁",
+      "thirdLang": "subway"
+    },
+    {
+      "front": "мать",
+      "back": "母亲",
+      "thirdLang": "mother"
+    },
+    {
+      "front": "лю́ди",
+      "back": "人们，人群",
+      "thirdLang": "people"
+    },
+    {
+      "front": "лицо́",
+      "back": "脸",
+      "thirdLang": "person"
+    },
+    {
+      "front": "лист",
+      "back": "纸张/树叶",
+      "thirdLang": "leaf"
+    },
+    {
+      "front": "ку́ртка",
+      "back": "上衣外套",
+      "thirdLang": "jacket"
+    },
+    {
+      "front": "крова́ть",
+      "back": "床",
+      "thirdLang": "bed"
+    },
+    {
+      "front": "ко́шка",
+      "back": "母猫",
+      "thirdLang": "cat"
+    },
+    {
+      "front": "компью́тер",
+      "back": "PC",
+      "thirdLang": "计算机",
+      "note": "台式电脑"
+    },
+    {
+      "front": "ключ",
+      "back": "钥匙/答案/关键点",
+      "thirdLang": "key"
+    },
+    {
+      "front": "их",
+      "back": "他们的",
+      "thirdLang": "their"
+    },
+    {
+      "front": "иностра́нка",
+      "back": "老外，外国人",
+      "thirdLang": "foreign woman",
+      "note": "女"
+    },
+    {
+      "front": "иностра́нец",
+      "back": "老外，外国人",
+      "thirdLang": "foreigner",
+      "note": "男"
+    },
+    {
+      "front": "знать",
+      "back": "知道…",
+      "thirdLang": "to know"
+    },
+    {
+      "front": "за́мужем",
+      "back": "已婚",
+      "thirdLang": "married",
+      "note": "女"
+    },
+    {
+      "front": "же́нщина",
+      "back": "女人",
+      "thirdLang": "woman"
+    },
+    {
+      "front": "жена́т",
+      "back": "已婚",
+      "thirdLang": "married",
+      "note": "男"
+    },
+    {
+      "front": "ещё",
+      "back": "还，仍然",
+      "thirdLang": "also"
+    },
+    {
+      "front": "её",
+      "back": "她的",
+      "thirdLang": "her"
+    },
+    {
+      "front": "его́",
+      "back": "他的",
+      "thirdLang": "his"
+    },
+    {
+      "front": "дя́дя",
+      "back": "叔叔",
+      "thirdLang": "uncle"
+    },
+    {
+      "front": "домохозя́йка",
+      "back": "家庭主妇",
+      "thirdLang": "housewife"
+    },
+    {
+      "front": "докуме́нт",
+      "back": "文件",
+      "thirdLang": "document"
+    },
+    {
+      "front": "дождь",
+      "back": "雨",
+      "thirdLang": "rain"
+    },
+    {
+      "front": "де́ти",
+      "back": "孩子们",
+      "thirdLang": "children"
+    },
+    {
+      "front": "де́рево",
+      "back": "树木",
+      "thirdLang": "tree"
+    },
+    {
+      "front": "де́ньги",
+      "back": "钱",
+      "thirdLang": "money"
+    },
+    {
+      "front": "день",
+      "back": "白天，一天",
+      "thirdLang": "day"
+    },
+    {
+      "front": "дверь",
+      "back": "门",
+      "thirdLang": "door"
+    },
+    {
+      "front": "гости́ница",
+      "back": "酒店，旅馆",
+      "thirdLang": "hotel"
+    },
+    {
+      "front": "глаго́л",
+      "back": "动词",
+      "thirdLang": "verb"
+    },
+    {
+      "front": "гита́ра",
+      "back": "吉他",
+      "thirdLang": "guitar"
+    },
+    {
+      "front": "вы́ход",
+      "back": "出口",
+      "thirdLang": "exit"
+    },
+    {
+      "front": "вход",
+      "back": "入口",
+      "thirdLang": "entrance"
+    },
+    {
+      "front": "всё",
+      "back": "所有的",
+      "thirdLang": "everything",
+      "note": "中性"
+    },
+    {
+      "front": "ве́чер",
+      "back": "夜晚",
+      "thirdLang": "evening"
+    },
+    {
+      "front": "ваш/Ваш",
+      "back": "你们的/您的",
+      "thirdLang": "your"
+    },
+    {
+      "front": "а́дрес",
+      "back": "地址",
+      "thirdLang": "address"
+    },
+    {
+      "front": "а",
+      "back": "而",
+      "thirdLang": "and",
+      "note": "表对比，转折"
+    }
+  ]
+}

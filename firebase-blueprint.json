@@ -69,7 +69,7 @@
         "front": { "type": "string", "minLength": 1, "maxLength": 300 },
         "back": { "type": "string", "minLength": 1, "maxLength": 300 },
         "note": { "type": "string", "maxLength": 300 },
-        "deckName": { "type": "string", "maxLength": 80 },
+        "deckName": { "type": "string", "maxLength": 140 },
         "correctCount": { "type": "integer" },
         "reviewCount": { "type": "integer" },
         "mastered": { "type": "boolean" },
@@ -77,6 +77,21 @@
         "updatedAt": { "type": "integer" }
       },
       "required": ["id", "uid", "front", "back", "correctCount", "reviewCount", "mastered", "createdAt", "updatedAt"]
+    },
+    "SharedDeck": {
+      "title": "SharedDeck",
+      "description": "Compressed flashcard folder/subfolder bundle indexed by short share code.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 5, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "folderCount": { "type": "integer" },
+        "cardCount": { "type": "integer" },
+        "payloadZ": { "type": "string", "minLength": 10, "maxLength": 240000 },
+        "createdAt": { "type": "integer" }
+      },
+      "required": ["code", "creatorUid", "title", "folderCount", "cardCount", "payloadZ", "createdAt"]
     }
   },
   "firestore": {
@@ -87,6 +102,10 @@
     "/users/{userId}/customFlashcards/{cardId}": {
       "schema": { "$ref": "#/entities/CustomFlashcard" },
       "description": "Permanent user-imported multilingual flashcards strictly isolated to owner."
+    },
+    "/sharedDecks/{code}": {
+      "schema": { "$ref": "#/entities/SharedDeck" },
+      "description": "Short-link shared flashcard folders & bundles fetched directly by code."
     },
     "/publicProfiles/{userId}": {
       "schema": { "$ref": "#/entities/PublicProfile" },

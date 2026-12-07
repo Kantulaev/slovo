@@ -1,0 +1,146 @@
+{
+  "slovoDeck": 1,
+  "name": "高频日常短语",
+  "exportedAt": "2026-12-06T16:46:03.685Z",
+  "cards": [
+    {
+      "front": "Ну и как?",
+      "back": "你觉得怎么样呢？用于询问某人对某事物的印象",
+      "thirdLang": "So, how is it?"
+    },
+    {
+      "front": "Возьми́те!",
+      "back": "请拿着...",
+      "thirdLang": "Take it!"
+    },
+    {
+      "front": "подожди́те!",
+      "back": "请等一下！",
+      "thirdLang": "Wait!"
+    },
+    {
+      "front": "как ча́сто...?",
+      "back": "多久做一次某事",
+      "thirdLang": "How often...?",
+      "note": "询问频率"
+    },
+    {
+      "front": "всё в поря́дке!",
+      "back": "一切正常，一切",
+      "thirdLang": "Everything's fine!",
+      "note": "ok"
+    },
+    {
+      "front": "Ско́лько сто́ит ？",
+      "back": "某物多少钱？",
+      "thirdLang": "How much does it cost?"
+    },
+    {
+      "front": "Како́й год？",
+      "back": "哪一年？",
+      "thirdLang": "What year is it?"
+    },
+    {
+      "front": "Покажи́те мне..пожа́луйста",
+      "back": "请展示给我…",
+      "thirdLang": "Show me... please."
+    },
+    {
+      "front": "Да́йте мне..пожа́луйста",
+      "back": "请给我..",
+      "thirdLang": "Give me... please"
+    },
+    {
+      "front": "Ско́лько (вре́мени)？",
+      "back": "现在几点？/多长时间？",
+      "thirdLang": "What time is it?"
+    },
+    {
+      "front": "Что тако́е",
+      "back": "A？",
+      "thirdLang": "是什么",
+      "note": "什么是 A？"
+    },
+    {
+      "front": "Что зна́чит",
+      "back": "A？A",
+      "thirdLang": "什么意思",
+      "note": "是什么意思？"
+    },
+    {
+      "front": "Скажи́те, пожа́луйста!",
+      "back": "请告诉我",
+      "thirdLang": "Please tell me!"
+    },
+    {
+      "front": "Приве́т!",
+      "back": "你好，嗨",
+      "thirdLang": "Hi!"
+    },
+    {
+      "front": "Познакомьтесь!",
+      "back": "认识一下",
+      "thirdLang": "Meet!"
+    },
+    {
+      "front": "Повтори́те!",
+      "back": "重复一下",
+      "thirdLang": "Repeat!"
+    },
+    {
+      "front": "спаси́бо！",
+      "back": "谢谢！",
+      "thirdLang": "Thank you!"
+    },
+    {
+      "front": "пожа́луйста！请",
+      "back": "不客气",
+      "thirdLang": "Please! 请"
+    },
+    {
+      "front": "как по",
+      "back": "русски...？某物用俄语怎么说？",
+      "thirdLang": "How are"
+    },
+    {
+      "front": "как дела́？",
+      "back": "你好吗？怎么样？",
+      "thirdLang": "How are you?"
+    },
+    {
+      "front": "извини́те！",
+      "back": "对不起！",
+      "thirdLang": "Excuse me!"
+    },
+    {
+      "front": "здра́вствуйте！",
+      "back": "您好！",
+      "thirdLang": "Hello!"
+    },
+    {
+      "front": "до свида́ния！",
+      "back": "再见！",
+      "thirdLang": "Goodbye!"
+    },
+    {
+      "front": "до за́втра！",
+      "back": "明儿见！",
+      "thirdLang": "See you tomorrow!"
+    },
+    {
+      "front": "до́брый день！",
+      "back": "午安！",
+      "thirdLang": "Good afternoon!"
+    },
+    {
+      "front": "до́брый ве́чер！",
+      "back": "晚上好！",
+      "thirdLang": "Good evening!"
+    },
+    {
+      "front": "до́брое у́тро！",
+      "back": "早上好！",
+      "thirdLang": "Good morning!"
+    }
+  ]
+}

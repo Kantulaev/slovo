@@ -1,0 +1,413 @@
+{
+  "slovoDeck": 1,
+  "name": "本课动词",
+  "exportedAt": "2026-12-06T16:46:10.702Z",
+  "cards": [
+    {
+      "front": "Увлека́ться чем?",
+      "back": "热衷于.../专心于...",
+      "thirdLang": "To be fond of what?"
+    },
+    {
+      "front": "Сказа́ть кому́?, что",
+      "back": "和某人说.../告诉某人",
+      "thirdLang": "To tell whom? What?"
+    },
+    {
+      "front": "Преподава́ть что?",
+      "back": "教某人...",
+      "thirdLang": "To teach what?"
+    },
+    {
+      "front": "Показа́ть что?кому́?",
+      "back": "展示",
+      "thirdLang": "Show what? To whom?"
+    },
+    {
+      "front": "Познако́миться с кем?",
+      "back": "与某人认识",
+      "thirdLang": "To meet whom?"
+    },
+    {
+      "front": "Позвони́ть кому́?",
+      "back": "给某人打电话",
+      "thirdLang": "Who to call?"
+    },
+    {
+      "front": "подари́ть что?кому́?",
+      "back": "赠送",
+      "thirdLang": "To give what? To whom?"
+    },
+    {
+      "front": "Пла́вать",
+      "back": "游泳(不定向)/航行",
+      "thirdLang": "To swim"
+    },
+    {
+      "front": "отве́тить кому́?что？",
+      "back": "回答",
+      "thirdLang": "To answer whom? What?"
+    },
+    {
+      "front": "объясни́ть что?кому́?",
+      "back": "解释",
+      "thirdLang": "To explain what? To whom?"
+    },
+    {
+      "front": "интересова́ться чем?",
+      "back": "感兴趣",
+      "thirdLang": "To be interested in what?"
+    },
+    {
+      "front": "заказа́ть что?",
+      "back": "预定，订...",
+      "thirdLang": "To order what?"
+    },
+    {
+      "front": "договори́ться с кем?",
+      "back": "和某人约定好某事",
+      "thirdLang": "To make an agreement with whom?"
+    },
+    {
+      "front": "дать что?кому́?",
+      "back": "给某人某物",
+      "thirdLang": "To give what? To whom?"
+    },
+    {
+      "front": "встре́титься с кем?",
+      "back": "与某人遇见",
+      "thirdLang": "To meet whom?"
+    },
+    {
+      "front": "ходи́ть куда́",
+      "back": "去某地 步行",
+      "thirdLang": "to go somewhere",
+      "note": "不定向"
+    },
+    {
+      "front": "спроси́ть кого́",
+      "back": "询问某人",
+      "thirdLang": "to ask someone"
+    },
+    {
+      "front": "спеши́ть куда́",
+      "back": "着急做某事",
+      "thirdLang": "to hurry somewhere"
+    },
+    {
+      "front": "простуди́ться",
+      "back": "受凉，着凉",
+      "thirdLang": "to catch a cold"
+    },
+    {
+      "front": "проспа́ть",
+      "back": "睡过头了",
+      "thirdLang": "to oversleep"
+    },
+    {
+      "front": "пригласи́ть кого́",
+      "back": "邀请某人",
+      "thirdLang": "to invite whom"
+    },
+    {
+      "front": "познако́миться с кем",
+      "back": "与某人认识",
+      "thirdLang": "to meet whom"
+    },
+    {
+      "front": "поздравля́ть кого́",
+      "back": "祝贺某人",
+      "thirdLang": "To congratulate whom"
+    },
+    {
+      "front": "опозда́ть куда́?",
+      "back": "迟到",
+      "thirdLang": "To be late for what?"
+    },
+    {
+      "front": "око́нчить(школу)",
+      "back": "毕业，结束",
+      "thirdLang": "to graduate (from school)"
+    },
+    {
+      "front": "идти́(идёт дождь)",
+      "back": "下雨",
+      "thirdLang": "to rain (it's raining)"
+    },
+    {
+      "front": "идти́ куда́?",
+      "back": "去某地 步行",
+      "thirdLang": "Go where?",
+      "note": "定向"
+    },
+    {
+      "front": "занима́ться где?",
+      "back": "在某处学习/自习",
+      "thirdLang": "Where to do it?"
+    },
+    {
+      "front": "загора́ть",
+      "back": "晒太阳",
+      "thirdLang": "to sunbathe"
+    },
+    {
+      "front": "ждать кого́/что",
+      "back": "等待",
+      "thirdLang": "to wait for someone/something"
+    },
+    {
+      "front": "е́хать куда́",
+      "back": "去那里(定向) 乘坐交通工具",
+      "thirdLang": "to go where"
+    },
+    {
+      "front": "е́здить куда́",
+      "back": "去那里(不定向) 乘坐交通工具",
+      "thirdLang": "to go somewhere"
+    },
+    {
+      "front": "гото́вить что",
+      "back": "做饭，做.../准备..",
+      "thirdLang": "to cook what"
+    },
+    {
+      "front": "встре́тить кого́",
+      "back": "遇见某人",
+      "thirdLang": "to meet someone"
+    },
+    {
+      "front": "ви́деть кого́/что",
+      "back": "见到某人",
+      "thirdLang": "to see someone/something"
+    },
+    {
+      "front": "учи́ться где？",
+      "back": "在某地学习",
+      "thirdLang": "To study where?"
+    },
+    {
+      "front": "танцева́ть",
+      "back": "跳舞",
+      "thirdLang": "to dance"
+    },
+    {
+      "front": "роди́ться",
+      "back": "出生",
+      "thirdLang": "to be born"
+    },
+    {
+      "front": "рассказа́ть",
+      "back": "叙述",
+      "thirdLang": "to tell",
+      "note": "主语可以是单人或多人"
+    },
+    {
+      "front": "разгова́ривать",
+      "back": "对话，交谈",
+      "thirdLang": "to talk",
+      "note": "主语只能是两个人"
+    },
+    {
+      "front": "прие́хать",
+      "back": "来到某地",
+      "thirdLang": "to arrive"
+    },
+    {
+      "front": "получи́ть",
+      "back": "得到",
+      "thirdLang": "to obtain"
+    },
+    {
+      "front": "око́нчить что？",
+      "back": "结束/完成",
+      "thirdLang": "To graduate from what?"
+    },
+    {
+      "front": "нача́ть",
+      "back": "开始做某事",
+      "thirdLang": "to start"
+    },
+    {
+      "front": "находи́ться",
+      "back": "坐落于，位置在",
+      "thirdLang": "to be located"
+    },
+    {
+      "front": "мочь",
+      "back": "能够",
+      "thirdLang": "to be able to"
+    },
+    {
+      "front": "мечта́ть",
+      "back": "梦想，向往…",
+      "thirdLang": "to dream"
+    },
+    {
+      "front": "жить где？",
+      "back": "活着/生活",
+      "thirdLang": "Where do you live?"
+    },
+    {
+      "front": "ду́мать",
+      "back": "想/思考/认为/考虑",
+      "thirdLang": "to think"
+    },
+    {
+      "front": "взять",
+      "back": "拿，取，带着",
+      "thirdLang": "to take"
+    },
+    {
+      "front": "учи́ть",
+      "back": "教导/学，记，背",
+      "thirdLang": "to teach"
+    },
+    {
+      "front": "уста́ть",
+      "back": "劳累",
+      "thirdLang": "to be tired"
+    },
+    {
+      "front": "сто́ить",
+      "back": "价值，值",
+      "thirdLang": "to cost"
+    },
+    {
+      "front": "показа́ть",
+      "back": "展示",
+      "thirdLang": "to show"
+    },
+    {
+      "front": "писа́ть",
+      "back": "写",
+      "thirdLang": "to write"
+    },
+    {
+      "front": "объясня́ть",
+      "back": "解释",
+      "thirdLang": "to explain"
+    },
+    {
+      "front": "называ́ться …",
+      "back": "叫作/称为…",
+      "thirdLang": "to be called …"
+    },
+    {
+      "front": "купи́ть",
+      "back": "购买",
+      "thirdLang": "to buy"
+    },
+    {
+      "front": "звони́ть(по телефону)",
+      "back": "打电话",
+      "thirdLang": "to call (by phone)"
+    },
+    {
+      "front": "забы́ть",
+      "back": "忘却",
+      "thirdLang": "to forget"
+    },
+    {
+      "front": "заболе́ть",
+      "back": "生病",
+      "thirdLang": "to fall ill"
+    },
+    {
+      "front": "быть",
+      "back": "是/在/有",
+      "thirdLang": "to be"
+    },
+    {
+      "front": "чу́вствовать себя́",
+      "back": "感觉",
+      "thirdLang": "to feel"
+    },
+    {
+      "front": "чита́ть",
+      "back": "阅读…",
+      "thirdLang": "to read"
+    },
+    {
+      "front": "фотографи́ровать",
+      "back": "照相 口语中可以用",
+      "thirdLang": "to take pictures",
+      "note": "фоткать-сфоткать"
+    },
+    {
+      "front": "у́жинать",
+      "back": "吃晚饭",
+      "thirdLang": "to have dinner"
+    },
+    {
+      "front": "смотре́ть что..",
+      "back": "看…",
+      "thirdLang": "to watch what.."
+    },
+    {
+      "front": "слу́шать что..",
+      "back": "听…",
+      "thirdLang": "to listen to what.."
+    },
+    {
+      "front": "сказа́ть",
+      "back": "说",
+      "thirdLang": "to say"
+    },
+    {
+      "front": "рабо́тать",
+      "back": "工作",
+      "thirdLang": "to work"
+    },
+    {
+      "front": "путеше́ствовать",
+      "back": "环游/远游",
+      "thirdLang": "to travel"
+    },
+    {
+      "front": "отдыха́ть",
+      "back": "休息",
+      "thirdLang": "to relax"
+    },
+    {
+      "front": "обе́дать",
+      "back": "吃午饭",
+      "thirdLang": "to have lunch"
+    },
+    {
+      "front": "люби́ть что../инф",
+      "back": "动词原形 爱某人某事/做某事",
+      "thirdLang": "to like something/infinitive"
+    },
+    {
+      "front": "игра́ть",
+      "back": "玩…/播放",
+      "thirdLang": "to play",
+      "note": "音乐"
+    },
+    {
+      "front": "за́втракать",
+      "back": "吃早饭",
+      "thirdLang": "to have breakfast"
+    },
+    {
+      "front": "ду́мать",
+      "back": "思考/想",
+      "thirdLang": "to think"
+    },
+    {
+      "front": "де́лать что..",
+      "back": "做某事",
+      "thirdLang": "to do something.."
+    },
+    {
+      "front": "гуля́ть",
+      "back": "溜达散步",
+      "thirdLang": "to walk"
+    },
+    {
+      "front": "боле́ть",
+      "back": "生病/疼痛",
+      "thirdLang": "to be ill"
+    }
+  ]
+}

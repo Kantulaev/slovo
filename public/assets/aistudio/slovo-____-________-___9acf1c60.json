@@ -1,0 +1,118 @@
+{
+  "slovoDeck": 1,
+  "name": "день рождения 生日",
+  "exportedAt": "2026-12-06T16:46:18.192Z",
+  "cards": [
+    {
+      "front": "электри́чка",
+      "back": "市郊电车",
+      "thirdLang": "commuter train"
+    },
+    {
+      "front": "туда́",
+      "back": "去那里",
+      "thirdLang": "there"
+    },
+    {
+      "front": "так как",
+      "back": "因为",
+      "thirdLang": "because"
+    },
+    {
+      "front": "сюда́",
+      "back": "来这里",
+      "thirdLang": "here"
+    },
+    {
+      "front": "спортза́л",
+      "back": "体育馆，健身房",
+      "thirdLang": "gym"
+    },
+    {
+      "front": "сли́шком",
+      "back": "太...",
+      "thirdLang": "too"
+    },
+    {
+      "front": "сам/сама́/сами́",
+      "back": "自己，本人",
+      "thirdLang": "myself/yourself/himself/herself/itself/ourselves/yourselves/themselves"
+    },
+    {
+      "front": "рад/ра́да/ра́ды",
+      "back": "某人很高兴",
+      "thirdLang": "glad"
+    },
+    {
+      "front": "поэ́тому",
+      "back": "所以",
+      "thirdLang": "therefore"
+    },
+    {
+      "front": "по́езд",
+      "back": "火车",
+      "thirdLang": "train"
+    },
+    {
+      "front": "пешко́м",
+      "back": "步行",
+      "thirdLang": "on foot"
+    },
+    {
+      "front": "обра́тно",
+      "back": "返回",
+      "thirdLang": "back"
+    },
+    {
+      "front": "никуда́(не)",
+      "back": "哪儿也没",
+      "thirdLang": "nowhere (not)",
+      "note": "去"
+    },
+    {
+      "front": "москви́ч/москви́чка",
+      "back": "莫斯科人",
+      "thirdLang": "Muscovite (male)/Muscovite (female)",
+      "note": "男/女"
+    },
+    {
+      "front": "люби́мый",
+      "back": "喜爱的",
+      "thirdLang": "favorite"
+    },
+    {
+      "front": "куда́",
+      "back": "去某地 +4格",
+      "thirdLang": "where to"
+    },
+    {
+      "front": "за́нят/занята́/за́няты",
+      "back": "某人在忙/某物品被占用",
+      "thirdLang": "taken",
+      "note": "туалет занят"
+    },
+    {
+      "front": "за го́родом",
+      "back": "在郊区",
+      "thirdLang": "outside the city",
+      "note": "搭配быть"
+    },
+    {
+      "front": "за го́род",
+      "back": "去郊区",
+      "thirdLang": "outside the city",
+      "note": "搭配运动动词"
+    },
+    {
+      "front": "друг дру́га",
+      "back": "互相",
+      "thirdLang": "each other"
+    },
+    {
+      "front": "домо́й",
+      "back": "回家",
+      "thirdLang": "home",
+      "note": "副词"
+    }
+  ]
+}

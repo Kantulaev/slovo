@@ -106,6 +106,21 @@ export default function App() {
       const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
       window.history.replaceState({}, '', nextUrl);
     }
+    const shortShareParam = params.get('s');
+    if (shortShareParam && /^[A-Za-z0-9]{5,12}$/.test(shortShareParam.trim())) {
+      const token = `SHORT:${shortShareParam.trim().toUpperCase()}`;
+      try {
+        sessionStorage.setItem('slovo_pending_shared_deck', token);
+      } catch {
+        // Ignore storage error
+      }
+      setActiveTab('cards');
+      window.dispatchEvent(new CustomEvent('slovo-shared-deck', {detail: token}));
+      params.delete('s');
+      params.delete('tab');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
     const deckParam = params.get('deck');
     if (deckParam && deckParam.trim().length > 6) {
       try {

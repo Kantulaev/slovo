@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -31,7 +31,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {BibleVerseItem, MiniGameId} from '../../types';
-import {BRAIN_DOMAIN_META, GAMES_CATALOG} from '../../data/gamesCatalog';
+import {GAMES_CATALOG} from '../../data/gamesCatalog';
 import {SEED_VERSES} from '../../data/seedVerses';
 import {formatVerseRef} from '../../data/books';
 import {parseBollsVerseHtml} from '../../utils/htmlParser';
@@ -39,7 +39,6 @@ import {fetchRandomVerse} from '../../services/bollsApi';
 import {applyStressToSentence, stripStress} from '../../utils/russianLinguistics';
 import {speakRussian} from '../../services/speechService';
 import {
-  BrainDomain,
   computeStarRating,
   DIFFICULTY_CONFIGS,
   GameDifficulty,
@@ -89,7 +88,6 @@ function pickSampleVerses(count = 12): BibleVerseItem[] {
   });
 }
 
-const DOMAIN_FILTERS: Array<'all' | BrainDomain> = ['all', 'memory', 'attention', 'auditory', 'logic'];
 const DIFFICULTIES: GameDifficulty[] = ['gentle', 'standard', 'scholar'];
 
 export const GameHubView: React.FC = () => {
@@ -99,7 +97,6 @@ export const GameHubView: React.FC = () => {
   const [activeGame, setActiveGame] = useState<MiniGameId | null>(null);
   const [sessionSeed, setSessionSeed] = useState(0);
   const [activeVerses, setActiveVerses] = useState<BibleVerseItem[]>([]);
-  const [domainFilter, setDomainFilter] = useState<'all' | BrainDomain>('all');
   const [difficulty, setDifficulty] = useState<GameDifficulty>('standard');
   const [lastResult, setLastResult] = useState<{
     gameId: MiniGameId | null;
@@ -127,11 +124,6 @@ export const GameHubView: React.FC = () => {
       setLoadingRandom(false);
     }
   };
-
-  const filteredGames = useMemo(
-    () => (domainFilter === 'all' ? GAMES_CATALOG : GAMES_CATALOG.filter((g) => g.brainDomain === domainFilter)),
-    [domainFilter]
-  );
 
   const launchSingle = (id: MiniGameId) => {
     playTapSound();
@@ -226,38 +218,7 @@ export const GameHubView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-5">
-      {/* Header + Difficulty Switcher */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <h1 className="font-serif text-2xl sm:text-3xl font-bold">{t('games.title')}</h1>
-
-        <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#F3ECD9]/80 dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C] self-start md:self-auto">
-          {DIFFICULTIES.map((d) => {
-            const cfg = DIFFICULTY_CONFIGS[d];
-            const active = difficulty === d;
-            const diffLabel = d === 'gentle' ? t('games.gentle') : d === 'scholar' ? t('games.scholar') : t('games.standard');
-            return (
-              <button
-                key={d}
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setDifficulty(d);
-                }}
-                title={lang === 'zh' ? cfg.descZh : cfg.desc}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                  active
-                    ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
-                    : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
-                }`}
-              >
-                {diffLabel} ({cfg.roundsPerSession})
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
+    <div className="space-y-4">
       {/* Post-Game Victory Summary Card */}
       {lastResult && (
         <section className="surface-card p-4 bg-[#E9F5EE]/75 dark:bg-[#142A20]/75 border-[#2D6A4F]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -302,39 +263,9 @@ export const GameHubView: React.FC = () => {
         </section>
       )}
 
-      {/* Compact Domain Filter Bar */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {DOMAIN_FILTERS.map((f) => {
-          const active = domainFilter === f;
-          const domainLabel =
-            f === 'all'
-              ? pickL(lang, `All (${GAMES_CATALOG.length})`, `Все (${GAMES_CATALOG.length})`, `全部 (${GAMES_CATALOG.length})`)
-              : lang === 'zh'
-                ? BRAIN_DOMAIN_META[f].labelZh
-                : BRAIN_DOMAIN_META[f].label;
-          return (
-            <button
-              key={f}
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setDomainFilter(f);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer border ${
-                active
-                  ? 'bg-[#2D6A4F] dark:bg-[#388663] text-white border-transparent'
-                  : 'bg-[#FFFDF8] dark:bg-[#1A201D] text-[#556157] dark:text-[#A4B2A8] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
-              }`}
-            >
-              {domainLabel}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Compact Icon + Title Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-        {filteredGames.map((game) => {
+      {/* Compact Icon + Title Cards Grid Immediately at Top */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        {GAMES_CATALOG.map((game) => {
           const Icon = ICON_MAP[game.icon] ?? Puzzle;
           const title = pickL(lang, game.titleEn, game.titleRu, game.titleZh);
           return (
@@ -342,15 +273,15 @@ export const GameHubView: React.FC = () => {
               key={game.id}
               type="button"
               onClick={() => launchSingle(game.id)}
-              className="surface-card p-3.5 sm:p-4 flex items-center gap-3 text-left hover:border-[#2D6A4F]/60 hover:-translate-y-0.5 transition cursor-pointer group min-h-[68px]"
+              className="surface-card p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3 text-left hover:border-[#2D6A4F]/60 hover:-translate-y-0.5 transition cursor-pointer group min-h-[82px] sm:min-h-[68px] min-w-0"
             >
               <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs group-hover:scale-105 transition-transform"
+                className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs group-hover:scale-105 transition-transform"
                 style={{backgroundColor: game.accent}}
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <span className="font-serif text-sm sm:text-base font-bold leading-snug line-clamp-2 text-[#222B24] dark:text-[#F4EFE6]">
+              <span className="font-serif text-[13px] sm:text-sm lg:text-base font-bold leading-tight text-[#222B24] dark:text-[#F4EFE6] break-words w-full min-w-0">
                 {title}
               </span>
             </button>
@@ -358,20 +289,49 @@ export const GameHubView: React.FC = () => {
         })}
       </div>
 
+      {/* Difficulty Switcher discreetly below Games */}
+      <div className="flex justify-start">
+        <div className="flex flex-wrap sm:inline-flex items-center gap-1 p-1 rounded-2xl bg-[#F3ECD9]/80 dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C] max-w-full">
+          {DIFFICULTIES.map((d) => {
+            const cfg = DIFFICULTY_CONFIGS[d];
+            const active = difficulty === d;
+            const diffLabel = d === 'gentle' ? t('games.gentle') : d === 'scholar' ? t('games.scholar') : t('games.standard');
+            return (
+              <button
+                key={d}
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setDifficulty(d);
+                }}
+                title={lang === 'zh' ? cfg.descZh : cfg.desc}
+                className={`px-2.5 sm:px-3 py-1 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                  active
+                    ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
+                    : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
+                }`}
+              >
+                {diffLabel} ({cfg.roundsPerSession})
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Compact Bottom Discovery Strip: Labs, Slavonic Bridge, Map & Random Verse */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-1">
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 pt-1">
         <button
           type="button"
           onClick={() => {
             playTapSound();
             setShowSoundLab(true);
           }}
-          className="surface-card p-3.5 flex items-center gap-3 text-left hover:border-[#2D6A4F] transition cursor-pointer"
+          className="surface-card p-3 sm:p-3.5 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3 text-left hover:border-[#2D6A4F] transition cursor-pointer min-w-0"
         >
-          <div className="w-10 h-10 rounded-xl bg-[#EBF5EE] dark:bg-[#172D23] text-[#2D6A4F] dark:text-[#63C598] flex items-center justify-center shrink-0">
-            <Languages className="w-5 h-5" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#EBF5EE] dark:bg-[#172D23] text-[#2D6A4F] dark:text-[#63C598] flex items-center justify-center shrink-0">
+            <Languages className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <span className="font-serif font-bold text-sm leading-snug">
+          <span className="font-serif font-bold text-[13px] sm:text-sm leading-tight break-words w-full min-w-0">
             {pickL(lang, 'Cyrillic Sound Lab', 'Звуковая лаборатория', '西里尔字母发音室')}
           </span>
         </button>
@@ -382,12 +342,12 @@ export const GameHubView: React.FC = () => {
             playTapSound();
             setShadowVerse(pickSampleVerses(1)[0]);
           }}
-          className="surface-card p-3.5 flex items-center gap-3 text-left hover:border-[#D98A2B] transition cursor-pointer"
+          className="surface-card p-3 sm:p-3.5 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3 text-left hover:border-[#D98A2B] transition cursor-pointer min-w-0"
         >
-          <div className="w-10 h-10 rounded-xl bg-[#FDF2DF] dark:bg-[#2E2414] text-[#C67B1E] dark:text-[#F2B84B] flex items-center justify-center shrink-0">
-            <Mic className="w-5 h-5" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#FDF2DF] dark:bg-[#2E2414] text-[#C67B1E] dark:text-[#F2B84B] flex items-center justify-center shrink-0">
+            <Mic className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <span className="font-serif font-bold text-sm leading-snug">
+          <span className="font-serif font-bold text-[13px] sm:text-sm leading-tight break-words w-full min-w-0">
             {pickL(lang, 'Shadowing Studio', 'Теневое чтение', '跟读录音室')}
           </span>
         </button>
@@ -398,12 +358,12 @@ export const GameHubView: React.FC = () => {
             playTapSound();
             setShowSlavonicBridge(true);
           }}
-          className="surface-card p-3.5 flex items-center gap-3 text-left hover:border-[#9A5E14] transition cursor-pointer"
+          className="surface-card p-3 sm:p-3.5 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3 text-left hover:border-[#9A5E14] transition cursor-pointer min-w-0"
         >
-          <div className="w-10 h-10 rounded-xl bg-[#FDF4E2] dark:bg-[#2A2213] text-[#9A5E14] dark:text-[#F2C16B] flex items-center justify-center shrink-0">
-            <BookOpen className="w-5 h-5" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#FDF4E2] dark:bg-[#2A2213] text-[#9A5E14] dark:text-[#F2C16B] flex items-center justify-center shrink-0">
+            <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <span className="font-serif font-bold text-sm leading-snug">
+          <span className="font-serif font-bold text-[13px] sm:text-sm leading-tight break-words w-full min-w-0">
             {pickL(lang, 'Slavonic Bridge', 'Славянизмы', '教会斯拉夫语词桥')}
           </span>
         </button>
@@ -414,12 +374,12 @@ export const GameHubView: React.FC = () => {
             playTapSound();
             setActiveTab('map');
           }}
-          className="surface-card p-3.5 flex items-center gap-3 text-left hover:border-[#2D6A4F] transition cursor-pointer"
+          className="surface-card p-3 sm:p-3.5 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3 text-left hover:border-[#2D6A4F] transition cursor-pointer min-w-0"
         >
-          <div className="w-10 h-10 rounded-xl bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] flex items-center justify-center shrink-0">
-            <MapPin className="w-5 h-5" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] flex items-center justify-center shrink-0">
+            <MapPin className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <span className="font-serif font-bold text-sm leading-snug">
+          <span className="font-serif font-bold text-[13px] sm:text-sm leading-tight break-words w-full min-w-0">
             {pickL(lang, 'Bible Map', 'Карта Библии', '圣经地图')}
           </span>
         </button>
@@ -428,12 +388,12 @@ export const GameHubView: React.FC = () => {
           type="button"
           disabled={loadingRandom}
           onClick={handleOpenRandomVerse}
-          className="surface-card p-3.5 flex items-center gap-3 text-left hover:border-[#2D6A4F] transition cursor-pointer disabled:opacity-60 col-span-2 sm:col-span-1"
+          className="surface-card p-3 sm:p-3.5 flex flex-row items-center gap-2.5 sm:gap-3 text-left hover:border-[#2D6A4F] transition cursor-pointer disabled:opacity-60 col-span-2 sm:col-span-1 min-w-0"
         >
-          <div className="w-10 h-10 rounded-xl bg-[#EDF5FA] dark:bg-[#15232E] text-[#256787] dark:text-[#7CC4E8] flex items-center justify-center shrink-0">
-            {loadingRandom ? <Loader2 className="w-5 h-5 animate-spin" /> : <Shuffle className="w-5 h-5" />}
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#EDF5FA] dark:bg-[#15232E] text-[#256787] dark:text-[#7CC4E8] flex items-center justify-center shrink-0">
+            {loadingRandom ? <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" /> : <Shuffle className="w-4 h-4 sm:w-5 sm:h-5" />}
           </div>
-          <span className="font-serif font-bold text-sm leading-snug">
+          <span className="font-serif font-bold text-[13px] sm:text-sm leading-tight break-words min-w-0">
             {pickL(lang, 'Random Verse', 'Случайный стих', '随机经文')}
           </span>
         </button>

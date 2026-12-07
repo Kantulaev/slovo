@@ -1,0 +1,494 @@
+{
+  "slovoDeck": 1,
+  "name": "УРОК 2",
+  "exportedAt": "2026-12-06T16:46:00.291Z",
+  "cards": [
+    {
+      "front": "я́блоко",
+      "back": "苹果",
+      "thirdLang": "apple"
+    },
+    {
+      "front": "я",
+      "back": "我",
+      "thirdLang": "I"
+    },
+    {
+      "front": "что",
+      "back": "什么",
+      "thirdLang": "what"
+    },
+    {
+      "front": "чай",
+      "back": "茶叶",
+      "thirdLang": "tea"
+    },
+    {
+      "front": "фи́рма",
+      "back": "公司",
+      "thirdLang": "company"
+    },
+    {
+      "front": "фильм",
+      "back": "电影",
+      "thirdLang": "movie"
+    },
+    {
+      "front": "фами́лия",
+      "back": "姓氏",
+      "thirdLang": "last name"
+    },
+    {
+      "front": "уче́бник",
+      "back": "课本/教科书",
+      "thirdLang": "textbook"
+    },
+    {
+      "front": "упражне́ние",
+      "back": "练习题/体操",
+      "thirdLang": "exercise"
+    },
+    {
+      "front": "университе́т",
+      "back": "大学",
+      "thirdLang": "university"
+    },
+    {
+      "front": "тут",
+      "back": "在这里",
+      "thirdLang": "here"
+    },
+    {
+      "front": "телефо́н",
+      "back": "手机",
+      "thirdLang": "telephone"
+    },
+    {
+      "front": "телеви́зор",
+      "back": "电视",
+      "thirdLang": "TV"
+    },
+    {
+      "front": "теа́тр",
+      "back": "剧院/戏剧",
+      "thirdLang": "theater"
+    },
+    {
+      "front": "таре́лка",
+      "back": "盘子",
+      "thirdLang": "plate"
+    },
+    {
+      "front": "Тама́ра",
+      "back": "塔玛拉",
+      "thirdLang": "Tamara"
+    },
+    {
+      "front": "там",
+      "back": "在那里，在那边",
+      "thirdLang": "there"
+    },
+    {
+      "front": "студе́нтка",
+      "back": "女大学生",
+      "thirdLang": "female student"
+    },
+    {
+      "front": "студе́нт",
+      "back": "大学生",
+      "thirdLang": "male student"
+    },
+    {
+      "front": "спра́ва",
+      "back": "从右边",
+      "thirdLang": "on the right",
+      "note": "от кого.чего"
+    },
+    {
+      "front": "сле́ва",
+      "back": "从左边",
+      "thirdLang": "on the left",
+      "note": "от кого.чего"
+    },
+    {
+      "front": "сестра́",
+      "back": "姐妹",
+      "thirdLang": "sister"
+    },
+    {
+      "front": "Срегей",
+      "back": "谢尔盖",
+      "thirdLang": "Sergey"
+    },
+    {
+      "front": "Светлана",
+      "back": "斯维特拉娜",
+      "thirdLang": "Svetlana"
+    },
+    {
+      "front": "Санкт-Петербург",
+      "back": "圣彼得堡",
+      "thirdLang": "St. Petersburg"
+    },
+    {
+      "front": "Ро́ссия",
+      "back": "俄罗斯",
+      "thirdLang": "Russia"
+    },
+    {
+      "front": "родно́й",
+      "back": "故乡的/亲生的/本族的",
+      "thirdLang": "native"
+    },
+    {
+      "front": "рестора́н",
+      "back": "高级餐厅/大饭店",
+      "thirdLang": "restaurant"
+    },
+    {
+      "front": "река́",
+      "back": "河",
+      "thirdLang": "river"
+    },
+    {
+      "front": "прия́тно",
+      "back": "高兴，愉快 о́чень прия́тно! 很高兴",
+      "note": "认识你"
+    },
+    {
+      "front": "проспе́кт",
+      "back": "大街",
+      "thirdLang": "avenue"
+    },
+    {
+      "front": "преподава́тель",
+      "back": "大学老师",
+      "thirdLang": "teacher"
+    },
+    {
+      "front": "письмо́",
+      "back": "信/写字，书写，写作",
+      "thirdLang": "letter"
+    },
+    {
+      "front": "переры́в",
+      "back": "课间休息",
+      "thirdLang": "break"
+    },
+    {
+      "front": "пальто́",
+      "back": "大衣",
+      "thirdLang": "coat"
+    },
+    {
+      "front": "о́тчество",
+      "back": "父称",
+      "thirdLang": "patronymic",
+      "note": "父亲的名字"
+    },
+    {
+      "front": "оно́",
+      "back": "它",
+      "thirdLang": "it"
+    },
+    {
+      "front": "они́",
+      "back": "他们",
+      "thirdLang": "they"
+    },
+    {
+      "front": "Ольга",
+      "back": "奥莉加",
+      "thirdLang": "Olga"
+    },
+    {
+      "front": "Новгород",
+      "back": "诺夫哥罗德",
+      "thirdLang": "Novgorod"
+    },
+    {
+      "front": "нет",
+      "back": "不是/没有",
+      "thirdLang": "no",
+      "note": "可以单独使用"
+    },
+    {
+      "front": "Нева",
+      "back": "涅瓦河",
+      "thirdLang": "Neva"
+    },
+    {
+      "front": "не",
+      "back": "不/不是",
+      "thirdLang": "not",
+      "note": "一般不单独使用，用于句子中"
+    },
+    {
+      "front": "Наташа",
+      "back": "娜塔莎",
+      "thirdLang": "Natasha"
+    },
+    {
+      "front": "мяч",
+      "back": "球",
+      "thirdLang": "ball"
+    },
+    {
+      "front": "мя́со",
+      "back": "家畜类的肉",
+      "thirdLang": "meat"
+    },
+    {
+      "front": "мы",
+      "back": "我们",
+      "thirdLang": "we"
+    },
+    {
+      "front": "музе́й",
+      "back": "博物馆",
+      "thirdLang": "museum"
+    },
+    {
+      "front": "муж",
+      "back": "丈夫，老公",
+      "thirdLang": "husband"
+    },
+    {
+      "front": "мо́ре 大海/很多",
+      "back": "мно́го"
+    },
+    {
+      "front": "мой/моя́/моё",
+      "back": "我的",
+      "thirdLang": "my",
+      "note": "阳性/阴性/中性"
+    },
+    {
+      "front": "Мари́на",
+      "back": "玛丽娜",
+      "thirdLang": "Marina"
+    },
+    {
+      "front": "ма́льчик",
+      "back": "小男孩",
+      "thirdLang": "boy"
+    },
+    {
+      "front": "магази́н",
+      "back": "商店",
+      "thirdLang": "store"
+    },
+    {
+      "front": "кто",
+      "back": "谁？",
+      "thirdLang": "who"
+    },
+    {
+      "front": "кре́сло",
+      "back": "扶手椅",
+      "thirdLang": "armchair"
+    },
+    {
+      "front": "ко́фе",
+      "back": "咖啡",
+      "thirdLang": "coffee",
+      "note": "阳性名词"
+    },
+    {
+      "front": "конве́рт",
+      "back": "信封",
+      "thirdLang": "envelope",
+      "note": "красный конверт 红包"
+    },
+    {
+      "front": "кни́га",
+      "back": "书籍",
+      "thirdLang": "book"
+    },
+    {
+      "front": "кварти́ра",
+      "back": "房子",
+      "thirdLang": "apartment"
+    },
+    {
+      "front": "кафе́",
+      "back": "咖啡店/小饭店",
+      "thirdLang": "cafe"
+    },
+    {
+      "front": "инжене́р",
+      "back": "工程师",
+      "thirdLang": "engineer"
+    },
+    {
+      "front": "и́мя",
+      "back": "名字",
+      "thirdLang": "name"
+    },
+    {
+      "front": "и́ли",
+      "back": "或者/还是",
+      "thirdLang": "or"
+    },
+    {
+      "front": "Игорь",
+      "back": "伊戈尔",
+      "thirdLang": "Igor"
+    },
+    {
+      "front": "зе́ркало",
+      "back": "镜子",
+      "thirdLang": "mirror"
+    },
+    {
+      "front": "здесь",
+      "back": "在这里",
+      "thirdLang": "here"
+    },
+    {
+      "front": "зда́ние",
+      "back": "建筑/楼房",
+      "thirdLang": "building"
+    },
+    {
+      "front": "жена́",
+      "back": "妻子，老婆",
+      "thirdLang": "wife"
+    },
+    {
+      "front": "дочь",
+      "back": "女儿",
+      "thirdLang": "daughter"
+    },
+    {
+      "front": "до́ма",
+      "back": "某人或某物在家",
+      "thirdLang": "at home"
+    },
+    {
+      "front": "дире́ктор",
+      "back": "校长/经理/院长/厂长",
+      "thirdLang": "director"
+    },
+    {
+      "front": "дикта́нт",
+      "back": "听写",
+      "thirdLang": "dictation"
+    },
+    {
+      "front": "дере́вня",
+      "back": "农村",
+      "thirdLang": "village"
+    },
+    {
+      "front": "де́душка",
+      "back": "爷爷",
+      "thirdLang": "grandfather"
+    },
+    {
+      "front": "де́вушка",
+      "back": "姑娘/女朋友/女服务员",
+      "thirdLang": "young woman"
+    },
+    {
+      "front": "де́вочка",
+      "back": "小女孩儿",
+      "thirdLang": "girl"
+    },
+    {
+      "front": "граммати́ка",
+      "back": "语法",
+      "thirdLang": "grammar"
+    },
+    {
+      "front": "госпожа́",
+      "back": "女士",
+      "thirdLang": "Ms."
+    },
+    {
+      "front": "господи́н",
+      "back": "先生",
+      "thirdLang": "Mr."
+    },
+    {
+      "front": "где",
+      "back": "在哪儿",
+      "thirdLang": "where"
+    },
+    {
+      "front": "газе́та",
+      "back": "报纸",
+      "thirdLang": "newspaper"
+    },
+    {
+      "front": "вы\\Вы",
+      "back": "你们/您",
+      "thirdLang": "you"
+    },
+    {
+      "front": "вре́мя",
+      "back": "时间",
+      "thirdLang": "time"
+    },
+    {
+      "front": "вот",
+      "back": "这就是…",
+      "thirdLang": "here"
+    },
+    {
+      "front": "Во́лга",
+      "back": "伏尔加河",
+      "thirdLang": "Volga"
+    },
+    {
+      "front": "ви́лка",
+      "back": "叉子",
+      "thirdLang": "fork"
+    },
+    {
+      "front": "ви́за",
+      "back": "签证",
+      "thirdLang": "visa"
+    },
+    {
+      "front": "Ви́ктор",
+      "back": "维克多",
+      "thirdLang": "Victor"
+    },
+    {
+      "front": "велосипе́д",
+      "back": "自行车",
+      "thirdLang": "bicycle"
+    },
+    {
+      "front": "биле́т （",
+      "back": "门票，车票，电影票等）票/（学生）证",
+      "thirdLang": "ticket （"
+    },
+    {
+      "front": "бизнесме́н",
+      "back": "生意人，商人",
+      "thirdLang": "businessman"
+    },
+    {
+      "front": "ба́бушка",
+      "back": "奶奶",
+      "thirdLang": "grandmother"
+    },
+    {
+      "front": "аудито́рия",
+      "back": "教室/听众",
+      "thirdLang": "audience"
+    },
+    {
+      "front": "Андре́й",
+      "back": "安德烈",
+      "thirdLang": "Andrew"
+    },
+    {
+      "front": "Алекса́ндр",
+      "back": "亚历山大",
+      "thirdLang": "Alexander"
+    }
+  ]
+}

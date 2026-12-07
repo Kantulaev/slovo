@@ -35,6 +35,14 @@ import {getPerformance} from 'firebase/performance';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {AppSettings, CustomFlashcard, FriendRecord, GameStat, MistakeItem, SrsCard, UserProfile} from '../types';
 import {sanitizeAppSettings} from '../utils/settingsStorage';
+import {
+  AnyPortableSharePayload,
+  countPortableCards,
+  decodeBase64ZPayload,
+  encodePayloadToBase64Z,
+  extractShortDeckCode,
+  isPortableDeckBundle,
+} from '../utils/flashcardDeckShare';
 
 export enum OperationType {
   CREATE = 'create',
@@ -529,7 +537,7 @@ export async function loadCustomFlashcardsFromFirestore(uid: string): Promise<Cu
   try {
     const q = query(
       collection(firestore, FIRESTORE_COLLECTIONS.USERS, uid, FIRESTORE_COLLECTIONS.CUSTOM_FLASHCARDS),
-      limit(1000)
+      limit(2500)
     );
     const snap = await getDocs(q);
     return snap.docs
@@ -594,7 +602,7 @@ export async function upsertCustomFlashcardsToFirestore(
         payload.note = c.note.trim().slice(0, 300);
       }
       if (c.deckName && c.deckName.trim()) {
-        payload.deckName = c.deckName.trim().slice(0, 80);
+        payload.deckName = c.deckName.trim().slice(0, 140);
       }
       const ref = doc(
         firestore,
@@ -622,5 +630,70 @@ export async function deleteCustomFlashcardFromFirestore(uid: string, cardId: st
     );
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `users/${uid}/customFlashcards/${safeId}`);
+  }
+}
+
+const SHARE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function randomShareCode(length = 6): string {
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    code += SHARE_CODE_ALPHABET[Math.floor(Math.random() * SHARE_CODE_ALPHABET.length)];
+  }
+  return code;
+}
+
+export async function publishSharedDeckBundle(
+  uid: string,
+  title: string,
+  payload: AnyPortableSharePayload
+): Promise<string | null> {
+  if (!firestore || !auth?.currentUser) return null;
+  const payloadZ = encodePayloadToBase64Z(payload);
+  if (payloadZ.length < 10 || payloadZ.length > 235000) return null;
+
+  const folderCount = isPortableDeckBundle(payload) ? Math.max(1, payload.decks.length) : 1;
+  const cardCount = countPortableCards(payload);
+  if (cardCount < 1 || cardCount > 5000) return null;
+
+  const cleanTitle = (title.trim() || payload.name || 'SLOVO Deck').slice(0, 140);
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const code = randomShareCode(attempt < 2 ? 6 : 7);
+    const ref = doc(firestore, FIRESTORE_COLLECTIONS.SHARED_DECKS, code);
+    try {
+      await setDoc(ref, {
+        code,
+        creatorUid: uid,
+        title: cleanTitle,
+        folderCount: Math.min(100, folderCount),
+        cardCount: Math.min(5000, cardCount),
+        payloadZ,
+        createdAt: Date.now(),
+      });
+      return code;
+    } catch (err) {
+      if (attempt === 3) {
+        console.warn('publishSharedDeckBundle failed', err);
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+export async function fetchSharedDeckByCode(rawInput: string): Promise<AnyPortableSharePayload | null> {
+  if (!firestore) return null;
+  const code = extractShortDeckCode(rawInput);
+  if (!code) return null;
+  try {
+    const snap = await getDoc(doc(firestore, FIRESTORE_COLLECTIONS.SHARED_DECKS, code));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    if (typeof data.payloadZ !== 'string') return null;
+    return decodeBase64ZPayload(data.payloadZ);
+  } catch (err) {
+    console.warn('fetchSharedDeckByCode failed', err);
+    return null;
   }
 }

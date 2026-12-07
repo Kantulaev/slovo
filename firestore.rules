@@ -227,12 +227,28 @@ service cloud.firestore {
         && data.back is string && data.back.size() >= 1 && data.back.size() <= 300
         && (!('thirdLang' in data) || (data.thirdLang is string && data.thirdLang.size() <= 300))
         && (!('note' in data) || (data.note is string && data.note.size() <= 300))
-        && (!('deckName' in data) || (data.deckName is string && data.deckName.size() <= 80))
+        && (!('deckName' in data) || (data.deckName is string && data.deckName.size() <= 140))
         && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100000
         && data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 100000
         && data.mastered is bool
         && data.createdAt is int && data.createdAt >= 0
         && data.updatedAt is int && data.updatedAt >= 0;
+    }
+
+    function isValidShareCode(code) {
+      return code is string && code.size() >= 5 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidSharedDeck(data, code) {
+      return data.keys().hasAll(['code', 'creatorUid', 'title', 'folderCount', 'cardCount', 'payloadZ', 'createdAt'])
+        && data.keys().hasOnly(['code', 'creatorUid', 'title', 'folderCount', 'cardCount', 'payloadZ', 'createdAt'])
+        && data.code is string && data.code == code && isValidShareCode(data.code)
+        && data.creatorUid is string && data.creatorUid == request.auth.uid && isValidId(data.creatorUid)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.folderCount is int && data.folderCount >= 1 && data.folderCount <= 100
+        && data.cardCount is int && data.cardCount >= 1 && data.cardCount <= 5000
+        && data.payloadZ is string && data.payloadZ.size() >= 10 && data.payloadZ.size() <= 240000
+        && data.createdAt is int && data.createdAt >= 0;
     }
 
     // Health check document (read-only ping)
@@ -314,6 +330,15 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if isVerified() && isValidId(requestId)
         && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // Short-link shared flashcard folders & bundles (lookup only by exact code, no listing)
+    match /sharedDecks/{code} {
+      allow get: if isValidShareCode(code);
+      allow list: if false;
+      allow create: if isVerified() && isValidShareCode(code) && isValidSharedDeck(incoming(), code);
+      allow update: if false;
+      allow delete: if isVerified() && isValidShareCode(code) && existing().creatorUid == request.auth.uid;
     }
   }
 }

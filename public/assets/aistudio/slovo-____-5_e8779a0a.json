@@ -1,0 +1,325 @@
+{
+  "slovoDeck": 1,
+  "name": "УРОК 5",
+  "exportedAt": "2026-12-06T16:46:09.016Z",
+  "cards": [
+    {
+      "front": "шестьдеся́т 60",
+      "back": "六十 60",
+      "thirdLang": "sixty 60"
+    },
+    {
+      "front": "три́дцать 30",
+      "back": "三十 30",
+      "thirdLang": "thirty 30"
+    },
+    {
+      "front": "сто 100",
+      "back": "一百 100",
+      "thirdLang": "one hundred 100"
+    },
+    {
+      "front": "со́рок 40",
+      "back": "四十 40",
+      "thirdLang": "forty 40"
+    },
+    {
+      "front": "се́мьдесят 70",
+      "back": "七十 70",
+      "thirdLang": "seventy 70"
+    },
+    {
+      "front": "пятьдеся́т 50",
+      "back": "五十 50",
+      "thirdLang": "fifty 50"
+    },
+    {
+      "front": "де́сять 10",
+      "back": "十 10",
+      "thirdLang": "ten 10"
+    },
+    {
+      "front": "девяно́сто 90",
+      "back": "九十 90",
+      "thirdLang": "ninety 90"
+    },
+    {
+      "front": "два́дцать 20",
+      "back": "二十 20",
+      "thirdLang": "twenty 20"
+    },
+    {
+      "front": "во́семьдесят 80",
+      "back": "八十 80",
+      "thirdLang": "eighty 80"
+    },
+    {
+      "front": "Шве́ция",
+      "back": "瑞典",
+      "thirdLang": "Sweden"
+    },
+    {
+      "front": "ша́хматы",
+      "back": "国际象棋",
+      "thirdLang": "chess"
+    },
+    {
+      "front": "ча́сто",
+      "back": "经常",
+      "thirdLang": "often"
+    },
+    {
+      "front": "футбо́л",
+      "back": "足球",
+      "thirdLang": "soccer"
+    },
+    {
+      "front": "у́хо (у́ши)",
+      "back": "耳朵",
+      "thirdLang": "ear (ears)"
+    },
+    {
+      "front": "у́тром",
+      "back": "在早上",
+      "thirdLang": "in the morning"
+    },
+    {
+      "front": "у́жин",
+      "back": "晚饭",
+      "thirdLang": "dinner"
+    },
+    {
+      "front": "то́чно",
+      "back": "的确，确实/准确地",
+      "thirdLang": "exactly"
+    },
+    {
+      "front": "то́лько",
+      "back": "只，仅仅",
+      "thirdLang": "only"
+    },
+    {
+      "front": "те́ннис",
+      "back": "网球",
+      "thirdLang": "tennis"
+    },
+    {
+      "front": "статья́",
+      "back": "文章",
+      "thirdLang": "article"
+    },
+    {
+      "front": "снача́ла",
+      "back": "首先",
+      "thirdLang": "first"
+    },
+    {
+      "front": "сейча́с",
+      "back": "现在/马上",
+      "thirdLang": "now"
+    },
+    {
+      "front": "(в) свободное вре́мя （",
+      "back": "在）空闲时间",
+      "thirdLang": "(in) free time （"
+    },
+    {
+      "front": "сала́т",
+      "back": "沙拉",
+      "thirdLang": "salad"
+    },
+    {
+      "front": "ре́дко",
+      "back": "很少…做某事",
+      "thirdLang": "rarely"
+    },
+    {
+      "front": "ра́дио",
+      "back": "广播",
+      "thirdLang": "radio"
+    },
+    {
+      "front": "програ́мма",
+      "back": "节目/程序/纲领，大纲",
+      "thirdLang": "program"
+    },
+    {
+      "front": "пото́м",
+      "back": "然后",
+      "thirdLang": "then"
+    },
+    {
+      "front": "осо́бенно",
+      "back": "特别是",
+      "thirdLang": "especially",
+      "note": "表强调"
+    },
+    {
+      "front": "о́вощи",
+      "back": "蔬菜",
+      "thirdLang": "vegetables"
+    },
+    {
+      "front": "обы́чно",
+      "back": "通常",
+      "thirdLang": "usually"
+    },
+    {
+      "front": "обе́д",
+      "back": "午餐",
+      "thirdLang": "lunch"
+    },
+    {
+      "front": "но́вости",
+      "back": "新闻",
+      "thirdLang": "news"
+    },
+    {
+      "front": "никогда́ (не)",
+      "back": "从不…做某事",
+      "thirdLang": "never"
+    },
+    {
+      "front": "нельзя́",
+      "back": "不可以",
+      "thirdLang": "not allowed"
+    },
+    {
+      "front": "на́сморк",
+      "back": "鼻炎，鼻塞",
+      "thirdLang": "runny nose"
+    },
+    {
+      "front": "му́зыка",
+      "back": "音乐",
+      "thirdLang": "music"
+    },
+    {
+      "front": "молодо́й челове́к",
+      "back": "年轻人",
+      "thirdLang": "young man",
+      "note": "一般指男性，有时也可以指男朋友"
+    },
+    {
+      "front": "мо́жно",
+      "back": "可以",
+      "thirdLang": "you can"
+    },
+    {
+      "front": "ме́сяц",
+      "back": "月",
+      "thirdLang": "month"
+    },
+    {
+      "front": "конце́рт",
+      "back": "演唱会 音乐会",
+      "thirdLang": "concert"
+    },
+    {
+      "front": "когда́",
+      "back": "什么时候/当…时",
+      "thirdLang": "when"
+    },
+    {
+      "front": "ка́шель",
+      "back": "咳嗽",
+      "thirdLang": "cough",
+      "note": "阳性名词"
+    },
+    {
+      "front": "карто́шка",
+      "back": "土豆",
+      "thirdLang": "potato"
+    },
+    {
+      "front": "ка́ждый день",
+      "back": "每天",
+      "thirdLang": "every day"
+    },
+    {
+      "front": "кабине́т",
+      "back": "办公室/书房",
+      "thirdLang": "office"
+    },
+    {
+      "front": "иногда́",
+      "back": "有时",
+      "thirdLang": "sometimes"
+    },
+    {
+      "front": "зуб",
+      "back": "牙齿",
+      "thirdLang": "tooth"
+    },
+    {
+      "front": "за́втрак",
+      "back": "早餐",
+      "thirdLang": "breakfast"
+    },
+    {
+      "front": "живо́т",
+      "back": "肚子",
+      "thirdLang": "stomach"
+    },
+    {
+      "front": "е́сли",
+      "back": "如果",
+      "thirdLang": "if"
+    },
+    {
+      "front": "днём",
+      "back": "在白天",
+      "thirdLang": "in the afternoon"
+    },
+    {
+      "front": "го́рло",
+      "back": "嗓子咽喉",
+      "thirdLang": "throat"
+    },
+    {
+      "front": "вчера́",
+      "back": "昨天",
+      "thirdLang": "yesterday"
+    },
+    {
+      "front": "всегда́",
+      "back": "总是",
+      "thirdLang": "always"
+    },
+    {
+      "front": "ве́чером",
+      "back": "在晚上",
+      "thirdLang": "in the evening"
+    },
+    {
+      "front": "бутербро́д",
+      "back": "双明治/三明治",
+      "thirdLang": "sandwich"
+    },
+    {
+      "front": "бу́лочка",
+      "back": "小面包",
+      "thirdLang": "bun"
+    },
+    {
+      "front": "бо́льше (чем)",
+      "back": "比…更多",
+      "thirdLang": "more (than)"
+    },
+    {
+      "front": "бейсбо́л",
+      "back": "棒球",
+      "thirdLang": "baseball"
+    },
+    {
+      "front": "бана́н",
+      "back": "香蕉",
+      "thirdLang": "banana"
+    },
+    {
+      "front": "арбу́з",
+      "back": "西瓜",
+      "thirdLang": "watermelon"
+    }
+  ]
+}
