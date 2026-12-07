@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
+  ArrowRight,
   BookMarked,
   Check,
   ChevronRight,
@@ -77,6 +78,15 @@ import {
   SubdeckGroup,
   TopFolderGroup,
 } from '../../utils/flashcardFolders';
+import {
+  AnkiGrade,
+  getCardMemoryState,
+  getFolderMemorySummary,
+  getMemoryTier,
+  onFlashcardMemoryChanged,
+  previewAnkiIntervals,
+  sortCardsByAnkiPriority,
+} from '../../utils/flashcardAnkiEngine';
 import {fetchSharedDeckByCode, publishSharedDeckBundle} from '../../services/firebaseService';
 import {speakRussian, stopSpeech} from '../../services/speechService';
 import {playCorrectSound, playGentleWrongSound, playTapSound} from '../../utils/soundEffects';
@@ -87,7 +97,7 @@ interface Props {
 }
 
 type DirectionMode = 'forward' | 'reverse';
-type StudyFilter = 'all' | 'learning' | 'mastered';
+type StudyFilter = 'all' | 'due' | 'learning' | 'mastered';
 
 const PREF_STORAGE_KEY = 'slovo_custom_flashcards_prefs_v1';
 
@@ -173,6 +183,14 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
 
   const [viewMode, setViewMode] = useState<'play' | 'decks' | 'import' | 'manage'>(() => {
     if (initialView) return initialView;
+    try {
+      const saved = localStorage.getItem('slovo_fc_view_mode_v1');
+      if (saved === 'play' || saved === 'decks' || saved === 'import' || saved === 'manage') {
+        return saved;
+      }
+    } catch {
+      // Ignore
+    }
     return 'decks';
   });
 
@@ -180,7 +198,13 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
   const [autoSpeak, setAutoSpeak] = useState<boolean>(initialPrefs.autoSpeak);
   const [shuffled, setShuffled] = useState<boolean>(initialPrefs.shuffled);
   const [studyFilter, setStudyFilter] = useState<StudyFilter>('all');
-  const [selectedDeck, setSelectedDeck] = useState<string>('ALL');
+  const [selectedDeck, setSelectedDeck] = useState<string>(() => {
+    try {
+      return localStorage.getItem('slovo_fc_selected_deck_v1') || 'ALL';
+    } catch {
+      return 'ALL';
+    }
+  });
   const [openFolderName, setOpenFolderName] = useState<string | null>(null);
 
   // Study session queue state
@@ -190,6 +214,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
   const [sessionKnown, setSessionKnown] = useState(0);
   const [sessionRepeat, setSessionRepeat] = useState(0);
   const [sessionDone, setSessionDone] = useState(false);
+  const [memoryVersion, setMemoryVersion] = useState(0);
+  const [lastGradeBadge, setLastGradeBadge] = useState<{delta: number; pct: number} | null>(null);
+  const [typeRecallMode, setTypeRecallMode] = useState(false);
+  const [typedRecall, setTypedRecall] = useState('');
+  const [recallChecked, setRecallChecked] = useState<'idle' | 'ok' | 'close'>('idle');
 
   // Smart multi-folder word-list import state
   const [rawInput, setRawInput] = useState('');
@@ -251,21 +280,27 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
 
   const defaultDeckLabel = pickL(lang, 'General Deck', 'Общая колода', '默认词组');
 
-  // Eagerly warm up 78k+ offline Russian stress dictionary when entering Flashcards
+  // Eagerly warm up 78k+ offline Russian stress dictionary & listen for memory % updates
   useEffect(() => {
-    const unsub = onRuntimeStressDictLoaded(() => setDictVersion((v) => v + 1));
+    const unsubDict = onRuntimeStressDictLoaded(() => setDictVersion((v) => v + 1));
+    const unsubMem = onFlashcardMemoryChanged(() => setMemoryVersion((v) => v + 1));
     void loadRussianStressDictionary();
-    return unsub;
+    return () => {
+      unsubDict();
+      unsubMem();
+    };
   }, []);
 
-  // Persist user play preferences
+  // Persist user play preferences, selected deck & active flashcards view mode
   useEffect(() => {
     try {
       localStorage.setItem(PREF_STORAGE_KEY, JSON.stringify({direction, autoSpeak, shuffled}));
+      localStorage.setItem('slovo_fc_selected_deck_v1', selectedDeck);
+      localStorage.setItem('slovo_fc_view_mode_v1', viewMode);
     } catch {
       // Ignore
     }
-  }, [direction, autoSpeak, shuffled]);
+  }, [direction, autoSpeak, shuffled, selectedDeck, viewMode]);
 
   // Listen for incoming shared deck from ?s=CODE or ?tab=cards&deck=... deep link
   const consumeSharedDeckToken = useCallback(async (token: string) => {
@@ -374,13 +409,16 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
   const deckGroups = allSubdecks;
 
   const deckFilteredCards = useMemo(() => {
+    void memoryVersion;
     return customFlashcards.filter((c) => {
       if (!cardMatchesDeckSelection(c, selectedDeck)) return false;
-      if (studyFilter === 'learning' && c.mastered) return false;
-      if (studyFilter === 'mastered' && !c.mastered) return false;
+      const pct = getCardMemoryState(c).memoryPct;
+      if (studyFilter === 'due' && pct >= 90) return false;
+      if (studyFilter === 'learning' && (c.mastered || pct >= 90)) return false;
+      if (studyFilter === 'mastered' && !c.mastered && pct < 90) return false;
       return true;
     });
-  }, [customFlashcards, selectedDeck, studyFilter]);
+  }, [customFlashcards, selectedDeck, studyFilter, memoryVersion]);
 
   const cardsNeedingEnrichment = useMemo(
     () =>
@@ -421,7 +459,10 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
 
   const rebuildQueue = useCallback(
     (cardsSource: CustomFlashcard[], shouldShuffle: boolean) => {
-      const ids = cardsSource.map((c) => c.id);
+      const sorted = shouldShuffle
+        ? [...cardsSource]
+        : sortCardsByAnkiPriority(cardsSource);
+      const ids = sorted.map((c) => c.id);
       if (shouldShuffle) {
         for (let i = ids.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
@@ -431,6 +472,8 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
       setSessionIds(ids);
       setCardIndex(0);
       setFlipped(false);
+      setTypedRecall('');
+      setRecallChecked('idle');
       setSessionKnown(0);
       setSessionRepeat(0);
       setSessionDone(false);
@@ -466,16 +509,24 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     return direction === 'forward' ? currentCard.back : currentCard.front;
   }, [currentCard, direction]);
 
-  // Auto-speak Russian words on card reveal or flip when autoSpeak is enabled
+  const currentRussianText = useMemo(() => {
+    if (!currentCard) return '';
+    if (hasRussianText(currentCard.front)) return currentCard.front;
+    if (hasRussianText(currentCard.back)) return currentCard.back;
+    return currentCard.front;
+  }, [currentCard]);
+
+  // Auto-speak ONLY the Russian word (never switch to Chinese on card flip)
   const lastSpokenKeyRef = useRef<string>('');
   useEffect(() => {
     if (viewMode !== 'play' || sessionDone || !currentCard || !autoSpeak) return;
-    const activeSideText = flipped ? answerText : promptText;
-    if (!activeSideText || !hasRussianText(activeSideText)) return;
-    const key = `${currentCard.id}:${cardIndex}:${flipped ? 'back' : 'front'}:${direction}`;
+    if (!hasRussianText(currentRussianText)) return;
+    const russianOnFront = hasRussianText(promptText);
+    if (!russianOnFront && !flipped) return;
+    const key = `${currentCard.id}:${cardIndex}`;
     if (lastSpokenKeyRef.current === key) return;
     lastSpokenKeyRef.current = key;
-    void speakRussian(activeSideText, {
+    void speakRussian(currentRussianText, {
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
     });
@@ -483,24 +534,37 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     viewMode,
     sessionDone,
     currentCard,
+    currentRussianText,
     cardIndex,
     flipped,
-    direction,
     autoSpeak,
     promptText,
-    answerText,
     settings.ttsRate,
     settings.ttsVoiceName,
   ]);
+
+  const currentCardMemory = useMemo(() => {
+    void memoryVersion;
+    return currentCard ? getCardMemoryState(currentCard) : null;
+  }, [currentCard, memoryVersion]);
+
+  const currentAnkiPreviews = useMemo(() => {
+    void memoryVersion;
+    return currentCard ? previewAnkiIntervals(currentCard, lang) : null;
+  }, [currentCard, lang, memoryVersion]);
 
   const handleFlip = useCallback(() => {
     playTapSound();
     setFlipped((f) => !f);
   }, []);
 
-  const handleGrade = useCallback(
-    (knewIt: boolean) => {
+  const handleAnkiGrade = useCallback(
+    (grade: AnkiGrade) => {
       if (!currentCard) return;
+      const prevPct = getCardMemoryState(currentCard).memoryPct;
+      const preview = previewAnkiIntervals(currentCard, lang)[grade];
+      const knewIt = grade === 'good' || grade === 'easy';
+
       if (knewIt) {
         playCorrectSound();
         setSessionKnown((n) => n + 1);
@@ -508,26 +572,36 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
         playGentleWrongSound();
         setSessionRepeat((n) => n + 1);
       }
-      recordCustomFlashcardReview(currentCard.id, knewIt);
+      recordCustomFlashcardReview(currentCard.id, grade);
+      setLastGradeBadge({delta: preview.nextPct - prevPct, pct: preview.nextPct});
 
       setFlipped(false);
+      setTypedRecall('');
+      setRecallChecked('idle');
       lastSpokenKeyRef.current = '';
 
-      if (!knewIt && sessionIds.length > 1) {
+      let nextTotal = sessionIds.length;
+      if ((grade === 'again' || grade === 'hard') && sessionIds.length > 1) {
         const curId = currentCard.id;
-        setSessionIds((prev) => [...prev, curId]);
+        setSessionIds((prev) => {
+          const copy = [...prev];
+          const insertAt = Math.min(copy.length, cardIndex + 4);
+          copy.splice(insertAt, 0, curId);
+          return copy;
+        });
+        nextTotal += 1;
       }
 
-      if (cardIndex + 1 >= sessionIds.length + (!knewIt && sessionIds.length > 1 ? 1 : 0)) {
+      if (cardIndex + 1 >= nextTotal) {
         setSessionDone(true);
       } else {
         setCardIndex((i) => i + 1);
       }
     },
-    [currentCard, cardIndex, sessionIds.length, recordCustomFlashcardReview]
+    [currentCard, lang, cardIndex, sessionIds.length, recordCustomFlashcardReview]
   );
 
-  // Keyboard shortcuts during Play mode
+  // Keyboard shortcuts during Play mode (Space=Flip, Left/1=Hard, Right/2=Good)
   useEffect(() => {
     if (viewMode !== 'play' || sessionDone || !currentCard) return;
     const onKey = (e: KeyboardEvent) => {
@@ -538,20 +612,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
         handleFlip();
       } else if (e.key === '1' || e.key === 'ArrowLeft') {
         e.preventDefault();
-        handleGrade(false);
+        handleAnkiGrade('hard');
       } else if (e.key === '2' || e.key === 'ArrowRight') {
         e.preventDefault();
-        handleGrade(true);
+        handleAnkiGrade('good');
       } else if (e.key.toLowerCase() === 'r') {
-        const text =
-          flipped && hasRussianText(answerText)
-            ? answerText
-            : hasRussianText(promptText)
-              ? promptText
-              : hasRussianText(answerText)
-                ? answerText
-                : promptText;
-        speakAnyLanguage(text, settings.ttsRate, settings.ttsVoiceName);
+        void speakRussian(currentRussianText || promptText, {
+          rate: settings.ttsRate,
+          voiceName: settings.ttsVoiceName,
+        });
       }
     };
     window.addEventListener('keydown', onKey);
@@ -560,13 +629,12 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     viewMode,
     sessionDone,
     currentCard,
-    flipped,
+    currentRussianText,
     promptText,
-    answerText,
     settings.ttsRate,
     settings.ttsVoiceName,
     handleFlip,
-    handleGrade,
+    handleAnkiGrade,
   ]);
 
   const handleEnrichPreviewOnly = async () => {
@@ -1009,10 +1077,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     [filteredManageCards, manageLimit]
   );
 
-  const masteredCount = useMemo(
-    () => customFlashcards.filter((c) => c.mastered).length,
-    [customFlashcards]
-  );
+  const globalMemorySummary = useMemo(() => {
+    void memoryVersion;
+    return getFolderMemorySummary(customFlashcards);
+  }, [customFlashcards, memoryVersion]);
+  const masteredCount = globalMemorySummary.masteredCount;
 
   const selectedDeckLabel = useMemo(() => {
     if (selectedDeck === 'ALL') return pickL(lang, 'All Folders', 'Все папки', '全部词组');
@@ -1094,14 +1163,19 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               </h1>
               <div className="text-[11px] sm:text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums truncate">
                 <span className="sm:hidden">
-                  {customFlashcards.length} · {masteredCount} ✓
+                  {customFlashcards.length} · {globalMemorySummary.avgPct}% · {globalMemorySummary.dueCount}↻
                 </span>
                 <span className="hidden sm:inline">
                   {pickL(lang, `${deckGroups.length} folders`, `${deckGroups.length} папок`, `${deckGroups.length} 个文件夹`)}
                   {' · '}
                   {pickL(lang, `${customFlashcards.length} words`, `${customFlashcards.length} слов`, `${customFlashcards.length} 词`)}
                   {' · '}
-                  {pickL(lang, `${masteredCount} mastered`, `${masteredCount} осв.`, `已掌握 ${masteredCount}`)}
+                  {pickL(
+                    lang,
+                    `Memory ${globalMemorySummary.avgPct}% (${masteredCount} mastered)`,
+                    `Память ${globalMemorySummary.avgPct}% (осв. ${masteredCount})`,
+                    `记忆度 ${globalMemorySummary.avgPct}% (掌握 ${masteredCount})`
+                  )}
                 </span>
               </div>
             </div>
@@ -1110,11 +1184,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
           <div className="flex items-center gap-1.5 shrink-0">
             {!profile.isGuest ? (
               <span
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2D6A4F] dark:text-[#66BA93]"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93]"
                 title={profile.email || 'Cloud'}
+                aria-label={profile.email || 'Cloud'}
               >
-                <Cloud className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline max-w-[160px] truncate">{profile.email || 'Cloud'}</span>
+                <Cloud className="w-4 h-4 shrink-0" />
               </span>
             ) : (
               <button
@@ -1122,19 +1196,16 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 onClick={handleGoogleSignIn}
                 disabled={!isCloudEnabled}
                 title={pickL(lang, 'Sign in to sync', 'Войти для сохранения', '登录同步云端')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FDF4E2] dark:bg-[#2B2111] border border-[#D98A2B]/35 text-xs font-semibold text-[#9A5E14] dark:text-[#F3C86B] hover:opacity-90 transition cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                aria-label={pickL(lang, 'Sign in to sync', 'Войти для сохранения', '登录同步云端')}
+                className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#FDF4E2] dark:bg-[#2B2111] border border-[#D98A2B]/35 text-[#9A5E14] dark:text-[#F3C86B] hover:opacity-90 transition cursor-pointer disabled:opacity-50 shrink-0"
               >
-                <HardDrive className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">
-                  {pickL(lang, 'Sign in', 'Войти', '登录')}
-                </span>
-                {isCloudEnabled && <LogIn className="w-3.5 h-3.5" />}
+                {isCloudEnabled ? <LogIn className="w-4 h-4" /> : <HardDrive className="w-4 h-4" />}
               </button>
             )}
           </div>
         </div>
 
-        {/* Segmented Mode Tabs + Compact Study Controls */}
+        {/* Icon-Only Mode Tabs + Compact Study Controls on All Devices */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 pt-2 border-t border-[#EFE7D4] dark:border-[#25312A]">
           <div className="grid grid-cols-4 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#F3ECD9]/80 dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C]">
             <button
@@ -1144,14 +1215,14 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 setViewMode('play');
               }}
               title={pickL(lang, 'Study', 'Учить', '学习')}
-              className={`min-h-[36px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
+              aria-label={pickL(lang, 'Study', 'Учить', '学习')}
+              className={`min-h-[36px] px-3 py-1 rounded-lg flex items-center justify-center transition cursor-pointer ${
                 viewMode === 'play'
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
                   : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
               }`}
             >
-              <Layers className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{pickL(lang, 'Study', 'Учить', '学习')}</span>
+              <Layers className="w-4 h-4 shrink-0" />
             </button>
             <button
               type="button"
@@ -1161,14 +1232,14 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 setViewMode('decks');
               }}
               title={pickL(lang, `Folders (${deckGroups.length})`, `Папки (${deckGroups.length})`, `文件夹 (${deckGroups.length})`)}
-              className={`min-h-[36px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
+              aria-label={pickL(lang, `Folders (${deckGroups.length})`, `Папки (${deckGroups.length})`, `文件夹 (${deckGroups.length})`)}
+              className={`min-h-[36px] px-3 py-1 rounded-lg flex items-center justify-center transition cursor-pointer ${
                 viewMode === 'decks'
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
                   : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
               }`}
             >
-              <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{pickL(lang, 'Folders', 'Папки', '文件夹')}</span>
+              <FolderOpen className="w-4 h-4 shrink-0" />
             </button>
             <button
               type="button"
@@ -1178,14 +1249,14 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 setViewMode('import');
               }}
               title={pickL(lang, 'Add Words', 'Добавить', '添加')}
-              className={`min-h-[36px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
+              aria-label={pickL(lang, 'Add Words', 'Добавить', '添加')}
+              className={`min-h-[36px] px-3 py-1 rounded-lg flex items-center justify-center transition cursor-pointer ${
                 viewMode === 'import'
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
                   : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
               }`}
             >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{pickL(lang, 'Add', 'Создать', '添加')}</span>
+              <Plus className="w-4 h-4 shrink-0" />
             </button>
             <button
               type="button"
@@ -1195,18 +1266,18 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 setViewMode('manage');
               }}
               title={pickL(lang, 'Word List', 'Список', '词表')}
-              className={`min-h-[36px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
+              aria-label={pickL(lang, 'Word List', 'Список', '词表')}
+              className={`min-h-[36px] px-3 py-1 rounded-lg flex items-center justify-center transition cursor-pointer ${
                 viewMode === 'manage'
                   ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
                   : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
               }`}
             >
-              <ListChecks className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{pickL(lang, 'List', 'Список', '词表')}</span>
+              <ListChecks className="w-4 h-4 shrink-0" />
             </button>
           </div>
 
-          {/* Quick Study Settings Strip: Fits cleanly on 1 compact row on phone */}
+          {/* Icon-Only Quick Study Settings Strip */}
           {viewMode === 'play' && customFlashcards.length > 0 && (
             <div className="flex items-center gap-1.5 min-w-0">
               <button
@@ -1216,16 +1287,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   setDirection((d) => (d === 'forward' ? 'reverse' : 'forward'));
                   setFlipped(false);
                 }}
-                className="h-9 px-2 sm:px-2.5 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] hover:border-[#2D6A4F] flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0"
+                className={`h-9 w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                  direction === 'reverse'
+                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
+                    : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#2D6A4F] dark:text-[#66BA93]'
+                }`}
                 title={pickL(lang, 'Toggle forward/reverse', 'Сменить направление', '切换正反方向')}
                 aria-label={pickL(lang, 'Toggle forward/reverse', 'Сменить направление', '切换正反方向')}
               >
-                <ArrowLeftRight className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
-                <span className="hidden sm:inline">
-                  {direction === 'forward'
-                    ? pickL(lang, '1→2', 'Прям.', '正向')
-                    : pickL(lang, '2→1', 'Обрат.', '反向')}
-                </span>
+                <ArrowLeftRight className="w-4 h-4" />
               </button>
 
               <button
@@ -1237,18 +1307,13 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 }}
                 title={autoSpeak ? pickL(lang, 'Auto speech on', 'Автоозвучка вкл', '自动朗读开') : pickL(lang, 'Manual speech', 'Ручная озвучка', '手动朗读')}
                 aria-label={autoSpeak ? pickL(lang, 'Auto speech on', 'Автоозвучка вкл', '自动朗读开') : pickL(lang, 'Manual speech', 'Ручная озвучка', '手动朗读')}
-                className={`h-9 px-2 sm:px-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`h-9 w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
                   autoSpeak
                     ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
                     : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
                 }`}
               >
-                {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                <span className="hidden sm:inline">
-                  {autoSpeak
-                    ? pickL(lang, 'Auto', 'Авто', '自动')
-                    : pickL(lang, 'Mute', 'Тихо', '手动')}
-                </span>
+                {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
               </button>
 
               <button
@@ -1259,7 +1324,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   setShuffled(next);
                   rebuildQueue(deckFilteredCards, next);
                 }}
-                className={`h-9 px-2 sm:px-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`h-9 w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
                   shuffled
                     ? 'bg-[#FDF4E2] dark:bg-[#2B2111] border-[#D98A2B]/50 text-[#9A5E14] dark:text-[#F3C86B]'
                     : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
@@ -1267,7 +1332,26 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 title={pickL(lang, 'Shuffle deck', 'Перемешать', '随机排序')}
                 aria-label={pickL(lang, 'Shuffle deck', 'Перемешать', '随机排序')}
               >
-                <Shuffle className="w-3.5 h-3.5" />
+                <Shuffle className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setTypeRecallMode((v) => !v);
+                  setTypedRecall('');
+                  setRecallChecked('idle');
+                }}
+                className={`h-9 w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                  typeRecallMode
+                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
+                    : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
+                }`}
+                title={pickL(lang, 'Toggle typing recall check', 'Режим проверки ввода', '拼写自测模式')}
+                aria-label={pickL(lang, 'Toggle typing recall check', 'Режим проверки ввода', '拼写自测模式')}
+              >
+                <Edit3 className="w-4 h-4" />
               </button>
 
               <select
@@ -1276,9 +1360,10 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                 aria-label={pickL(lang, 'Filter cards', 'Фильтр карточек', '筛选卡片')}
                 className="h-9 px-1.5 sm:px-2 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6] shrink-0"
               >
-                <option value="all">{pickL(lang, 'All', 'Все', '全部')}</option>
-                <option value="learning">{pickL(lang, 'Study', 'Учу', '学习中')}</option>
-                <option value="mastered">{pickL(lang, 'Done', 'Знаю', '已掌握')}</option>
+                <option value="all">{pickL(lang, 'All (Anki)', 'Все (Anki)', '全部 (Anki)')}</option>
+                <option value="due">{pickL(lang, 'Due <90%', 'Учить <90%', '待巩固')}</option>
+                <option value="learning">{pickL(lang, 'New/Weak', 'Новые', '初学')}</option>
+                <option value="mastered">{pickL(lang, '90–100%', 'Знаю 90%+', '已掌握')}</option>
               </select>
 
               {allSubdecks.length > 0 && (
@@ -1515,10 +1600,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                       setStudyFilter('all');
                       setViewMode('play');
                     }}
-                    className="btn-primary text-xs py-1.5 px-2.5 min-h-[34px]"
+                    className="btn-primary p-2 min-h-[34px] min-w-[34px]"
+                    title={pickL(lang, 'Study', 'Учить', '学习')}
+                    aria-label={pickL(lang, 'Study', 'Учить', '学习')}
                   >
-                    <Layers className="w-3.5 h-3.5" />
-                    <span>{pickL(lang, 'Study', 'Учить', '学习')}</span>
+                    <Layers className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
@@ -1534,11 +1620,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                         openFolderGroup.cards
                       );
                     }}
-                    className="btn-secondary text-xs py-1.5 px-2.5 min-h-[34px]"
+                    className="btn-secondary p-2 min-h-[34px] min-w-[34px]"
                     title={pickL(lang, 'Share Folder', 'Поделиться папкой', '分享文件夹')}
+                    aria-label={pickL(lang, 'Share Folder', 'Поделиться папкой', '分享文件夹')}
                   >
-                    <Share2 className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{pickL(lang, 'Share', 'Поделиться', '分享')}</span>
+                    <Share2 className="w-4 h-4" />
                   </button>
                 </>
               )}
@@ -1551,10 +1637,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   }
                   setViewMode('import');
                 }}
-                className="btn-secondary text-xs py-1.5 px-2.5 min-h-[34px]"
+                className="btn-secondary p-2 min-h-[34px] min-w-[34px]"
+                title={pickL(lang, 'Add', 'Добавить', '添加')}
+                aria-label={pickL(lang, 'Add', 'Добавить', '添加')}
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{pickL(lang, 'Add', 'Добавить', '添加')}</span>
+                <Plus className="w-4 h-4" />
               </button>
               <button
                 type="button"
@@ -1562,10 +1649,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   playTapSound();
                   setFriendDeckModalOpen((v) => !v);
                 }}
-                className="btn-secondary text-xs py-1.5 px-2.5 min-h-[34px]"
+                className="btn-secondary p-2 min-h-[34px] min-w-[34px]"
+                title={pickL(lang, 'Import', 'Импорт', '导入')}
+                aria-label={pickL(lang, 'Import', 'Импорт', '导入')}
               >
-                <Upload className="w-3.5 h-3.5" />
-                <span>{pickL(lang, 'Import', 'Импорт', '导入')}</span>
+                <Upload className="w-4 h-4" />
               </button>
             </div>
           </section>
@@ -1666,7 +1754,10 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             /* ---- DRILLED-IN VIEW: SORTED SUBFOLDERS INSIDE PARENT FOLDER (1, 2, 3...) ---- */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {openFolderGroup.subdecks.map((sub: SubdeckGroup, idx: number) => {
-                const pct = Math.round((sub.mastered / Math.max(1, sub.cards.length)) * 100);
+                void memoryVersion;
+                const mem = getFolderMemorySummary(sub.cards);
+                const pct = mem.avgPct;
+                const tier = getMemoryTier(pct, lang);
                 const isRenaming = renamingDeckKey === sub.key;
                 const isConfirmDelete = confirmDeleteDeckKey === sub.key;
 
@@ -1721,9 +1812,9 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                             <p className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums mt-0.5">
                               {pickL(
                                 lang,
-                                `${sub.cards.length} words · ${sub.mastered} mastered · ${pct}%`,
-                                `${sub.cards.length} слов · осв. ${sub.mastered} · ${pct}%`,
-                                `${sub.cards.length} 词 · 已掌握 ${sub.mastered} · ${pct}%`
+                                `${sub.cards.length} words · memory ${pct}% · ${mem.dueCount} due`,
+                                `${sub.cards.length} слов · память ${pct}% · к повтору ${mem.dueCount}`,
+                                `${sub.cards.length} 词 · 记忆 ${pct}% · 待复习 ${mem.dueCount}`
                               )}
                             </p>
                           </div>
@@ -1732,8 +1823,8 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
 
                       <div className="h-1.5 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
                         <div
-                          className="h-full bg-[#2D6A4F] dark:bg-[#66BA93] rounded-full transition-all"
-                          style={{width: `${pct}%`}}
+                          className="h-full rounded-full transition-all"
+                          style={{width: `${pct}%`, backgroundColor: tier.barColor}}
                         />
                       </div>
 
@@ -1760,10 +1851,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                           setStudyFilter('all');
                           setViewMode('play');
                         }}
-                        className="btn-primary text-xs py-1.5 px-3 min-h-[34px]"
+                        className="btn-primary p-2 min-h-[34px] min-w-[36px]"
+                        title={pickL(lang, 'Study', 'Учить', '学习')}
+                        aria-label={pickL(lang, 'Study', 'Учить', '学习')}
                       >
-                        <Layers className="w-3.5 h-3.5" />
-                        <span>{pickL(lang, 'Study', 'Учить', '学习')}</span>
+                        <Layers className="w-4 h-4" />
                       </button>
 
                       <div className="flex items-center gap-1">
@@ -1797,6 +1889,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                           }}
                           className="p-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#556157] dark:text-[#A4B2A8] cursor-pointer"
                           title={pickL(lang, 'Download .json', 'Скачать .json', '下载 .json')}
+                          aria-label={pickL(lang, 'Download .json', 'Скачать .json', '下载 .json')}
                         >
                           <Download className="w-3.5 h-3.5" />
                         </button>
@@ -1807,6 +1900,7 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                             onClick={() => setConfirmDeleteDeckKey(sub.key)}
                             className="p-2 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[#8D968E] hover:text-rose-600 cursor-pointer"
                             title={pickL(lang, 'Delete subfolder', 'Удалить подпапку', '删除子文件夹')}
+                            aria-label={pickL(lang, 'Delete subfolder', 'Удалить подпапку', '删除子文件夹')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1822,9 +1916,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                                 'info'
                               );
                             }}
-                            className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                            className="p-2 rounded-xl bg-rose-600 text-white cursor-pointer"
+                            title={pickL(lang, 'Confirm delete', 'Подтвердить удаление', '确认删除')}
+                            aria-label={pickL(lang, 'Confirm delete', 'Подтвердить удаление', '确认删除')}
                           >
-                            {pickL(lang, 'Delete?', 'Удалить?', '确认?')}
+                            <Check className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </div>
@@ -1837,7 +1933,10 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             /* ---- ROOT LEVEL: PARENT FOLDERS (WITH NESTED SUBFOLDERS) + STANDALONE DECKS ---- */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {topFolders.map((folder: TopFolderGroup) => {
-                const pct = Math.round((folder.mastered / Math.max(1, folder.cards.length)) * 100);
+                void memoryVersion;
+                const mem = getFolderMemorySummary(folder.cards);
+                const pct = mem.avgPct;
+                const tier = getMemoryTier(pct, lang);
                 const singleDeckKey = folder.subdecks[0]?.key ?? folder.id;
                 const isRenaming = renamingDeckKey === folder.id;
                 const isMoving = movingDeckKey === singleDeckKey;
@@ -1923,15 +2022,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                               {folder.isParentFolder
                                 ? pickL(
                                     lang,
-                                    `${folder.subdecks.length} subfolders · ${folder.cards.length} words · ${pct}%`,
-                                    `${folder.subdecks.length} подпапок · ${folder.cards.length} слов · осв. ${pct}%`,
-                                    `${folder.subdecks.length} 个子文件夹 · ${folder.cards.length} 词 · ${pct}%`
+                                    `${folder.subdecks.length} subfolders · ${folder.cards.length} words · memory ${pct}%`,
+                                    `${folder.subdecks.length} подпапок · ${folder.cards.length} слов · память ${pct}%`,
+                                    `${folder.subdecks.length} 个子文件夹 · ${folder.cards.length} 词 · 记忆 ${pct}%`
                                   )
                                 : pickL(
                                     lang,
-                                    `${folder.cards.length} words · ${folder.mastered} mastered · ${pct}%`,
-                                    `${folder.cards.length} слов · осв. ${folder.mastered} · ${pct}%`,
-                                    `${folder.cards.length} 词 · 已掌握 ${folder.mastered} · ${pct}%`
+                                    `${folder.cards.length} words · memory ${pct}% · ${mem.dueCount} due`,
+                                    `${folder.cards.length} слов · память ${pct}% · к повтору ${mem.dueCount}`,
+                                    `${folder.cards.length} 词 · 记忆 ${pct}% · 待复习 ${mem.dueCount}`
                                   )}
                             </p>
                           </div>
@@ -1940,8 +2039,8 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
 
                       <div className="h-1.5 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
                         <div
-                          className="h-full bg-[#2D6A4F] dark:bg-[#66BA93] rounded-full transition-all"
-                          style={{width: `${pct}%`}}
+                          className="h-full rounded-full transition-all"
+                          style={{width: `${pct}%`, backgroundColor: tier.barColor}}
                         />
                       </div>
 
@@ -2021,8 +2120,8 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                       )}
                     </div>
 
-                    <div className="pt-2 border-t border-[#EFE7D4] dark:border-[#25312A] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="pt-2 border-t border-[#EFE7D4] dark:border-[#25312A] flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {folder.isParentFolder && folder.parentName ? (
                           <>
                             <button
@@ -2031,17 +2130,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                                 playTapSound();
                                 setOpenFolderName(folder.parentName);
                               }}
-                              className="btn-primary text-xs py-1.5 px-3 min-h-[34px] whitespace-nowrap"
+                              className="btn-primary p-2 min-h-[34px] min-w-[36px]"
+                              title={pickL(lang, `Open (${folder.subdecks.length})`, `Открыть (${folder.subdecks.length})`, `打开 (${folder.subdecks.length})`)}
+                              aria-label={pickL(lang, `Open (${folder.subdecks.length})`, `Открыть (${folder.subdecks.length})`, `打开 (${folder.subdecks.length})`)}
                             >
-                              <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-                              <span>
-                                {pickL(
-                                  lang,
-                                  `Open (${folder.subdecks.length})`,
-                                  `Открыть (${folder.subdecks.length})`,
-                                  `打开 (${folder.subdecks.length})`
-                                )}
-                              </span>
+                              <FolderOpen className="w-4 h-4 shrink-0" />
                             </button>
                             <button
                               type="button"
@@ -2051,12 +2144,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                                 setStudyFilter('all');
                                 setViewMode('play');
                               }}
-                              className="btn-secondary text-xs py-1.5 px-2.5 min-h-[34px]"
+                              className="btn-secondary p-2 min-h-[34px] min-w-[36px]"
                               title={pickL(lang, 'Study all lessons', 'Учить всю папку', '学习全文件夹')}
                               aria-label={pickL(lang, 'Study all lessons', 'Учить всю папку', '学习全文件夹')}
                             >
-                              <Layers className="w-3.5 h-3.5 shrink-0" />
-                              <span className="hidden sm:inline">{pickL(lang, 'Study', 'Учить', '学习')}</span>
+                              <Layers className="w-4 h-4 shrink-0" />
                             </button>
                           </>
                         ) : (
@@ -2068,10 +2160,11 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                               setStudyFilter('all');
                               setViewMode('play');
                             }}
-                            className="btn-primary text-xs py-1.5 px-3.5 min-h-[34px]"
+                            className="btn-primary p-2 min-h-[34px] min-w-[36px]"
+                            title={pickL(lang, 'Study', 'Учить', '开始学习')}
+                            aria-label={pickL(lang, 'Study', 'Учить', '开始学习')}
                           >
-                            <Layers className="w-3.5 h-3.5 shrink-0" />
-                            <span>{pickL(lang, 'Study', 'Учить', '开始学习')}</span>
+                            <Layers className="w-4 h-4 shrink-0" />
                           </button>
                         )}
                       </div>
@@ -2825,13 +2918,26 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             </section>
           ) : (
             <div className="max-w-2xl mx-auto space-y-2.5 sm:space-y-3">
-              {/* Progress Line */}
+              {/* Progress Line + Live Word Memory Pill */}
               <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px] sm:text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums">
-                  <span>
-                    {cardIndex + 1} / {sessionIds.length}
-                  </span>
-                  <span className="truncate max-w-[75%]">
+                <div className="flex items-center justify-between text-[11px] sm:text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span>
+                      {cardIndex + 1} / {sessionIds.length}
+                    </span>
+                    {lastGradeBadge && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md font-bold text-[10px] ${
+                          lastGradeBadge.delta >= 0
+                            ? 'bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93]'
+                            : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {lastGradeBadge.delta >= 0 ? `+${lastGradeBadge.delta}%` : `${lastGradeBadge.delta}%`}
+                      </span>
+                    )}
+                  </div>
+                  <span className="truncate">
                     {selectedDeck !== 'ALL'
                       ? selectedDeckLabel
                       : currentCard.deckName || (direction === 'forward'
@@ -2848,171 +2954,243 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
               </div>
 
               {/* Fixed-Geometry Interactive Flashcard Canvas (Compact & Jump-Free on Mobile) */}
-              <div
-                onClick={handleFlip}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleFlip();
-                }}
-                className="surface-card p-3.5 sm:p-6 h-[252px] sm:h-[330px] flex flex-col justify-between cursor-pointer hover:border-[#2D6A4F]/60 transition-colors select-none overflow-hidden"
-              >
-                {/* Fixed Card Header Row */}
-                <div className="h-8 shrink-0 flex items-center justify-between gap-2 text-[11px] sm:text-xs text-[#6B766C] dark:text-[#98A69C]">
-                  <span className="font-semibold text-[#2D6A4F] dark:text-[#66BA93] truncate">
-                    {flipped
-                      ? pickL(lang, 'Translation', 'Перевод', '释义')
-                      : pickL(lang, 'Tap to reveal', 'Нажмите для перевода', '点击翻看')}
-                  </span>
-                  <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        speakAnyLanguage(
-                          flipped ? answerText : promptText,
-                          settings.ttsRate,
-                          settings.ttsVoiceName
-                        )
-                      }
-                      className="btn-secondary text-[11px] sm:text-xs py-1 px-2 min-h-[32px]"
-                      title={pickL(lang, 'Listen (R)', 'Озвучить (R)', '朗读 (R)')}
-                      aria-label={pickL(lang, 'Speak', 'Озвучить', '朗读')}
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">{pickL(lang, 'Speak', 'Озвучить', '朗读')}</span>
-                    </button>
-                    {hasRussianText(flipped ? answerText : promptText) && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          speakAnyLanguage(
-                            flipped ? answerText : promptText,
-                            settings.ttsRate,
-                            settings.ttsVoiceName,
-                            true
-                          )
-                        }
-                        className="btn-secondary text-[11px] sm:text-xs py-1 px-2 min-h-[32px]"
-                        title={pickL(lang, 'Speak slowly', 'Медленно', '慢速朗读')}
-                      >
-                        {pickL(lang, '0.7×', 'Медл.', '慢速')}
-                      </button>
-                    )}
-                  </div>
-                </div>
+              {(() => {
+                const memPct = currentCardMemory?.memoryPct ?? 0;
+                const tier = getMemoryTier(memPct, lang);
+                return (
+                  <div
+                    onClick={() => {
+                      if (!typeRecallMode || flipped) handleFlip();
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (!typeRecallMode || flipped)) handleFlip();
+                    }}
+                    className="surface-card p-4 sm:p-6 min-h-[280px] sm:min-h-[330px] flex flex-col justify-between gap-3 cursor-pointer hover:border-[#2D6A4F]/60 transition-colors select-none"
+                  >
+                    {/* Fixed Card Header Row with Anki Memory Meter (0-100%) */}
+                    <div className="h-8 shrink-0 flex items-center justify-between gap-2 text-[11px] sm:text-xs text-[#6B766C] dark:text-[#98A69C]">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] sm:text-[11px] font-bold tabular-nums shrink-0 ${tier.badgeClass}`}
+                        >
+                          <span>{memPct}%</span>
+                          <span className="hidden sm:inline font-semibold">· {tier.label}</span>
+                        </span>
+                        <div className="w-10 sm:w-14 h-1.5 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden shrink-0">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{width: `${memPct}%`, backgroundColor: tier.barColor}}
+                          />
+                        </div>
+                      </div>
 
-                {/* Fixed Center Stage: Upper Prompt + Pre-Reserved Lower Answer Slot */}
-                <div className="flex-1 min-h-0 flex flex-col justify-between py-1 overflow-hidden">
-                  <div className="flex-1 min-h-0 flex items-center justify-center px-1.5 overflow-y-auto no-scrollbar">
-                    <div
-                      className={`font-serif font-bold leading-snug text-center text-[#222B24] dark:text-[#F4EFE6] break-words ${
-                        promptText.length > 34
-                          ? 'text-lg sm:text-2xl'
-                          : promptText.length > 18
-                            ? 'text-xl sm:text-3xl'
-                            : 'text-2xl sm:text-4xl'
-                      }`}
-                    >
-                      {promptText}
+                      <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void speakRussian(currentRussianText || promptText, {
+                              rate: settings.ttsRate,
+                              voiceName: settings.ttsVoiceName,
+                            })
+                          }
+                          className="btn-secondary p-1.5 min-h-[32px] min-w-[32px]"
+                          title={pickL(lang, 'Listen (R)', 'Озвучить (R)', '朗读 (R)')}
+                          aria-label={pickL(lang, 'Speak', 'Озвучить', '朗读')}
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Pre-Reserved Answer Compartment (exact fixed height prevents jumping buttons) */}
-                  <div className="h-[96px] sm:h-[132px] shrink-0 pt-2 border-t border-[#E7DEC9] dark:border-[#27332C] flex flex-col items-center justify-center px-1.5 overflow-y-auto no-scrollbar">
-                    {flipped ? (
-                      <div className="w-full text-center space-y-1 transition-opacity duration-150 opacity-100">
+                    {/* Spacious Center Stage: Zero Overlap & Zero Inner Wheel Scroll */}
+                    <div className="flex-1 flex flex-col justify-between gap-3">
+                      <div className="flex-1 flex items-center justify-center px-2 py-4 sm:py-6">
                         <div
-                          className={`font-serif font-bold text-[#2D6A4F] dark:text-[#66BA93] break-words leading-snug ${
-                            answerText.length > 34
-                              ? 'text-base sm:text-xl'
-                              : answerText.length > 18
-                                ? 'text-lg sm:text-2xl'
-                                : 'text-xl sm:text-3xl'
+                          className={`font-serif font-bold leading-snug text-center text-[#222B24] dark:text-[#F4EFE6] break-words w-full ${
+                            promptText.length > 34
+                              ? 'text-lg sm:text-2xl'
+                              : promptText.length > 18
+                                ? 'text-xl sm:text-3xl'
+                                : 'text-2xl sm:text-4xl'
                           }`}
                         >
-                          {answerText}
+                          {promptText}
                         </div>
+                      </div>
 
-                        {currentCard.thirdLang && (
-                          <div className="text-xs sm:text-sm text-[#4F5B52] dark:text-[#C8D3CB] line-clamp-2">
-                            <span className="text-[11px] font-semibold text-[#9A5E14] dark:text-[#F3C86B]">
-                              {getThirdLangLabel(currentCard.thirdLang, lang)}:
-                            </span>{' '}
-                            <span className="font-medium">{currentCard.thirdLang}</span>
+                      {/* Pre-Reserved Answer Compartment */}
+                      <div className="min-h-[104px] sm:min-h-[126px] shrink-0 pt-3 pb-1 border-t border-[#E7DEC9] dark:border-[#27332C] flex flex-col items-center justify-center px-2">
+                        {flipped ? (
+                          <div className="w-full text-center space-y-1.5 transition-opacity duration-150 opacity-100">
+                            <div
+                              className={`font-serif font-bold text-[#2D6A4F] dark:text-[#66BA93] break-words leading-snug ${
+                                answerText.length > 34
+                                  ? 'text-base sm:text-xl'
+                                  : answerText.length > 18
+                                    ? 'text-lg sm:text-2xl'
+                                    : 'text-xl sm:text-3xl'
+                              }`}
+                            >
+                              {answerText}
+                            </div>
+
+                            {currentCard.thirdLang && (
+                              <div className="text-xs sm:text-sm text-[#4F5B52] dark:text-[#C8D3CB] line-clamp-2">
+                                <span className="text-[11px] font-semibold text-[#9A5E14] dark:text-[#F3C86B]">
+                                  {getThirdLangLabel(currentCard.thirdLang, lang)}:
+                                </span>{' '}
+                                <span className="font-medium">{currentCard.thirdLang}</span>
+                              </div>
+                            )}
+
+                            {currentCard.note && (
+                              <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] line-clamp-1">
+                                {currentCard.note}
+                              </div>
+                            )}
+                          </div>
+                        ) : typeRecallMode ? (
+                          <div
+                            className="w-full max-w-sm flex items-center gap-1.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <input
+                              type="text"
+                              value={typedRecall}
+                              onChange={(e) => {
+                                setTypedRecall(e.target.value);
+                                setRecallChecked('idle');
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const cleanIn = typedRecall.trim().toLowerCase();
+                                  const cleanTarget = answerText.trim().toLowerCase();
+                                  const ok =
+                                    Boolean(cleanIn) &&
+                                    (cleanTarget.includes(cleanIn) || cleanIn === cleanTarget);
+                                  setRecallChecked(ok ? 'ok' : 'close');
+                                  setFlipped(true);
+                                }
+                              }}
+                              placeholder={pickL(
+                                lang,
+                                'Type translation or tap Show...',
+                                'Введите перевод или нажмите «Показать»...',
+                                '输入释义或点击显示...'
+                              )}
+                              className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-xs sm:text-sm"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const cleanIn = typedRecall.trim().toLowerCase();
+                                const cleanTarget = answerText.trim().toLowerCase();
+                                const ok =
+                                  Boolean(cleanIn) &&
+                                  (cleanTarget.includes(cleanIn) || cleanIn === cleanTarget);
+                                setRecallChecked(ok ? 'ok' : 'close');
+                                setFlipped(true);
+                              }}
+                              className="btn-secondary text-xs py-2 px-3 shrink-0"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-center gap-1.5 text-[#8D968E] dark:text-[#7D8B81]">
+                            <Eye className="w-3.5 h-3.5 opacity-60" />
+                            <span className="text-xs">
+                              {pickL(lang, 'Tap card to reveal translation', 'Нажмите на карточку для перевода', '点击卡片翻看释义')}
+                            </span>
                           </div>
                         )}
-
-                        {currentCard.note && (
-                          <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] line-clamp-1">
-                            {currentCard.note}
+                        {flipped && recallChecked !== 'idle' && (
+                          <div
+                            className={`mt-1 text-[10px] font-bold ${
+                              recallChecked === 'ok'
+                                ? 'text-[#2D6A4F] dark:text-[#66BA93]'
+                                : 'text-[#9A5E14] dark:text-[#E7AD56]'
+                            }`}
+                          >
+                            {recallChecked === 'ok'
+                              ? pickL(lang, 'Input matched!', 'Точный ввод!', '拼写正确！')
+                              : pickL(lang, `Your input: ${typedRecall}`, `Ваш ответ: ${typedRecall}`, `你的输入：${typedRecall}`)}
                           </div>
                         )}
                       </div>
-                    ) : (
-                      <div className="flex items-center justify-center gap-1.5 text-[#8D968E] dark:text-[#7D8B81]">
-                        <Eye className="w-3.5 h-3.5 opacity-60" />
-                        <span className="text-xs">
-                          {pickL(lang, 'Hidden', 'Перевод скрыт', '释义已隐藏')}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                    </div>
 
-                {/* Quiet Single-Line Card Footer */}
-                <div className="h-4 shrink-0 flex items-center justify-between text-[10px] sm:text-[11px] text-[#7D877E] dark:text-[#8E9C92] tabular-nums">
-                  <span>
-                    {currentCard.mastered
-                      ? pickL(lang, 'Mastered', 'Освоено', '已掌握')
-                      : pickL(
+                    {/* Quiet Single-Line Card Footer */}
+                    <div className="h-4 shrink-0 flex items-center justify-between text-[10px] sm:text-[11px] text-[#7D877E] dark:text-[#8E9C92] tabular-nums">
+                      <span>
+                        {pickL(
                           lang,
-                          `Reviews: ${currentCard.reviewCount}`,
-                          `Повт.: ${currentCard.reviewCount}`,
-                          `复习 ${currentCard.reviewCount}`
+                          `Reviews: ${currentCard.reviewCount} · Streak: ${currentCardMemory?.streak ?? 0}`,
+                          `Повт.: ${currentCard.reviewCount} · Серия: ${currentCardMemory?.streak ?? 0}`,
+                          `复习 ${currentCard.reviewCount} · 连对 ${currentCardMemory?.streak ?? 0}`
                         )}
-                  </span>
-                  <span className="hidden sm:inline">
-                    {pickL(
-                      lang,
-                      'Space: flip · 1: Repeat · 2: Know',
-                      'Пробел — перевернуть · 1 Повторить · 2 Знаю',
-                      '空格翻面 · 1 需重温 · 2 认识'
-                    )}
-                  </span>
-                </div>
-              </div>
+                      </span>
+                      <span className="hidden sm:inline">
+                        {pickL(
+                          lang,
+                          'Space: flip · ← Hard · → Good',
+                          'Пробел: ответ · ← Трудно · → Хорошо',
+                          '空格翻面 · ← 困难 · → 良好'
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
-              {/* Anchored Compact Action Bar (Same Y-position before and after flip) */}
-              <div className="h-[44px] sm:h-[48px]">
+              {/* Anchored 2-Button Anki Review Bar (Трудно ← / Хорошо →) */}
+              <div className="h-[54px] sm:h-[58px]">
                 {!flipped ? (
                   <button
                     type="button"
                     onClick={handleFlip}
-                    className="btn-primary w-full h-full text-xs sm:text-sm"
+                    className="btn-primary w-full h-full text-sm"
+                    aria-label={pickL(lang, 'Show Answer', 'Показать перевод', '显示释义')}
                   >
                     <Eye className="w-4 h-4 shrink-0" />
-                    <span>{pickL(lang, 'Show Translation', 'Показать перевод', '显示释义')}</span>
+                    <span>{pickL(lang, 'Show Answer', 'Показать перевод', '显示释义')}</span>
                   </button>
-                ) : (
+                ) : currentAnkiPreviews ? (
                   <div className="grid grid-cols-2 gap-2.5 h-full">
                     <button
                       type="button"
-                      onClick={() => handleGrade(false)}
-                      className="h-full px-2.5 sm:px-4 rounded-xl sm:rounded-2xl border border-[#DEB8B3] dark:border-[#5D2E2A] bg-[#FBF2F1] dark:bg-[#2A1716] text-[#9A382E] dark:text-[#F09A91] text-xs sm:text-sm font-bold cursor-pointer hover:opacity-90 transition flex items-center justify-center gap-1.5"
+                      onClick={() => handleAnkiGrade('hard')}
+                      className="h-full px-3 rounded-xl border border-[#E7C88D] dark:border-[#5E4722] bg-[#FDF6E8] dark:bg-[#292013] text-[#9A5E14] dark:text-[#F3C86B] cursor-pointer hover:opacity-90 transition flex items-center justify-center gap-2 leading-tight"
                     >
-                      <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                      <span className="truncate">{pickL(lang, 'Repeat', 'Повторить', '重温')}</span>
+                      <ArrowLeft className="w-4 h-4 shrink-0" />
+                      <div className="flex flex-col items-start">
+                        <span className="text-xs sm:text-sm font-bold">
+                          {pickL(lang, 'Hard', 'Трудно', '困难')}
+                        </span>
+                        <span className="text-[10px] opacity-80 tabular-nums">
+                          {currentAnkiPreviews.hard.intervalLabel}
+                        </span>
+                      </div>
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleGrade(true)}
-                      className="h-full px-2.5 sm:px-4 rounded-xl sm:rounded-2xl bg-[#2D6A4F] dark:bg-[#388663] text-white text-xs sm:text-sm font-bold cursor-pointer hover:opacity-90 transition flex items-center justify-center gap-1.5"
+                      onClick={() => handleAnkiGrade('good')}
+                      className="h-full px-3 rounded-xl bg-[#2D6A4F] dark:bg-[#388663] text-white cursor-pointer hover:opacity-90 transition flex items-center justify-center gap-2 leading-tight shadow-xs"
                     >
-                      <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                      <span className="truncate">{pickL(lang, 'Know (+5 XP)', 'Знаю (+5)', '记住 (+5)')}</span>
+                      <div className="flex flex-col items-end">
+                        <span className="text-xs sm:text-sm font-bold">
+                          {pickL(lang, 'Good', 'Хорошо', '良好')}
+                        </span>
+                        <span className="text-[10px] opacity-85 tabular-nums">
+                          {currentAnkiPreviews.good.intervalLabel}
+                        </span>
+                      </div>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
                     </button>
                   </div>
-                )}
+                ) : null}
               </div>
             </div>
           )}
@@ -3071,14 +3249,14 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                       ? pickL(lang, 'Clear All', 'Очистить всё', '清空全部')
                       : pickL(lang, `Delete "${selectedDeckLabel}"`, `Удалить «${selectedDeckLabel}»`, `删除“${selectedDeckLabel}”`)
                   }
-                  className="btn-secondary text-xs py-2 px-2.5 text-rose-700 dark:text-rose-300 shrink-0"
+                  aria-label={
+                    selectedDeck === 'ALL'
+                      ? pickL(lang, 'Clear All', 'Очистить всё', '清空全部')
+                      : pickL(lang, `Delete "${selectedDeckLabel}"`, `Удалить «${selectedDeckLabel}»`, `删除“${selectedDeckLabel}”`)
+                  }
+                  className="btn-secondary p-2 text-rose-700 dark:text-rose-300 shrink-0"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">
-                    {selectedDeck === 'ALL'
-                      ? pickL(lang, 'Clear All', 'Очистить', '清空')
-                      : pickL(lang, 'Delete', 'Удалить', '删除')}
-                  </span>
+                  <Trash2 className="w-4 h-4" />
                 </button>
               )}
             </div>
@@ -3165,12 +3343,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                   );
                 }
 
+                const cardPct = getCardMemoryState(card).memoryPct;
+                const cardTier = getMemoryTier(cardPct, lang);
+
                 return (
                   <div
                     key={card.id}
-                    className="px-3 py-2.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] flex items-center justify-between gap-3"
+                    className="px-3 py-2.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] flex items-center justify-between gap-2.5"
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-baseline gap-1.5">
                         <span className="font-serif font-bold text-sm">{card.front}</span>
                         <span className="text-[#8D968E]">↔</span>
@@ -3183,11 +3364,24 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
                           </span>
                         )}
                       </div>
-                      {(card.note || card.deckName) && (
-                        <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] mt-0.5 truncate">
-                          {[card.deckName, card.note].filter(Boolean).join(' · ')}
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold tabular-nums shrink-0 ${cardTier.badgeClass}`}
+                        >
+                          {cardPct}%
+                        </span>
+                        <div className="w-16 h-1.5 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden shrink-0">
+                          <div
+                            className="h-full rounded-full"
+                            style={{width: `${cardPct}%`, backgroundColor: cardTier.barColor}}
+                          />
                         </div>
-                      )}
+                        {(card.note || card.deckName) && (
+                          <span className="text-[11px] text-[#6B766C] dark:text-[#98A69C] truncate">
+                            {[card.deckName, card.note].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">

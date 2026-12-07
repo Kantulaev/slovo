@@ -11,7 +11,7 @@ import {
   Volume2,
   Zap,
 } from 'lucide-react';
-import {BibleVerseItem} from '../../types';
+import {BibleVerseItem, CustomFlashcard} from '../../types';
 import {
   gradeAudioClozeAnswer,
   getExpandedHomographChallenges,
@@ -24,16 +24,24 @@ import {
 import {CORE_WORD_PAIRS} from '../../data/seedVerses';
 import {addRussianStress, stripStress} from '../../utils/russianLinguistics';
 import {computeComboBonus, GameDifficulty, getDifficultyParams} from '../../utils/gameLogic';
+import {
+  buildFlashcardWordItems,
+  extractDecoyWordsFromCards,
+  extractSpellableWord,
+} from '../../utils/flashcardGameAdapter';
 import {useApp} from '../../store/AppContext';
+import {pickL} from '../../utils/i18n';
 import {RussianVirtualKeyboard} from '../common/RussianVirtualKeyboard';
 import {playCorrectSound, playGentleWrongSound, playTapSound} from '../../utils/soundEffects';
 import type {MiniGameOutcome} from './MiniGameEngine';
 
 export interface AdvancedGameProps {
   verses: BibleVerseItem[];
+  customCards?: CustomFlashcard[];
   compactInLesson: boolean;
   difficulty: GameDifficulty;
   speak: (txt: string, slow?: boolean) => void;
+  recordWordOutcome?: (cardId: string | undefined, correct: boolean) => void;
   recordGentleMistake: (promptEn: string, expectedAnswer: string, parallelHint: string) => void;
   onComplete: (outcome: MiniGameOutcome) => void;
 }
@@ -49,17 +57,49 @@ function shuffle<T>(arr: T[]): T[] {
 
 // ==================== 11. VERB ASPECT DUEL (СВ ⚡ vs НСВ 🌊) ====================
 export const AspectDuelGame: React.FC<AdvancedGameProps> = ({
+  customCards = [],
   compactInLesson,
   difficulty,
   speak,
+  recordWordOutcome,
   recordGentleMistake,
   onComplete,
 }) => {
   const {settings} = useApp();
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
+  const isRu = lang === 'ru';
   const diff = getDifficultyParams(difficulty);
-  const totalRounds = compactInLesson ? 2 : Math.min(diff.roundsPerSession, VERB_ASPECT_CHALLENGES.length);
-  const items = useMemo(() => shuffle(VERB_ASPECT_CHALLENGES).slice(0, totalRounds), [totalRounds]);
+  const useCards = customCards.length > 0;
+  const totalRounds = compactInLesson
+    ? 2
+    : useCards
+      ? diff.roundsPerSession
+      : Math.min(diff.roundsPerSession, VERB_ASPECT_CHALLENGES.length);
+
+  const items = useMemo(() => {
+    if (!useCards) return shuffle(VERB_ASPECT_CHALLENGES).slice(0, totalRounds);
+    const chosen = buildFlashcardWordItems(customCards, totalRounds, lang);
+    return chosen.map((c, idx) => {
+      const decoys = extractDecoyWordsFromCards(customCards, c.ru.toLowerCase(), 1);
+      const fallbackDecoy =
+        CORE_WORD_PAIRS[idx % CORE_WORD_PAIRS.length]?.ru || 'слово';
+      const wrongOpt = decoys[0] || fallbackDecoy;
+      return {
+        id: `fc-asp-${idx}-${c.cardId}`,
+        cardId: c.cardId,
+        verseRef: c.note || pickL(lang, 'Folder Card', 'Карточка папки', '词卡文件夹'),
+        svPair: c.altMeaning || c.meaning,
+        nsvPair: c.note || c.ruDisplay,
+        sentenceWithBlank: `____ — ${c.meaning}`,
+        correctForm: c.ruDisplay,
+        correctAspect: 'SV' as const,
+        options: [c.ruDisplay, addRussianStress(wrongOpt)] as [string, string],
+        enTranslation: c.meaning,
+        whyRu: `${c.ruDisplay} = ${c.meaning}`,
+        whyEn: `${c.ruDisplay} = ${c.meaning}`,
+      };
+    });
+  }, [useCards, customCards, totalRounds, lang]);
 
   const [roundIdx, setRoundIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -67,15 +107,17 @@ export const AspectDuelGame: React.FC<AdvancedGameProps> = ({
   const [streak, setStreak] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
 
-  const cur = items[roundIdx] ?? VERB_ASPECT_CHALLENGES[0];
+  const cur = items[roundIdx] ?? items[0];
   const shuffledOpts = useMemo(() => shuffle([...cur.options]), [cur]);
   const isCorrect = picked === cur.correctForm;
 
   const handlePick = (opt: string) => {
     if (picked) return;
     setPicked(opt);
-    const fullSentence = cur.sentenceWithBlank.replace('____', cur.correctForm);
-    if (opt === cur.correctForm) {
+    const ok = opt === cur.correctForm;
+    recordWordOutcome?.((cur as typeof cur & {cardId?: string}).cardId, ok);
+    const fullSentence = useCards ? cur.correctForm : cur.sentenceWithBlank.replace('____', cur.correctForm);
+    if (ok) {
       playCorrectSound();
       const nextStreak = streak + 1;
       setStreak(nextStreak);
@@ -106,10 +148,10 @@ export const AspectDuelGame: React.FC<AdvancedGameProps> = ({
     <div className="space-y-5">
       <div className="flex items-center justify-between text-xs pb-3 border-b border-[#E7DEC9] dark:border-[#27332C]">
         <span className="font-bold text-[#2D6A4F] dark:text-[#66BA93]">
-          {isRu ? 'Виды глагола · СВ ⚡ vs НСВ 🌊' : 'Verb Aspect Duel · СВ ⚡ vs НСВ 🌊'}
+          {pickL(lang, 'Verb Aspect Duel · СВ ⚡ vs НСВ 🌊', 'Виды глагола · СВ ⚡ vs НСВ 🌊', '动词体对决 · 完成体 ⚡ vs 未完成体 🌊')}
         </span>
         <span className="font-semibold tabular-nums">
-          Round {roundIdx + 1} / {totalRounds} · {score} pts
+          {roundIdx + 1} / {totalRounds} · {score} {pickL(lang, 'pts', 'очк.', '分')}
         </span>
       </div>
 
@@ -118,13 +160,13 @@ export const AspectDuelGame: React.FC<AdvancedGameProps> = ({
         <div className="p-2.5 rounded-xl bg-[#FDF4E2]/70 dark:bg-[#272013] border border-[#E7AD56]/45">
           <div className="font-bold text-[#9A5E14] dark:text-[#F2C16B]">⚡ {cur.svPair}</div>
           <div className="text-[#6B766C] dark:text-[#98A69C]">
-            {isRu ? 'Точечный результат, завершено' : 'Completed single result'}
+            {pickL(lang, 'Completed single result', 'Точечный результат, завершено', '已完成的结果')}
           </div>
         </div>
         <div className="p-2.5 rounded-xl bg-[#EDF5FA]/80 dark:bg-[#15232E] border border-[#B2D3E8]/60 dark:border-[#27465E]">
           <div className="font-bold text-[#256787] dark:text-[#7CC4E8]">🌊 {cur.nsvPair}</div>
           <div className="text-[#6B766C] dark:text-[#98A69C]">
-            {isRu ? 'Длительный процесс или повтор' : 'Ongoing process or habit'}
+            {pickL(lang, 'Ongoing process or habit', 'Длительный процесс или повтор', '持续过程或习惯')}
           </div>
         </div>
       </div>
@@ -167,32 +209,37 @@ export const AspectDuelGame: React.FC<AdvancedGameProps> = ({
         })}
       </div>
 
-      {picked && (
-        <div className="p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div
-              className={`text-xs font-bold ${
-                isCorrect ? 'text-[#2D6A4F] dark:text-[#66BA93]' : 'text-[#C7791C] dark:text-[#E7AD56]'
-              }`}
-            >
-              {isCorrect
-                ? isRu
-                  ? `Верно! (${cur.correctAspect === 'SV' ? 'СВ ⚡' : 'НСВ 🌊'})`
-                  : `Spot on! (${cur.correctAspect === 'SV' ? 'Perfective СВ ⚡' : 'Imperfective НСВ 🌊'})`
-                : isRu
-                ? `Правильно: «${cur.correctForm}»`
-                : `Expected: «${cur.correctForm}»`}
+      <div className="min-h-[84px] flex items-start">
+        {picked && (
+          <div className="w-full p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div
+                className={`text-xs font-bold ${
+                  isCorrect ? 'text-[#2D6A4F] dark:text-[#66BA93]' : 'text-[#C7791C] dark:text-[#E7AD56]'
+                }`}
+              >
+                {isCorrect
+                  ? pickL(
+                      lang,
+                      `Spot on! (${cur.correctAspect === 'SV' ? 'СВ ⚡' : 'НСВ 🌊'})`,
+                      `Верно! (${cur.correctAspect === 'SV' ? 'СВ ⚡' : 'НСВ 🌊'})`,
+                      `回答正确！(${cur.correctAspect === 'SV' ? 'СВ ⚡' : 'НСВ 🌊'})`
+                    )
+                  : `${pickL(lang, 'Expected:', 'Правильно:', '正确答案：')} «${cur.correctForm}»`}
+              </div>
+              <p className="text-xs text-[#4F5B52] dark:text-[#B1BDB4]">
+                {isRu ? cur.whyRu : cur.whyEn}
+              </p>
             </div>
-            <p className="text-xs text-[#4F5B52] dark:text-[#B1BDB4]">
-              {isRu ? cur.whyRu : cur.whyEn}
-            </p>
+            <button type="button" onClick={handleNext} className="btn-primary text-xs py-2 px-4 shrink-0">
+              {roundIdx + 1 < totalRounds
+                ? pickL(lang, 'Next', 'Дальше', '下一题')
+                : pickL(lang, 'Finish', 'Завершить', '完成')}{' '}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <button type="button" onClick={handleNext} className="btn-primary text-xs py-2 px-4 shrink-0">
-            {roundIdx + 1 < totalRounds ? (isRu ? 'Дальше' : 'Next') : isRu ? 'Завершить' : 'Finish'}{' '}
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };
@@ -200,24 +247,48 @@ export const AspectDuelGame: React.FC<AdvancedGameProps> = ({
 // ==================== 12. AUDIO CLOZE DICTATION (Слух + «ё» + Падежи) ====================
 export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
   verses,
+  customCards = [],
   compactInLesson,
   difficulty,
   speak,
+  recordWordOutcome,
   recordGentleMistake,
   onComplete,
 }) => {
   const {settings} = useApp();
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
+  const isRu = lang === 'ru';
   const diff = getDifficultyParams(difficulty);
-  const totalRounds = compactInLesson ? 2 : Math.min(diff.roundsPerSession, 8);
+  const totalRounds = compactInLesson ? 2 : diff.roundsPerSession;
 
   const rounds = useMemo(() => {
     const built: Array<{
+      cardId?: string;
       fullRu: string;
       maskedRu: string;
       targetWord: string;
       en: string;
     }> = [];
+    if (customCards.length > 0) {
+      const items = buildFlashcardWordItems(customCards, totalRounds, settings.uiLang);
+      for (const item of items) {
+        const target = extractSpellableWord(item.ru);
+        if (!target || target.length < 2) continue;
+        const masked =
+          item.ru.split(/\s+/).length >= 2
+            ? item.ru.replace(new RegExp(target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '________')
+            : `«${item.meaning}» → ________`;
+        built.push({
+          cardId: item.cardId,
+          fullRu: item.ruDisplay,
+          maskedRu: masked,
+          targetWord: target,
+          en: item.meaning,
+        });
+      }
+      return built.slice(0, totalRounds);
+    }
+
     for (const v of shuffle(verses)) {
       const candidates = v.ruTokens.filter((t) => stripStress(t.clean).length >= 4);
       if (candidates.length === 0) continue;
@@ -237,7 +308,7 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
       if (built.length >= totalRounds) break;
     }
     return built;
-  }, [verses, totalRounds]);
+  }, [verses, customCards, totalRounds, settings.uiLang]);
 
   const [roundIdx, setRoundIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -265,6 +336,7 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
     if (grade || !input.trim()) return;
     const res = gradeAudioClozeAnswer(input, cur.targetWord);
     setGrade(res);
+    recordWordOutcome?.(cur.cardId, res.isAcceptable);
     if (res.isAcceptable) {
       playCorrectSound();
       const nextStreak = streak + 1;
@@ -294,10 +366,10 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
     <div className="space-y-5">
       <div className="flex items-center justify-between text-xs pb-3 border-b border-[#E7DEC9] dark:border-[#27332C]">
         <span className="font-bold text-[#1E6A7C] dark:text-[#7CC4E8]">
-          {isRu ? 'Диктант по аудио · Орфография + «ё» + Падежи' : 'Audio Cloze · Spelling + «ё» + Cases'}
+          {pickL(lang, 'Audio Cloze · Spelling + Cases', 'Диктант по аудио · Орфография', '听写填空 · 拼写与语法')}
         </span>
         <span className="font-semibold tabular-nums">
-          Round {roundIdx + 1} / {Math.max(1, rounds.length)} · {score} pts
+          {roundIdx + 1} / {Math.max(1, rounds.length)} · {score} {pickL(lang, 'pts', 'очк.', '分')}
         </span>
       </div>
 
@@ -309,10 +381,10 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
             playTapSound();
             speak(cur.fullRu, false);
           }}
-          className="btn-primary text-xs py-2 px-4"
+          className="btn-primary text-xs py-2 px-3.5"
         >
           <Volume2 className="w-4 h-4" />
-          <span>{isRu ? 'Прослушать стих' : 'Listen to Verse'}</span>
+          <span>{pickL(lang, 'Listen', 'Слушать', '朗读')}</span>
         </button>
         <button
           type="button"
@@ -320,9 +392,9 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
             playTapSound();
             speak(cur.fullRu, true);
           }}
-          className="btn-secondary text-xs py-2 px-3.5"
+          className="btn-secondary text-xs py-2 px-3"
         >
-          <span>0.75× {isRu ? 'Медленно' : 'Slow'}</span>
+          <span>0.75× {pickL(lang, 'Slow', 'Медл.', '慢速')}</span>
         </button>
         <button
           type="button"
@@ -332,7 +404,7 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
           }}
           className="btn-ghost text-xs py-2 px-3"
         >
-          <span>{isRu ? 'Только слово' : 'Word Hint'}</span>
+          <span>{pickL(lang, 'Word Hint', 'Слово', '单字提示')}</span>
         </button>
       </div>
 
@@ -351,17 +423,18 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
             value={input}
             disabled={Boolean(grade)}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={
-              isRu
-                ? `Введите слово (${cur.targetWord.length} букв)...`
-                : `Type missing Russian word (${cur.targetWord.length} letters)...`
-            }
+            placeholder={pickL(
+              lang,
+              `Type missing word (${cur.targetWord.length} letters)...`,
+              `Введите слово (${cur.targetWord.length} букв)...`,
+              `输入缺失俄语单词（${cur.targetWord.length} 个字母）...`
+            )}
             className="flex-1 px-4 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] font-serif text-lg"
             autoFocus
           />
           {!grade && (
             <button type="submit" disabled={!input.trim()} className="btn-primary text-xs px-5 disabled:opacity-45">
-              {isRu ? 'Проверить' : 'Check'}
+              {pickL(lang, 'Check', 'Проверить', '检查')}
             </button>
           )}
         </div>
@@ -374,7 +447,11 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
               className="text-xs text-[#6B766C] hover:text-[#2D6A4F] inline-flex items-center gap-1 cursor-pointer"
             >
               <Keyboard className="w-3.5 h-3.5" />
-              <span>{showPad ? (isRu ? 'Скрыть клавиатуру' : 'Hide Cyrillic Pad') : (isRu ? 'Открыть клавиатуру' : 'Show Cyrillic Pad')}</span>
+              <span>
+                {showPad
+                  ? pickL(lang, 'Hide Cyrillic Pad', 'Скрыть клавиатуру', '隐藏俄语键盘')
+                  : pickL(lang, 'Show Cyrillic Pad', 'Открыть клавиатуру', '显示俄语键盘')}
+              </span>
             </button>
             {showPad && (
               <RussianVirtualKeyboard
@@ -386,53 +463,95 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
         )}
       </form>
 
-      {grade && (
-        <div
-          className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-            grade.isAcceptable
-              ? 'bg-[#E9F5EE]/80 dark:bg-[#142A20] border-[#2D6A4F]/45'
-              : 'bg-[#FDF4E2]/80 dark:bg-[#272013] border-[#E7AD56]/55'
-          }`}
-        >
-          <div className="space-y-0.5">
-            <div className="text-xs font-bold">
-              {grade.issueType === 'perfect'
-                ? '✓ '
-                : grade.issueType === 'yo-missing'
-                ? '★ '
-                : grade.issueType === 'case-ending'
-                ? '⚖️ '
-                : '• '}
-              {isRu ? grade.feedbackRu : grade.feedbackEn}
+      <div className="min-h-[84px] flex items-start">
+        {grade && (
+          <div
+            className={`w-full p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              grade.isAcceptable
+                ? 'bg-[#E9F5EE]/80 dark:bg-[#142A20] border-[#2D6A4F]/45'
+                : 'bg-[#FDF4E2]/80 dark:bg-[#272013] border-[#E7AD56]/55'
+            }`}
+          >
+            <div className="space-y-0.5">
+              <div className="text-xs font-bold">
+                {grade.issueType === 'perfect'
+                  ? '✓ '
+                  : grade.issueType === 'yo-missing'
+                  ? '★ '
+                  : grade.issueType === 'case-ending'
+                  ? '⚖️ '
+                  : '• '}
+                {isRu ? grade.feedbackRu : grade.feedbackEn}
+              </div>
+              <div className="text-xs text-[#556157] dark:text-[#A4B2A8]">
+                {pickL(lang, 'Stressed form:', 'Ударение:', '重音标注：')}{' '}
+                <strong className="font-serif text-sm">{addRussianStress(cur.targetWord)}</strong>
+              </div>
             </div>
-            <div className="text-xs text-[#556157] dark:text-[#A4B2A8]">
-              {isRu ? 'Ударение:' : 'Stressed form:'}{' '}
-              <strong className="font-serif text-sm">{addRussianStress(cur.targetWord)}</strong>
-            </div>
+            <button type="button" onClick={handleNext} className="btn-primary text-xs py-2 px-4 shrink-0">
+              {roundIdx + 1 < rounds.length
+                ? pickL(lang, 'Next', 'Дальше', '下一题')
+                : pickL(lang, 'Finish', 'Завершить', '完成')}{' '}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <button type="button" onClick={handleNext} className="btn-primary text-xs py-2 px-4 shrink-0">
-            {roundIdx + 1 < rounds.length ? (isRu ? 'Следующий' : 'Next Verse') : isRu ? 'Завершить' : 'Finish'}{' '}
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };
 
 // ==================== 13. STRONG'S ROOT MATCH (Греческий / Иврит → Русский) ====================
 export const StrongsMatchGame: React.FC<AdvancedGameProps> = ({
+  customCards = [],
   compactInLesson,
   difficulty,
   speak,
+  recordWordOutcome,
   recordGentleMistake,
   onComplete,
 }) => {
   const {settings} = useApp();
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
+  const isRu = lang === 'ru';
   const diff = getDifficultyParams(difficulty);
-  const totalRounds = compactInLesson ? 2 : Math.min(diff.roundsPerSession, STRONGS_ROOT_QUIZ_ITEMS.length);
-  const items = useMemo(() => shuffle(STRONGS_ROOT_QUIZ_ITEMS).slice(0, totalRounds), [totalRounds]);
+  const useCards = customCards.length > 0;
+  const totalRounds = compactInLesson
+    ? 2
+    : useCards
+      ? diff.roundsPerSession
+      : Math.min(diff.roundsPerSession, STRONGS_ROOT_QUIZ_ITEMS.length);
+
+  const items = useMemo(() => {
+    if (!useCards) return shuffle(STRONGS_ROOT_QUIZ_ITEMS).slice(0, totalRounds);
+    const chosen = buildFlashcardWordItems(customCards, totalRounds, lang);
+    return chosen.map((c, idx) => {
+      const decoys = extractDecoyWordsFromCards(customCards, c.ru.toLowerCase(), 2).map((w) =>
+        addRussianStress(w)
+      );
+      while (decoys.length < 2) {
+        const extra = addRussianStress(
+          CORE_WORD_PAIRS[(idx + decoys.length) % CORE_WORD_PAIRS.length]?.ru || 'слово'
+        );
+        if (extra !== c.ruDisplay && !decoys.includes(extra)) decoys.push(extra);
+        else break;
+      }
+      return {
+        id: `fc-str-${idx}-${c.cardId}`,
+        cardId: c.cardId,
+        strongs: `#${idx + 1}`,
+        language: pickL(lang, 'Flashcard', 'Карточка', '词卡') as string,
+        original: c.meaning,
+        translit: c.note || '',
+        correctRu: c.ruDisplay,
+        optionsRu: shuffle([c.ruDisplay, ...decoys.slice(0, 2)]),
+        verseSnippetEn: c.altMeaning || '',
+        verseRef: pickL(lang, 'Selected Folder', 'Выбранная папка', '所选文件夹'),
+        insightRu: `${c.ruDisplay} — ${c.meaning}`,
+        insightEn: `${c.ruDisplay} — ${c.meaning}`,
+      };
+    });
+  }, [useCards, customCards, totalRounds, lang]);
 
   const [roundIdx, setRoundIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -440,13 +559,15 @@ export const StrongsMatchGame: React.FC<AdvancedGameProps> = ({
   const [streak, setStreak] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
 
-  const cur = items[roundIdx] ?? STRONGS_ROOT_QUIZ_ITEMS[0];
+  const cur = items[roundIdx] ?? items[0];
   const opts = useMemo(() => shuffle([...cur.optionsRu]), [cur]);
 
   const handlePick = (opt: string) => {
     if (picked) return;
     setPicked(opt);
-    if (opt === cur.correctRu) {
+    const ok = opt === cur.correctRu;
+    recordWordOutcome?.((cur as typeof cur & {cardId?: string}).cardId, ok);
+    if (ok) {
       playCorrectSound();
       const nextStreak = streak + 1;
       setStreak(nextStreak);
@@ -477,10 +598,10 @@ export const StrongsMatchGame: React.FC<AdvancedGameProps> = ({
     <div className="space-y-5 text-center">
       <div className="flex items-center justify-between text-xs pb-3 border-b border-[#E7DEC9] dark:border-[#27332C]">
         <span className="font-bold text-[#9A5E14] dark:text-[#F2C16B]">
-          {isRu ? 'Корень Стронга → Русский перевод' : 'Strong’s Root → Russian Translation'}
+          {pickL(lang, 'Strong’s Root → Russian', 'Корень Стронга → Русский', '原文字根 → 俄语')}
         </span>
         <span className="font-semibold tabular-nums">
-          Round {roundIdx + 1} / {totalRounds} · {score} pts
+          {roundIdx + 1} / {totalRounds} · {score} {pickL(lang, 'pts', 'очк.', '分')}
         </span>
       </div>
 
@@ -489,7 +610,7 @@ export const StrongsMatchGame: React.FC<AdvancedGameProps> = ({
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFFDF8]/90 dark:bg-[#19221D] border border-[#E7DEC9] dark:border-[#2C3A32] text-xs font-mono font-bold text-[#9A5E14] dark:text-[#F2C16B]">
           <Sparkles className="w-3.5 h-3.5" />
           <span>
-            Strong’s {cur.strongs} · {cur.language}
+            {cur.strongs} · {cur.language}
           </span>
         </div>
         <div
@@ -500,7 +621,8 @@ export const StrongsMatchGame: React.FC<AdvancedGameProps> = ({
         </div>
         <div className="text-sm italic text-[#6B766C] dark:text-[#98A69C]">{cur.translit}</div>
         <p className="text-xs sm:text-sm text-[#3F4A41] dark:text-[#D1DACF] pt-2 max-w-md mx-auto">
-          «{cur.verseSnippetEn}» — <span className="text-[#7A857C]">{cur.verseRef}</span>
+          {cur.verseSnippetEn ? `«${cur.verseSnippetEn}» — ` : ''}
+          <span className="text-[#7A857C]">{cur.verseRef}</span>
         </p>
       </div>
 
@@ -527,35 +649,65 @@ export const StrongsMatchGame: React.FC<AdvancedGameProps> = ({
         })}
       </div>
 
-      {picked && (
-        <div className="p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
-          <div className="space-y-0.5">
-            <div className="text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
-              {cur.original} → {cur.correctRu}
+      <div className="min-h-[84px] flex items-start">
+        {picked && (
+          <div className="w-full p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
+            <div className="space-y-0.5">
+              <div className="text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+                {cur.original} → {cur.correctRu}
+              </div>
+              <p className="text-xs text-[#4F5B52] dark:text-[#B1BDB4]">
+                {isRu ? cur.insightRu : cur.insightEn}
+              </p>
             </div>
-            <p className="text-xs text-[#4F5B52] dark:text-[#B1BDB4]">
-              {isRu ? cur.insightRu : cur.insightEn}
-            </p>
+            <button type="button" onClick={handleNext} className="btn-primary text-xs py-2 px-4 shrink-0">
+              {roundIdx + 1 < totalRounds
+                ? pickL(lang, 'Next', 'Дальше', '下一题')
+                : pickL(lang, 'Finish', 'Завершить', '完成')}{' '}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <button type="button" onClick={handleNext} className="btn-primary text-xs py-2 px-4 shrink-0">
-            {roundIdx + 1 < totalRounds ? (isRu ? 'Следующий корень' : 'Next Root') : isRu ? 'Завершить' : 'Finish'}{' '}
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };
 
 // ==================== 14. 60-SECOND BLITZ (Блиц на 60 секунд · ×4 комбо) ====================
 interface QuickQuestion {
+  cardId?: string;
   prompt: string;
   sub: string;
   correct: string;
   options: string[];
 }
 
-function buildBlitzDeck(): QuickQuestion[] {
+function buildBlitzDeck(customCards: CustomFlashcard[], uiLang: 'en' | 'ru' | 'zh'): QuickQuestion[] {
+  if (customCards.length > 0) {
+    const items = buildFlashcardWordItems(
+      customCards,
+      Math.max(24, customCards.length),
+      uiLang
+    );
+    const qs: QuickQuestion[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const otherItems = shuffle(items.filter((x) => x.cardId !== item.cardId));
+      const distractors = otherItems.slice(0, 2).map((x) => x.meaning);
+      while (distractors.length < 2) {
+        distractors.push(CORE_WORD_PAIRS[(i + distractors.length) % CORE_WORD_PAIRS.length].en);
+      }
+      qs.push({
+        cardId: item.cardId,
+        prompt: item.ruDisplay,
+        sub: pickL(uiLang, 'Pick translation', 'Выберите значение', '选择释义'),
+        correct: item.meaning,
+        options: shuffle([item.meaning, ...distractors]),
+      });
+    }
+    return shuffle(qs);
+  }
+
   const qs: QuickQuestion[] = [];
   for (const p of shuffle(CORE_WORD_PAIRS)) {
     const distractors = shuffle(CORE_WORD_PAIRS.filter((x) => x.ru !== p.ru))
@@ -563,7 +715,7 @@ function buildBlitzDeck(): QuickQuestion[] {
       .map((x) => x.en);
     qs.push({
       prompt: addRussianStress(p.ru),
-      sub: 'Translate to English',
+      sub: pickL(uiLang, 'Translate', 'Перевод', '翻译'),
       correct: p.en,
       options: shuffle([p.en, ...distractors]),
     });
@@ -571,7 +723,7 @@ function buildBlitzDeck(): QuickQuestion[] {
   for (const h of shuffle(getExpandedHomographChallenges())) {
     qs.push({
       prompt: h.sentenceRu.replace(h.targetStressed, h.baseWord.toUpperCase()),
-      sub: `Stress for: ${h.targetMeaningEn}`,
+      sub: `${pickL(uiLang, 'Stress for:', 'Ударение для:', '选择重音：')} ${h.targetMeaningEn}`,
       correct: h.targetStressed,
       options: shuffle([h.targetStressed, h.contrastStressed]),
     });
@@ -579,10 +731,18 @@ function buildBlitzDeck(): QuickQuestion[] {
   return shuffle(qs);
 }
 
-export const Blitz60Game: React.FC<AdvancedGameProps> = ({speak, onComplete}) => {
+export const Blitz60Game: React.FC<AdvancedGameProps> = ({
+  customCards = [],
+  speak,
+  recordWordOutcome,
+  onComplete,
+}) => {
   const {settings} = useApp();
-  const isRu = settings.uiLang === 'ru';
-  const deck = useMemo(() => buildBlitzDeck(), []);
+  const lang = settings.uiLang;
+  const deck = useMemo(
+    () => buildBlitzDeck(customCards, lang),
+    [customCards, lang]
+  );
 
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [idx, setIdx] = useState(0);
@@ -610,7 +770,9 @@ export const Blitz60Game: React.FC<AdvancedGameProps> = ({speak, onComplete}) =>
 
   const handlePick = (opt: string) => {
     setAnswered((a) => a + 1);
-    if (opt === cur.correct) {
+    const ok = opt === cur.correct;
+    recordWordOutcome?.(cur.cardId, ok);
+    if (ok) {
       playCorrectSound();
       const nextStreak = streak + 1;
       const mult = nextStreak >= 9 ? 4 : nextStreak >= 5 ? 3 : nextStreak >= 2 ? 2 : 1;
@@ -636,7 +798,7 @@ export const Blitz60Game: React.FC<AdvancedGameProps> = ({speak, onComplete}) =>
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E7DEC9] dark:border-[#27332C]">
         <div className="flex items-center gap-2 font-bold text-sm text-[#C95A2B]">
           <Timer className="w-4 h-4" />
-          <span className="tabular-nums text-lg">{secondsLeft}s</span>
+          <span className="tabular-nums text-lg">{secondsLeft}{pickL(lang, 's', 'с', '秒')}</span>
         </div>
 
         <div className="flex items-center gap-3">
@@ -649,7 +811,7 @@ export const Blitz60Game: React.FC<AdvancedGameProps> = ({speak, onComplete}) =>
           >
             <Zap className="w-3 h-3 inline mr-0.5" />×{multiplier}
           </span>
-          <span className="font-bold text-sm tabular-nums">{score} pts</span>
+          <span className="font-bold text-sm tabular-nums">{score} {pickL(lang, 'pts', 'очк.', '分')}</span>
         </div>
       </div>
 
@@ -692,10 +854,10 @@ export const Blitz60Game: React.FC<AdvancedGameProps> = ({speak, onComplete}) =>
 
       <div className="text-xs text-[#6B766C] dark:text-[#98A69C] flex items-center justify-center gap-3">
         <span>
-          <Flame className="w-3.5 h-3.5 inline text-[#D98A2B]" /> {isRu ? 'Серия:' : 'Streak:'} <strong>{streak}</strong>
+          <Flame className="w-3.5 h-3.5 inline text-[#D98A2B]" /> {pickL(lang, 'Streak:', 'Серия:', '连胜：')} <strong>{streak}</strong>
         </span>
         <span>
-          {isRu ? 'Верно:' : 'Correct:'} <strong>{correct}</strong> / {answered}
+          {pickL(lang, 'Correct:', 'Верно:', '正确：')} <strong>{correct}</strong> / {answered}
         </span>
       </div>
     </div>
@@ -703,7 +865,10 @@ export const Blitz60Game: React.FC<AdvancedGameProps> = ({speak, onComplete}) =>
 };
 
 // ==================== 15. SURVIVAL MODE (3 ЖИЗНИ · Бесконечный вызов) ====================
-function buildSurvivalDeck(): QuickQuestion[] {
+function buildSurvivalDeck(customCards: CustomFlashcard[], uiLang: 'en' | 'ru' | 'zh'): QuickQuestion[] {
+  if (customCards.length > 0) {
+    return buildBlitzDeck(customCards, uiLang);
+  }
   const list: QuickQuestion[] = [];
   for (const h of shuffle(getExpandedHomographChallenges())) {
     list.push({
@@ -732,10 +897,17 @@ function buildSurvivalDeck(): QuickQuestion[] {
   return shuffle(list);
 }
 
-export const Survival3Game: React.FC<AdvancedGameProps> = ({onComplete}) => {
+export const Survival3Game: React.FC<AdvancedGameProps> = ({
+  customCards = [],
+  recordWordOutcome,
+  onComplete,
+}) => {
   const {settings} = useApp();
-  const isRu = settings.uiLang === 'ru';
-  const deck = useMemo(() => buildSurvivalDeck(), []);
+  const lang = settings.uiLang;
+  const deck = useMemo(
+    () => buildSurvivalDeck(customCards, lang),
+    [customCards, lang]
+  );
 
   const [lives, setLives] = useState(3);
   const [idx, setIdx] = useState(0);
@@ -761,16 +933,17 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({onComplete}) => {
 
   const handlePick = (opt: string) => {
     setHiddenOpts([]);
-    if (opt === cur.correct) {
+    const ok = opt === cur.correct;
+    recordWordOutcome?.(cur.cardId, ok);
+    if (ok) {
       playCorrectSound();
       const nextStreak = streak + 1;
       setStreak(nextStreak);
       setCorrect((c) => c + 1);
       setScore((s) => s + 20 * stage + (nextStreak >= 3 ? 10 : 0));
-      // Every 5 streak restores 1 heart up to 3!
       if (nextStreak > 0 && nextStreak % 5 === 0 && lives < 3) {
         setLives((l) => Math.min(3, l + 1));
-        setLastFeedback(isRu ? 'Серия 5×! Восстановлено +1 сердце!' : '5× Streak! +1 Heart Restored!');
+        setLastFeedback(pickL(lang, '5× Streak! +1 Heart Restored!', 'Серия 5×! +1 сердце!', '5连胜！恢复1颗心！'));
       } else {
         setLastFeedback(null);
       }
@@ -780,7 +953,7 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({onComplete}) => {
       const nextLives = lives - 1;
       setLives(nextLives);
       setStreak(0);
-      setLastFeedback(isRu ? `Верный ответ: ${cur.correct}` : `Correct answer: ${cur.correct}`);
+      setLastFeedback(`${pickL(lang, 'Correct:', 'Верно:', '正确答案：')} ${cur.correct}`);
       if (nextLives <= 0) {
         onComplete({
           score: Math.max(score, 20),
@@ -807,7 +980,7 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({onComplete}) => {
           ))}
           <span className="ml-2 text-xs font-bold text-[#7D3C5C] dark:text-[#E2A3C0]">
             <Shield className="w-3.5 h-3.5 inline mr-0.5" />
-            {isRu ? `Волна ${stage}` : `Stage ${stage}`}
+            {pickL(lang, `Stage ${stage}`, `Волна ${stage}`, `第 ${stage} 关`)}
           </span>
         </div>
 
@@ -823,7 +996,7 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({onComplete}) => {
             </button>
           )}
           <span className="text-[#2D6A4F] dark:text-[#66BA93]">{correct} ✓</span>
-          <span>{score} pts</span>
+          <span>{score} {pickL(lang, 'pts', 'очк.', '分')}</span>
           <button
             type="button"
             onClick={() =>
@@ -835,16 +1008,18 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({onComplete}) => {
             }
             className="btn-ghost text-[11px] py-1 px-2"
           >
-            <CheckCircle2 className="w-3.5 h-3.5" /> {isRu ? 'Забрать счёт' : 'Bank Score'}
+            <CheckCircle2 className="w-3.5 h-3.5" /> {pickL(lang, 'Finish', 'Забрать', '结算')}
           </button>
         </div>
       </div>
 
-      {lastFeedback && (
-        <div className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-xs font-semibold text-rose-700 dark:text-rose-300">
-          {lastFeedback}
-        </div>
-      )}
+      <div className="min-h-[34px] flex items-center justify-center">
+        {lastFeedback && (
+          <div className="w-full px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-xs font-semibold text-rose-700 dark:text-rose-300">
+            {lastFeedback}
+          </div>
+        )}
+      </div>
 
       <div className="p-6 rounded-3xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-2">
         <div className="text-xs font-semibold text-[#7A857C]">{cur.sub}</div>
@@ -871,16 +1046,57 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({onComplete}) => {
 
 // ==================== 16. CASE ARCHITECT (Russian 6-Case Forge) ====================
 export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
+  customCards = [],
   compactInLesson,
   difficulty,
   speak,
+  recordWordOutcome,
   recordGentleMistake,
   onComplete,
 }) => {
   const {settings} = useApp();
-  const isRu = settings.uiLang === 'ru';
-  const totalRounds = compactInLesson ? 2 : difficulty === 'scholar' ? 7 : 5;
-  const rounds = useMemo(() => shuffle(CASE_ARCHITECT_CHALLENGES).slice(0, totalRounds), [totalRounds]);
+  const lang = settings.uiLang;
+  const isRu = lang === 'ru';
+  const diff = getDifficultyParams(difficulty);
+  const useCards = customCards.length > 0;
+  const totalRounds = compactInLesson
+    ? 2
+    : useCards
+      ? diff.roundsPerSession
+      : Math.min(diff.roundsPerSession, CASE_ARCHITECT_CHALLENGES.length);
+
+  const rounds = useMemo(() => {
+    if (!useCards) return shuffle(CASE_ARCHITECT_CHALLENGES).slice(0, totalRounds);
+    const chosen = buildFlashcardWordItems(customCards, totalRounds, lang);
+    return chosen.map((c, i) => {
+      const decoys = extractDecoyWordsFromCards(customCards, c.ru.toLowerCase(), 3).map((w) =>
+        addRussianStress(w)
+      );
+      while (decoys.length < 3) {
+        const extra = addRussianStress(
+          CORE_WORD_PAIRS[(i + decoys.length) % CORE_WORD_PAIRS.length]?.ru || 'слово'
+        );
+        if (extra !== c.ruDisplay && !decoys.includes(extra)) decoys.push(extra);
+        else break;
+      }
+      return {
+        id: `fc-case-${i}-${c.cardId}`,
+        cardId: c.cardId,
+        caseNameRu: pickL(lang, 'Folder Word', 'Слово из папки', '词卡单词'),
+        caseNameEn: pickL(lang, 'Folder Word', 'Слово из папки', '词卡单词'),
+        questionRu: pickL(lang, 'Pick matching word', 'Подберите слово', '选择对应单词'),
+        verseRef: c.note || '',
+        lemmaRu: c.meaning,
+        lemmaEn: c.altMeaning || c.meaning,
+        sentenceWithBlank: `____ — ${c.meaning}`,
+        correctForm: c.ruDisplay,
+        options: shuffle([c.ruDisplay, ...decoys.slice(0, 3)]),
+        enTranslation: c.meaning,
+        clueRu: `${c.ruDisplay} = ${c.meaning}`,
+        clueEn: `${c.ruDisplay} = ${c.meaning}`,
+      };
+    });
+  }, [useCards, customCards, totalRounds, lang]);
 
   const [idx, setIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -904,7 +1120,8 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
     if (picked) return;
     setPicked(opt);
     const ok = opt === cur.correctForm;
-    const fullSentence = cur.sentenceWithBlank.replace('____', cur.correctForm);
+    recordWordOutcome?.((cur as typeof cur & {cardId?: string}).cardId, ok);
+    const fullSentence = useCards ? cur.correctForm : cur.sentenceWithBlank.replace('____', cur.correctForm);
     speak(fullSentence);
     if (ok) {
       playCorrectSound();
@@ -940,7 +1157,7 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2.5 border-b border-[#E7DEC9] dark:border-[#27332C]">
         <div className="flex items-center gap-2 font-bold text-[#0E7490] dark:text-[#38BDF8]">
           <Sparkles className="w-4 h-4" />
-          <span>{isRu ? 'Зодчий Падежей · 6 Падежей' : 'Case Architect · Russian 6-Case Forge'}</span>
+          <span>{pickL(lang, 'Case Architect · 6 Cases', 'Зодчий Падежей · 6 Падежей', '格位工匠 · 俄语六格')}</span>
         </div>
         <div className="flex items-center gap-3 font-semibold tabular-nums">
           <span>
@@ -951,7 +1168,7 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
               <Flame className="w-3.5 h-3.5 inline" /> {streak}×
             </span>
           )}
-          <span className="text-[#2D6A4F] dark:text-[#66BA93]">{score} pts</span>
+          <span className="text-[#2D6A4F] dark:text-[#66BA93]">{score} {pickL(lang, 'pts', 'очк.', '分')}</span>
         </div>
       </div>
 
@@ -964,14 +1181,14 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
             </span>
             <span aria-hidden="true">·</span>
             <span className="font-semibold text-[#9A5E14] dark:text-[#F2C16B]">
-              {isRu ? `Вопрос: ${cur.questionRu}` : `Question: ${cur.questionRu}`}
+              {pickL(lang, 'Prompt:', 'Вопрос:', '提示：')} {cur.questionRu}
             </span>
           </div>
           <span className="text-xs font-mono text-[#6B766C] dark:text-[#98A69C]">{cur.verseRef}</span>
         </div>
 
         <div className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-          {isRu ? 'Начальная форма (лемма): ' : 'Dictionary Lemma: '}
+          {pickL(lang, 'Base / Lemma: ', 'Начальная форма: ', '词元：')}
           <strong className="text-[#222B24] dark:text-[#F4EFE6]">
             {cur.lemmaRu} ({cur.lemmaEn})
           </strong>
@@ -1004,7 +1221,7 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
               className="btn-secondary text-xs py-1 px-2.5"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#C7791C]" />
-              <span>{isRu ? 'Подсказка падежа' : 'Grammar Blueprint'}</span>
+              <span>{pickL(lang, 'Hint', 'Подсказка', '提示')}</span>
             </button>
             <button
               type="button"
@@ -1020,7 +1237,7 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
               className="btn-secondary text-xs py-1 px-2.5"
             >
               <Volume2 className="w-3.5 h-3.5 text-[#2D6A4F]" />
-              <span>{isRu ? 'Прослушать 0.7×' : 'Audio Clue 0.7×'}</span>
+              <span>0.7×</span>
             </button>
           </div>
         )}
@@ -1062,41 +1279,70 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
         })}
       </div>
 
-      {picked && (
-        <div className="p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1 text-xs flex-1 min-w-[200px]">
-            <div className="font-bold text-sm text-[#2D6A4F] dark:text-[#66BA93]">
-              {picked === cur.correctForm
-                ? isRu
-                  ? 'Точно в цель! Падежная форма собрана верно.'
-                  : 'Spot on! Case ending forged accurately.'
-                : isRu
-                ? `Правильная форма: «${cur.correctForm}»`
-                : `Correct form: «${cur.correctForm}»`}
+      <div className="min-h-[84px] flex items-start">
+        {picked && (
+          <div className="w-full p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1 text-xs flex-1 min-w-[200px]">
+              <div className="font-bold text-sm text-[#2D6A4F] dark:text-[#66BA93]">
+                {picked === cur.correctForm
+                  ? pickL(lang, 'Spot on!', 'Точно в цель!', '回答正确！')
+                  : `${pickL(lang, 'Correct:', 'Верно:', '正确答案：')} «${cur.correctForm}»`}
+              </div>
+              <p className="text-[#4F5B52] dark:text-[#B1BDB4]">{isRu ? cur.clueRu : cur.clueEn}</p>
             </div>
-            <p className="text-[#4F5B52] dark:text-[#B1BDB4]">{isRu ? cur.clueRu : cur.clueEn}</p>
+            <button type="button" onClick={nextRound} className="btn-primary text-xs py-2 px-4">
+              <span>
+                {idx + 1 >= rounds.length
+                  ? pickL(lang, 'Finish', 'Завершить', '完成')
+                  : pickL(lang, 'Next', 'Дальше', '下一题')}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <button type="button" onClick={nextRound} className="btn-primary text-xs py-2 px-4">
-            <span>{idx + 1 >= rounds.length ? (isRu ? 'Завершить' : 'Finish') : isRu ? 'Далее' : 'Next'}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };
 
 // ==================== 17. BIBLICAL CHRONICLE TIMELINE (Story Ordering) ====================
 export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
+  customCards = [],
   compactInLesson,
   speak,
+  recordWordOutcome,
   recordGentleMistake,
   onComplete,
 }) => {
   const {settings} = useApp();
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
+  const isRu = lang === 'ru';
+  const useCards = customCards.length > 0;
   const totalRounds = compactInLesson ? 1 : 3;
-  const rounds = useMemo(() => shuffle(CHRONICLE_TIMELINE_CHALLENGES).slice(0, totalRounds), [totalRounds]);
+  const rounds = useMemo(() => {
+    if (!useCards) return shuffle(CHRONICLE_TIMELINE_CHALLENGES).slice(0, totalRounds);
+    const chosen = buildFlashcardWordItems(customCards, totalRounds * 4, lang);
+    const built = [];
+    for (let r = 0; r < totalRounds; r++) {
+      const slice = chosen.slice(r * 4, r * 4 + 4);
+      if (slice.length === 0) break;
+      const clueChain = slice.map((s, i) => `${i + 1}. ${s.meaning}`).join(' → ');
+      built.push({
+        id: `fc-tl-${r}`,
+        themeRu: `${pickL(lang, 'Order meanings:', 'Соберите по порядку:', '按顺序排列释义：')} ${clueChain}`,
+        themeEn: `${pickL(lang, 'Order meanings:', 'Соберите по порядку:', '按顺序排列释义：')} ${clueChain}`,
+        events: slice.map((s, i) => ({
+          order: i + 1,
+          cardId: s.cardId,
+          titleRu: s.meaning,
+          titleEn: s.meaning,
+          ref: `#${i + 1}`,
+          snippetRu: s.ruDisplay,
+        })),
+      });
+    }
+    return built.length > 0 ? built : shuffle(CHRONICLE_TIMELINE_CHALLENGES).slice(0, totalRounds);
+  }, [useCards, customCards, totalRounds, lang]);
 
   const [idx, setIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -1116,9 +1362,11 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
   const handleSelectEvent = (ev: (typeof cur.events)[0]) => {
     if (status !== 'playing') return;
     const expectedOrder = placed.length + 1;
+    const evCardId = (ev as typeof ev & {cardId?: string}).cardId;
     if (ev.order === expectedOrder) {
       playCorrectSound();
       speak(ev.snippetRu);
+      recordWordOutcome?.(evCardId, true);
       const nextPlaced = [...placed, ev];
       const nextAvail = available.filter((x) => x.order !== ev.order);
       setPlaced(nextPlaced);
@@ -1130,6 +1378,7 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
       }
     } else {
       playGentleWrongSound();
+      recordWordOutcome?.(evCardId, false);
       setStatus('wrong');
       recordGentleMistake(
         isRu ? cur.themeRu : cur.themeEn,
@@ -1168,20 +1417,23 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2.5 border-b border-[#E7DEC9] dark:border-[#27332C]">
         <div className="font-bold text-[#B45309] dark:text-[#F59E0B]">
-          {isRu ? `Лента Времён · ${cur.themeRu}` : `Biblical Chronicle · ${cur.themeEn}`}
+          {pickL(lang, 'Chronicle', 'Лента Времён', '顺序拼图')} · {isRu ? cur.themeRu : cur.themeEn}
         </div>
         <div className="flex items-center gap-3 font-semibold tabular-nums">
           <span>
             {idx + 1} / {rounds.length}
           </span>
-          <span className="text-[#2D6A4F] dark:text-[#66BA93]">{score} pts</span>
+          <span className="text-[#2D6A4F] dark:text-[#66BA93]">{score} {pickL(lang, 'pts', 'очк.', '分')}</span>
         </div>
       </div>
 
       <p className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-        {isRu
-          ? 'Нажимайте на карточки событий в хронологическом порядке (от 1-го к 4-му):'
-          : 'Tap the Biblical events in true chronological sequence (from 1st to 4th):'}
+        {pickL(
+          lang,
+          'Tap the cards in exact sequence (1st to 4th):',
+          'Нажимайте на карточки в верном порядке (от 1-й к 4-й):',
+          '请按正确顺序依次点击卡片（第1到第4）：'
+        )}
       </p>
 
       {/* Placed Timeline Track */}
@@ -1216,9 +1468,12 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
 
       {status === 'wrong' && (
         <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-300 dark:border-rose-800 text-xs font-semibold text-rose-700 dark:text-rose-300">
-          {isRu
-            ? 'Это событие произошло позже! Попробуйте выбрать более раннее событие.'
-            : 'That event happened later! Pick the earlier event in the sequence.'}
+          {pickL(
+            lang,
+            'That belongs later! Pick the earlier one.',
+            'Этот пункт идёт позже! Выберите более ранний.',
+            '这个顺序靠后！请选择更靠前的一项。'
+          )}
         </div>
       )}
 
@@ -1234,7 +1489,7 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-sm text-[#222B24] dark:text-[#F4EFE6]">
-                  {isRu ? ev.titleRu : `${ev.titleRu} · ${ev.titleEn}`}
+                  {isRu || useCards ? ev.titleRu : `${ev.titleRu} · ${ev.titleEn}`}
                 </span>
                 <span className="text-[11px] font-mono text-[#8A7D65]">{ev.ref}</span>
               </div>
@@ -1244,7 +1499,7 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
           <div className="flex justify-end pt-1">
             <button type="button" onClick={handleRevealNext} className="btn-secondary text-xs py-1.5 px-3">
               <Sparkles className="w-3.5 h-3.5 text-[#C7791C]" />
-              <span>{isRu ? 'Подсказать следующий шаг' : 'Reveal Next Step'}</span>
+              <span>{pickL(lang, 'Reveal Next Step', 'Подсказать шаг', '提示下一步')}</span>
             </button>
           </div>
         </div>
@@ -1253,12 +1508,19 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
       {status === 'won' && (
         <div className="p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
-            {isRu
-              ? 'Хроника восстановлена! Все 4 события выстроены в верном порядке.'
-              : 'Chronicle complete! All 4 Biblical milestones ordered accurately.'}
+            {pickL(
+              lang,
+              'Sequence complete! Ordered accurately.',
+              'Готово! Все шаги выстроены в верном порядке.',
+              '太棒了！全部按正确顺序排列！'
+            )}
           </div>
           <button type="button" onClick={nextRound} className="btn-primary text-xs py-2 px-4">
-            <span>{idx + 1 >= rounds.length ? (isRu ? 'Завершить' : 'Finish') : isRu ? 'Следующая эпоха' : 'Next Era'}</span>
+            <span>
+              {idx + 1 >= rounds.length
+                ? pickL(lang, 'Finish', 'Завершить', '完成')
+                : pickL(lang, 'Next', 'Дальше', '下一题')}
+            </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -1269,15 +1531,66 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
 
 // ==================== 18. PARABLE & WISDOM MATCH (Metaphor Decoder) ====================
 export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
+  customCards = [],
   compactInLesson,
+  difficulty,
   speak,
+  recordWordOutcome,
   recordGentleMistake,
   onComplete,
 }) => {
   const {settings} = useApp();
-  const isRu = settings.uiLang === 'ru';
-  const totalRounds = compactInLesson ? 2 : 5;
-  const rounds = useMemo(() => shuffle(PARABLE_RIDDLE_CHALLENGES).slice(0, totalRounds), [totalRounds]);
+  const lang = settings.uiLang;
+  const isRu = lang === 'ru';
+  const diff = getDifficultyParams(difficulty);
+  const useCards = customCards.length > 0;
+  const totalRounds = compactInLesson
+    ? 2
+    : useCards
+      ? diff.roundsPerSession
+      : Math.min(diff.roundsPerSession, PARABLE_RIDDLE_CHALLENGES.length);
+
+  const rounds = useMemo(() => {
+    if (!useCards) return shuffle(PARABLE_RIDDLE_CHALLENGES).slice(0, totalRounds);
+    const chosen = buildFlashcardWordItems(customCards, totalRounds, lang);
+    return chosen.map((c, idx) => {
+      const others = shuffle(chosen.filter((x) => x.cardId !== c.cardId))
+        .slice(0, 2)
+        .map((x) => x.meaning);
+      while (others.length < 2) {
+        const fallback = CORE_WORD_PAIRS[(idx + others.length) % CORE_WORD_PAIRS.length]?.en || 'word';
+        if (fallback !== c.meaning && !others.includes(fallback)) others.push(fallback);
+        else break;
+      }
+      const opts = shuffle([c.meaning, ...others]);
+      return {
+        id: `fc-par-${idx}-${c.cardId}`,
+        cardId: c.cardId,
+        metaphorRu: c.ruDisplay,
+        metaphorEn: c.note || '',
+        riddleRu: pickL(
+          lang,
+          'Pick the exact meaning for this flashcard:',
+          'Выберите точный смысл этого слова из папки:',
+          '请为该词卡选择准确释义：'
+        ),
+        riddleEn: pickL(
+          lang,
+          'Pick the exact meaning for this flashcard:',
+          'Выберите точный смысл этого слова из папки:',
+          '请为该词卡选择准确释义：'
+        ),
+        verseQuoteRu: c.ruDisplay,
+        verseRef: c.altMeaning || pickL(lang, 'Flashcard', 'Карточка', '词卡'),
+        correctMeaningRu: c.meaning,
+        correctMeaningEn: c.meaning,
+        optionsRu: opts,
+        optionsEn: opts,
+        clueRu: c.note || c.altMeaning || c.ruDisplay,
+        clueEn: c.note || c.altMeaning || c.ruDisplay,
+      };
+    });
+  }, [useCards, customCards, totalRounds, lang]);
 
   const [idx, setIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -1294,7 +1607,9 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
     if (picked) return;
     setPicked(opt);
     speak(cur.verseQuoteRu);
-    if (opt === correctOpt) {
+    const ok = opt === correctOpt;
+    recordWordOutcome?.((cur as typeof cur & {cardId?: string}).cardId, ok);
+    if (ok) {
       playCorrectSound();
       setCorrectCount((c) => c + 1);
       setScore((s) => s + (showClue ? 20 : 28));
@@ -1323,13 +1638,13 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2.5 border-b border-[#E7DEC9] dark:border-[#27332C]">
         <div className="font-bold text-purple-700 dark:text-purple-400">
-          {isRu ? 'Тайна Притчи · Библейские образы' : 'Parable & Wisdom Match · Metaphor Decoder'}
+          {pickL(lang, 'Meaning Decoder', 'Тайна Слова', '词义解码')}
         </div>
         <div className="flex items-center gap-3 font-semibold tabular-nums">
           <span>
             {idx + 1} / {rounds.length}
           </span>
-          <span className="text-[#2D6A4F] dark:text-[#66BA93]">{score} pts</span>
+          <span className="text-[#2D6A4F] dark:text-[#66BA93]">{score} {pickL(lang, 'pts', 'очк.', '分')}</span>
         </div>
       </div>
 
@@ -1339,7 +1654,7 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
             <span className="font-serif text-2xl font-bold text-[#2D6A4F] dark:text-[#66BA93]">
               {cur.metaphorRu}
             </span>
-            {!isRu && (
+            {!isRu && cur.metaphorEn && (
               <span className="ml-2 text-xs font-semibold text-[#6B766C] dark:text-[#98A69C]">
                 {cur.metaphorEn}
               </span>
@@ -1351,7 +1666,7 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
             className="btn-secondary text-xs py-1 px-2.5"
           >
             <Volume2 className="w-3.5 h-3.5 text-[#2D6A4F]" />
-            <span>{isRu ? 'Слушать стих' : 'Listen Verse'}</span>
+            <span>{pickL(lang, 'Listen', 'Слушать', '朗读')}</span>
           </button>
         </div>
 
@@ -1373,7 +1688,7 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
             className="btn-secondary text-xs py-1 px-2.5"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#C7791C]" />
-            <span>{isRu ? 'Духовный ключ-подсказка' : 'Reveal Wisdom Clue'}</span>
+            <span>{pickL(lang, 'Hint', 'Подсказка', '提示')}</span>
           </button>
         )}
 
@@ -1412,17 +1727,23 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
         })}
       </div>
 
-      {picked && (
-        <div className="p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-[#3F4A41] dark:text-[#D1DACF] flex-1">
-            {isRu ? cur.clueRu : cur.clueEn}
-          </p>
-          <button type="button" onClick={nextRound} className="btn-primary text-xs py-2 px-4">
-            <span>{idx + 1 >= rounds.length ? (isRu ? 'Завершить' : 'Finish') : isRu ? 'Далее' : 'Next'}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+      <div className="min-h-[84px] flex items-start">
+        {picked && (
+          <div className="w-full p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[#3F4A41] dark:text-[#D1DACF] flex-1">
+              {isRu ? cur.clueRu : cur.clueEn}
+            </p>
+            <button type="button" onClick={nextRound} className="btn-primary text-xs py-2 px-4">
+              <span>
+                {idx + 1 >= rounds.length
+                  ? pickL(lang, 'Finish', 'Завершить', '完成')
+                  : pickL(lang, 'Next', 'Дальше', '下一题')}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

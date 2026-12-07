@@ -31,7 +31,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {BibleVerseItem, MiniGameId} from '../../types';
-import {GAMES_CATALOG} from '../../data/gamesCatalog';
+import {FLASHCARD_WORD_GAME_IDS, GAMES_CATALOG} from '../../data/gamesCatalog';
 import {SEED_VERSES} from '../../data/seedVerses';
 import {formatVerseRef} from '../../data/books';
 import {parseBollsVerseHtml} from '../../utils/htmlParser';
@@ -40,11 +40,20 @@ import {applyStressToSentence, stripStress} from '../../utils/russianLinguistics
 import {speakRussian} from '../../services/speechService';
 import {
   computeStarRating,
-  DIFFICULTY_CONFIGS,
   GameDifficulty,
 } from '../../utils/gameLogic';
 import {useApp} from '../../store/AppContext';
 import {pickL} from '../../utils/i18n';
+import {
+  buildFolderHierarchy,
+  cardMatchesDeckSelection,
+  splitDeckPath,
+} from '../../utils/flashcardFolders';
+import {
+  getFolderMemorySummary,
+  getMemoryTier,
+  onFlashcardMemoryChanged,
+} from '../../utils/flashcardAnkiEngine';
 import {MiniGameEngine, MiniGameOutcome} from './MiniGameEngine';
 import {CyrillicSoundLab} from '../course/CyrillicSoundLab';
 import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
@@ -88,16 +97,24 @@ function pickSampleVerses(count = 12): BibleVerseItem[] {
   });
 }
 
-const DIFFICULTIES: GameDifficulty[] = ['gentle', 'standard', 'scholar'];
+const GAMES_SOURCE_KEY = 'slovo_games_deck_source_v1';
 
 export const GameHubView: React.FC = () => {
-  const {recordGameResult, jumpToBibleChapter, setActiveTab, settings, t} = useApp();
+  const {ready, customFlashcards, recordGameResult, jumpToBibleChapter, setActiveTab, settings, t} = useApp();
   const lang = settings.uiLang;
   const isRu = lang === 'ru';
+  const defaultDifficulty: GameDifficulty = 'standard'; // Now defaults to 10 rounds everywhere
   const [activeGame, setActiveGame] = useState<MiniGameId | null>(null);
   const [sessionSeed, setSessionSeed] = useState(0);
   const [activeVerses, setActiveVerses] = useState<BibleVerseItem[]>([]);
-  const [difficulty, setDifficulty] = useState<GameDifficulty>('standard');
+  const [memoryVersion, setMemoryVersion] = useState(0);
+  const [selectedSource, setSelectedSource] = useState<string>(() => {
+    try {
+      return localStorage.getItem(GAMES_SOURCE_KEY) || 'BIBLE';
+    } catch {
+      return 'BIBLE';
+    }
+  });
   const [lastResult, setLastResult] = useState<{
     gameId: MiniGameId | null;
     title: string;
@@ -105,12 +122,69 @@ export const GameHubView: React.FC = () => {
     accuracyPct: number;
     stars: 1 | 2 | 3;
     xp: number;
+    memoryGain?: number;
   } | null>(null);
+  const [preGameAvgPct, setPreGameAvgPct] = useState<number | null>(null);
   const [showSoundLab, setShowSoundLab] = useState(false);
   const [showSlavonicBridge, setShowSlavonicBridge] = useState(false);
   const [shadowVerse, setShadowVerse] = useState<BibleVerseItem | null>(null);
   const [randomVerse, setRandomVerse] = useState<BibleVerseItem | null>(null);
   const [loadingRandom, setLoadingRandom] = useState(false);
+
+  const defaultDeckLabel = pickL(lang, 'General Deck', 'Общая колода', '默认词组');
+
+  useEffect(() => {
+    return onFlashcardMemoryChanged(() => setMemoryVersion((v) => v + 1));
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(GAMES_SOURCE_KEY, selectedSource);
+    } catch {
+      // Ignore storage error
+    }
+  }, [selectedSource]);
+
+  const {topFolders} = React.useMemo(
+    () => buildFolderHierarchy(customFlashcards, defaultDeckLabel),
+    [customFlashcards, defaultDeckLabel]
+  );
+
+  const selectedSourceCards = React.useMemo(() => {
+    if (selectedSource === 'BIBLE') return [];
+    if (selectedSource === 'ALL') return customFlashcards;
+    return customFlashcards.filter((c) => cardMatchesDeckSelection(c, selectedSource));
+  }, [customFlashcards, selectedSource]);
+
+  // Only reset if app finished loading flashcards and chosen folder truly no longer exists
+  useEffect(() => {
+    if (!ready || customFlashcards.length === 0) return;
+    if (selectedSource !== 'BIBLE' && selectedSource !== 'ALL' && selectedSourceCards.length === 0) {
+      setSelectedSource('BIBLE');
+    }
+  }, [ready, customFlashcards.length, selectedSource, selectedSourceCards.length]);
+
+  const isFlashcardWordMode = selectedSource !== 'BIBLE' && selectedSourceCards.length > 0;
+  const visibleGames = React.useMemo(
+    () =>
+      isFlashcardWordMode
+        ? GAMES_CATALOG.filter((g) => FLASHCARD_WORD_GAME_IDS.has(g.id))
+        : GAMES_CATALOG,
+    [isFlashcardWordMode]
+  );
+
+  const sourceMemorySummary = React.useMemo(() => {
+    void memoryVersion;
+    if (selectedSourceCards.length === 0) return null;
+    return getFolderMemorySummary(selectedSourceCards);
+  }, [selectedSourceCards, memoryVersion]);
+
+  const selectedSourceLabel = React.useMemo(() => {
+    if (selectedSource === 'BIBLE') return pickL(lang, 'Bible Vocabulary', 'Библейский словарь', '圣经词汇');
+    if (selectedSource === 'ALL') return pickL(lang, 'All Flashcards', 'Все карточки', '全部闪卡');
+    if (selectedSource.startsWith('FOLDER:')) return selectedSource.slice('FOLDER:'.length);
+    return splitDeckPath(selectedSource).child || selectedSource;
+  }, [selectedSource, lang]);
 
   const handleOpenRandomVerse = async () => {
     playTapSound();
@@ -128,6 +202,9 @@ export const GameHubView: React.FC = () => {
   const launchSingle = (id: MiniGameId) => {
     playTapSound();
     setLastResult(null);
+    setPreGameAvgPct(
+      selectedSourceCards.length > 0 ? getFolderMemorySummary(selectedSourceCards).avgPct : null
+    );
     setActiveVerses(pickSampleVerses(12));
     setSessionSeed((s) => s + 1);
     setActiveGame(id);
@@ -158,6 +235,12 @@ export const GameHubView: React.FC = () => {
 
     recordGameResult(activeGame, outcome.score, baseXp);
 
+    let memoryGain: number | undefined;
+    if (preGameAvgPct !== null && selectedSourceCards.length > 0) {
+      const postAvg = getFolderMemorySummary(selectedSourceCards).avgPct;
+      memoryGain = postAvg - preGameAvgPct;
+    }
+
     playLessonCompleteFanfare();
     const meta = GAMES_CATALOG.find((g) => g.id === activeGame)!;
     setLastResult({
@@ -167,13 +250,13 @@ export const GameHubView: React.FC = () => {
       accuracyPct,
       stars,
       xp: baseXp,
+      memoryGain,
     });
     setActiveGame(null);
   };
 
   if (activeGame) {
     const activeMeta = GAMES_CATALOG.find((g) => g.id === activeGame)!;
-    const activeDiffCfg = DIFFICULTY_CONFIGS[difficulty];
     return (
       <div className="max-w-2xl mx-auto space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -189,27 +272,25 @@ export const GameHubView: React.FC = () => {
             {pickL(lang, 'Back to Games', 'Назад к играм', '返回游戏')}
           </button>
 
-          <div className="flex items-center gap-3 text-xs font-semibold">
-            <span className="text-[#6B766C] dark:text-[#98A69C]">
-              {pickL(
-                lang,
-                `${activeDiffCfg.label} Mode`,
-                `Режим: ${t(`games.${difficulty}`)}`,
-                `${activeDiffCfg.labelZh}模式`
-              )}
-            </span>
-            <span style={{color: activeMeta.accent}}>
+          <div className="flex items-center gap-2 text-xs font-semibold min-w-0">
+            {selectedSourceCards.length > 0 && (
+              <span className="px-2 py-0.5 rounded-lg bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] truncate max-w-[160px]">
+                {selectedSourceLabel}
+              </span>
+            )}
+            <span style={{color: activeMeta.accent}} className="truncate">
               {pickL(lang, activeMeta.titleEn, activeMeta.titleRu, activeMeta.titleZh)}
             </span>
           </div>
         </div>
 
-        <div className="surface-card p-5 sm:p-6">
+        <div className="surface-card p-4 sm:p-6">
           <MiniGameEngine
-            key={`${activeGame}-${sessionSeed}`}
+            key={`${activeGame}-${sessionSeed}-${selectedSource}`}
             gameId={activeGame}
             verses={activeVerses}
-            difficulty={difficulty}
+            customCards={selectedSourceCards}
+            difficulty={defaultDifficulty}
             onComplete={handleComplete}
           />
         </div>
@@ -218,7 +299,100 @@ export const GameHubView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
+      {/* Top Flashcard Folder / Subfolder Source Selector */}
+      <section className="surface-card p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="w-8 h-8 rounded-xl bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] flex items-center justify-center shrink-0">
+            <Layers className="w-4 h-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <label
+              htmlFor="games-deck-source"
+              className="block text-[10px] sm:text-[11px] font-semibold text-[#6B766C] dark:text-[#98A69C]"
+            >
+              {pickL(lang, 'Word Source (syncs 0–100% memory)', 'Слова для игр (качают % памяти)', '游戏词库来源（同步 0–100% 记忆）')}
+            </label>
+            <select
+              id="games-deck-source"
+              value={selectedSource}
+              onChange={(e) => {
+                playTapSound();
+                setSelectedSource(e.target.value);
+              }}
+              className="w-full sm:max-w-md mt-0.5 px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] text-[#222B24] dark:text-[#F4EFE6]"
+            >
+              <option value="BIBLE">
+                📖 {pickL(lang, 'Bible Vocabulary (Default)', 'Библейский словарь (по умолчанию)', '圣经词汇（默认）')}
+              </option>
+              {customFlashcards.length > 0 && (
+                <option value="ALL">
+                  🗂️ {pickL(lang, `All Flashcards (${customFlashcards.length})`, `Все карточки (${customFlashcards.length})`, `全部闪卡 (${customFlashcards.length})`)}
+                </option>
+              )}
+              {topFolders.map((folder) =>
+                folder.isParentFolder ? (
+                  <optgroup key={folder.id} label={`📁 ${folder.label}`}>
+                    <option value={folder.id}>
+                      {pickL(
+                        lang,
+                        `Whole folder: ${folder.label} (${folder.cards.length})`,
+                        `Вся папка: ${folder.label} (${folder.cards.length})`,
+                        `整个文件夹：${folder.label} (${folder.cards.length})`
+                      )}
+                    </option>
+                    {folder.subdecks.map((sub, idx) => (
+                      <option key={sub.key} value={sub.key}>
+                        {'  '}└ {idx + 1}. {sub.label} ({sub.cards.length})
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : (
+                  <option key={folder.id} value={folder.subdecks[0]?.key ?? folder.id}>
+                    📁 {folder.label} ({folder.cards.length})
+                  </option>
+                )
+              )}
+            </select>
+          </div>
+        </div>
+
+        {sourceMemorySummary ? (
+          <div className="flex items-center gap-2 shrink-0 pl-10 sm:pl-0">
+            {(() => {
+              const tier = getMemoryTier(sourceMemorySummary.avgPct, lang);
+              return (
+                <div className="flex items-center gap-2">
+                  <div className="text-right tabular-nums">
+                    <div className="text-xs font-bold text-[#222B24] dark:text-[#F4EFE6]">
+                      {pickL(lang, 'Memory', 'Память', '记忆')}: {sourceMemorySummary.avgPct}%
+                    </div>
+                    <div className="text-[10px] text-[#6B766C] dark:text-[#98A69C]">
+                      {pickL(
+                        lang,
+                        `${selectedSourceCards.length} words · ${sourceMemorySummary.dueCount} due`,
+                        `${selectedSourceCards.length} сл. · повторить ${sourceMemorySummary.dueCount}`,
+                        `${selectedSourceCards.length} 词 · 待巩固 ${sourceMemorySummary.dueCount}`
+                      )}
+                    </div>
+                  </div>
+                  <div className="w-16 sm:w-20 h-2 rounded-full bg-[#EFE7D4] dark:bg-[#243029] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{width: `${sourceMemorySummary.avgPct}%`, backgroundColor: tier.barColor}}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        ) : (
+          <div className="text-[11px] font-semibold text-[#6B766C] dark:text-[#98A69C] pl-10 sm:pl-0 shrink-0 tabular-nums">
+            {pickL(lang, '10 rounds / game', '10 раундов', '每局 10 轮')}
+          </div>
+        )}
+      </section>
+
       {/* Post-Game Victory Summary Card */}
       {lastResult && (
         <section className="surface-card p-4 bg-[#E9F5EE]/75 dark:bg-[#142A20]/75 border-[#2D6A4F]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -239,6 +413,16 @@ export const GameHubView: React.FC = () => {
               {pickL(lang, 'Score', 'Счёт', '得分')} <strong>{lastResult.score}</strong> ·{' '}
               {pickL(lang, 'Accuracy', 'Точность', '准确率')} <strong>{lastResult.accuracyPct}%</strong> ·{' '}
               <strong className="text-[#2D6A4F] dark:text-[#66BA93]">+{lastResult.xp} XP</strong>
+              {typeof lastResult.memoryGain === 'number' && lastResult.memoryGain !== 0 && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <strong className="text-[#2D6A4F] dark:text-[#66BA93]">
+                    {pickL(lang, 'Folder memory', 'Память папки', '词组记忆')}{' '}
+                    {lastResult.memoryGain > 0 ? `+${lastResult.memoryGain}%` : `${lastResult.memoryGain}%`}
+                  </strong>
+                </>
+              )}
             </div>
           </div>
 
@@ -265,7 +449,7 @@ export const GameHubView: React.FC = () => {
 
       {/* Compact Icon + Title Cards Grid Immediately at Top */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
-        {GAMES_CATALOG.map((game) => {
+        {visibleGames.map((game) => {
           const Icon = ICON_MAP[game.icon] ?? Puzzle;
           const title = pickL(lang, game.titleEn, game.titleRu, game.titleZh);
           return (
@@ -289,36 +473,8 @@ export const GameHubView: React.FC = () => {
         })}
       </div>
 
-      {/* Difficulty Switcher discreetly below Games */}
-      <div className="flex justify-start">
-        <div className="flex flex-wrap sm:inline-flex items-center gap-1 p-1 rounded-2xl bg-[#F3ECD9]/80 dark:bg-[#171E1A] border border-[#E7DEC9] dark:border-[#27332C] max-w-full">
-          {DIFFICULTIES.map((d) => {
-            const cfg = DIFFICULTY_CONFIGS[d];
-            const active = difficulty === d;
-            const diffLabel = d === 'gentle' ? t('games.gentle') : d === 'scholar' ? t('games.scholar') : t('games.standard');
-            return (
-              <button
-                key={d}
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setDifficulty(d);
-                }}
-                title={lang === 'zh' ? cfg.descZh : cfg.desc}
-                className={`px-2.5 sm:px-3 py-1 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                  active
-                    ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] text-white shadow-xs'
-                    : 'text-[#556157] dark:text-[#A4B2A8] hover:text-[#222B24] dark:hover:text-[#F4EFE6]'
-                }`}
-              >
-                {diffLabel} ({cfg.roundsPerSession})
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Compact Bottom Discovery Strip: Labs, Slavonic Bridge, Map & Random Verse */}
+      {/* Compact Bottom Discovery Strip: Bible Labs & Random Verse (Bible mode only) */}
+      {!isFlashcardWordMode && (
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 pt-1">
         <button
           type="button"
@@ -398,6 +554,7 @@ export const GameHubView: React.FC = () => {
           </span>
         </button>
       </section>
+      )}
 
       {randomVerse && (
         <section className="surface-card p-5 bg-[#FDF4E2]/70 dark:bg-[#261F13] border-[#E7AD56]/60 space-y-3">

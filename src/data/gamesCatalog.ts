@@ -440,6 +440,17 @@ export const GAMES_CATALOG: GameMeta[] = [
 
 export const ALL_GAME_IDS: MiniGameId[] = GAMES_CATALOG.map((g) => g.id);
 
+export const FLASHCARD_WORD_GAME_IDS = new Set<MiniGameId>([
+  'meaning-flash',
+  'audio-echo',
+  'memory-pairs',
+  'scribe-spelling',
+  'stress-hunter',
+  'word-catcher',
+  'blitz-60',
+  'survival-3',
+]);
+
 export function getDailyMixGames(dateStr: string): [MiniGameId, MiniGameId, MiniGameId] {
   return pickBrainWorkoutMix(dateStr);
 }

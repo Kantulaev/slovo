@@ -326,9 +326,9 @@ test('Concise Strongs root resolver and dictionary wall summarizer', () => {
 
 test('Brain Gym game logic: longer rounds (6/8/10), multi-domain daily mix, combo scoring, star ratings, and offline JSON pack', () => {
   assert.equal(DIFFICULTY_CONFIGS.gentle.roundsPerSession, 6);
-  assert.equal(DIFFICULTY_CONFIGS.standard.roundsPerSession, 8);
+  assert.equal(DIFFICULTY_CONFIGS.standard.roundsPerSession, 10);
   assert.equal(DIFFICULTY_CONFIGS.scholar.roundsPerSession, 10);
-  assert.equal(DIFFICULTY_CONFIGS.standard.memoryPairCount, 8);
+  assert.equal(DIFFICULTY_CONFIGS.standard.memoryPairCount, 10);
   assert.equal(DIFFICULTY_CONFIGS.scholar.catcherWaves, 6);
 
   assert.ok(SEED_VERSES.length >= 90, `Expected 90+ offline JSON verses, got ${SEED_VERSES.length}`);
@@ -1124,5 +1124,177 @@ test('Whole-folder SLOVO2 bundle share & short ?s= / SLOVO-XXXXXX codes round-tr
   assert.equal(extractShortDeckCode('k7m3p9'), 'K7M3P9');
   assert.equal(extractShortDeckCode('SLOVO2:abc'), null);
 });
+
+import {
+  applyAnkiReview,
+  applyGameWordOutcome,
+  clearAnkiMemoryCache,
+  getCardMemoryState,
+  getFolderMemorySummary,
+  getMemoryTier,
+  previewAnkiIntervals,
+  setCardMemoryStateForTest,
+} from './flashcardAnkiEngine';
+import {
+  buildFlashcardWordItems,
+  extractDecoyWordsFromCards,
+  flashcardsToVerseStubs,
+  resolveCardGameSides,
+  selectCardsForGame,
+} from './flashcardGameAdapter';
+
+test('Anki memory engine tracks 0-100% word mastery, intervals, and mini-game word outcomes', () => {
+  clearAnkiMemoryCache();
+  const baseCard = {
+    id: 'anki-card-1',
+    front: 'Гото́вить',
+    back: '做饭',
+    thirdLang: 'to cook',
+    note: 'zuò fàn',
+    deckName: 'Курс / Урок 1',
+    correctCount: 0,
+    reviewCount: 0,
+    mastered: false,
+    createdAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_000_000,
+  };
+
+  const initial = getCardMemoryState(baseCard);
+  assert.equal(initial.memoryPct, 0);
+  assert.equal(getMemoryTier(initial.memoryPct, 'ru').label, 'Новое');
+
+  const previews = previewAnkiIntervals(baseCard, 'ru');
+  assert.equal(previews.again.intervalLabel, '10 мин');
+  assert.ok(previews.good.intervalLabel.length > 0 && previews.easy.intervalLabel.length > 0);
+
+  const afterGood = applyAnkiReview(baseCard, 'good');
+  assert.ok(afterGood.nextPct >= 18, `Expected Good grade to boost memoryPct, got ${afterGood.nextPct}`);
+  assert.ok(afterGood.deltaPct > 0);
+
+  const afterEasy = applyAnkiReview(baseCard, 'easy');
+  assert.ok(afterEasy.nextPct > afterGood.nextPct);
+
+  const afterAgain = applyAnkiReview(baseCard, 'again');
+  assert.ok(afterAgain.deltaPct < 0);
+  assert.ok(afterAgain.nextPct < afterEasy.nextPct);
+
+  // Active recall game gives higher gain than recognition game; misses drop score
+  const c2 = {...baseCard, id: 'anki-card-2'};
+  const recallWin = applyGameWordOutcome(c2, true, 'scribe-spelling');
+  assert.ok(recallWin.deltaPct >= 15, `Expected active recall gain >=15, got ${recallWin.deltaPct}`);
+
+  const recogWin = applyGameWordOutcome({...baseCard, id: 'anki-card-3'}, true, 'meaning-flash');
+  assert.ok(recogWin.deltaPct >= 10 && recogWin.deltaPct < recallWin.deltaPct);
+
+  const gameMiss = applyGameWordOutcome(c2, false, 'scribe-spelling');
+  assert.ok(gameMiss.deltaPct <= -8);
+  assert.ok(gameMiss.nextPct < recallWin.nextPct);
+
+  setCardMemoryStateForTest('anki-card-1', {
+    memoryPct: 92,
+    easeFactor: 2.6,
+    intervalDays: 10,
+    repetitions: 5,
+    lapses: 0,
+    nextReviewAt: Date.now() + 86_400_000,
+    lastReviewedAt: Date.now(),
+    streak: 5,
+    gameHits: 0,
+    gameMisses: 0,
+  });
+  assert.equal(getMemoryTier(92, 'en').label, 'Strong');
+
+  const summary = getFolderMemorySummary([baseCard, c2]);
+  assert.equal(summary.masteredCount, 1);
+  assert.ok(summary.avgPct >= 45);
+});
+
+test('Flashcard game adapter prioritizes weak/due cards, resolves Russian targets, and maps to verse stubs', () => {
+  clearAnkiMemoryCache();
+  const strongCard = {
+    id: 'fc-strong',
+    front: 'Свет',
+    back: '光',
+    thirdLang: 'light',
+    deckName: 'Курс / Урок 1',
+    correctCount: 5,
+    reviewCount: 5,
+    mastered: true,
+    createdAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_000_000,
+  };
+  const weakCard = {
+    id: 'fc-weak',
+    front: 'Любо́вь',
+    back: '爱',
+    thirdLang: 'love',
+    deckName: 'Курс / Урок 1',
+    correctCount: 0,
+    reviewCount: 0,
+    mastered: false,
+    createdAt: 1_700_000_001_000,
+    updatedAt: 1_700_000_001_000,
+  };
+  const flippedCard = {
+    id: 'fc-flipped',
+    front: 'peace',
+    back: 'Мир',
+    thirdLang: '和平',
+    deckName: 'Курс / Урок 1',
+    correctCount: 0,
+    reviewCount: 0,
+    mastered: false,
+    createdAt: 1_700_000_002_000,
+    updatedAt: 1_700_000_002_000,
+  };
+
+  setCardMemoryStateForTest('fc-strong', {
+    memoryPct: 95,
+    easeFactor: 2.6,
+    intervalDays: 12,
+    repetitions: 5,
+    lapses: 0,
+    nextReviewAt: Date.now() + 86_400_000,
+    lastReviewedAt: Date.now(),
+    streak: 5,
+    gameHits: 0,
+    gameMisses: 0,
+  });
+  setCardMemoryStateForTest('fc-weak', {
+    memoryPct: 5,
+    easeFactor: 2.3,
+    intervalDays: 0,
+    repetitions: 0,
+    lapses: 1,
+    nextReviewAt: Date.now() - 1000,
+    lastReviewedAt: Date.now() - 100_000,
+    streak: 0,
+    gameHits: 0,
+    gameMisses: 1,
+  });
+
+  const sides = resolveCardGameSides(flippedCard, 'ru');
+  assert.equal(sides.ru, 'Мир');
+  assert.ok(sides.meaning.length > 0);
+
+  const selected = selectCardsForGame([strongCard, weakCard, flippedCard], 2);
+  assert.equal(selected.length, 2);
+  assert.ok(selected.some((c) => c.id === 'fc-weak'));
+
+  const wordItems = buildFlashcardWordItems([weakCard, flippedCard, strongCard], 3, 'ru');
+  assert.equal(wordItems.length, 3);
+  assert.ok(wordItems.every((w) => w.cardId && w.ru.length > 0 && w.meaning.length > 0));
+
+  const decoys = extractDecoyWordsFromCards([strongCard, weakCard, flippedCard], 'мир', 5);
+  assert.ok(decoys.includes('Свет'));
+  assert.ok(decoys.includes('Любовь'));
+  assert.ok(!decoys.some((d) => d.toLowerCase() === 'мир'));
+
+  const stubs = flashcardsToVerseStubs([weakCard, strongCard], 2, 'en');
+  assert.equal(stubs.length, 2);
+  assert.equal(stubs[0].cardId, 'fc-weak');
+  assert.ok(stubs[0].ruTokens.length > 0);
+});
+
 
 

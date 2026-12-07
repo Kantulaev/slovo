@@ -41,6 +41,7 @@ import {
 } from '../utils/settingsStorage';
 import {ensureDefaultFlashcardBundleSeeded, isUntouchedBuiltInCard} from '../utils/defaultFlashcardBundle';
 import {cardMatchesDeckSelection} from '../utils/flashcardFolders';
+import {AnkiGrade, applyAnkiReview, applyGameWordOutcome} from '../utils/flashcardAnkiEngine';
 import {db, loadStoredProfile, loadStoredSettings, saveStoredProfile, saveStoredSettings} from '../db/dexieDb';
 import {
   applyStreakActivity,
@@ -249,7 +250,8 @@ interface AppContextValue {
     }>
   ) => number;
   removeCustomFlashcard: (id: string) => void;
-  recordCustomFlashcardReview: (id: string, knewIt: boolean) => void;
+  recordCustomFlashcardReview: (id: string, gradeOrBool: AnkiGrade | boolean) => void;
+  recordCustomFlashcardGameResult: (cardId: string, correct: boolean, gameId: MiniGameId) => void;
   clearCustomFlashcards: (deckName?: string) => void;
   gameStats: Record<MiniGameId, GameStat>;
   friends: FriendRecord[];
@@ -328,13 +330,58 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+const LAST_ACTIVE_TAB_KEY = 'slovo_active_tab_v1';
+const VALID_APP_TABS: AppTab[] = [
+  'course',
+  'reader',
+  'cards',
+  'map',
+  'games',
+  'profile',
+  'friends',
+  'updates',
+  'settings',
+];
+
+function readSavedActiveTab(): AppTab {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(LAST_ACTIVE_TAB_KEY) as AppTab | null;
+      if (saved && VALID_APP_TABS.includes(saved)) {
+        return saved;
+      }
+    }
+  } catch {
+    // Ignore storage error
+  }
+  return 'reader';
+}
+
 export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
   const [ready, setReady] = useState(false);
-  const [activeTab, setActiveTabRaw] = useState<AppTab>('reader');
-  const [profileSection, setProfileSection] = useState<ProfileSection>('overview');
+  const [activeTab, setActiveTabRaw] = useState<AppTab>(() => {
+    const initial = readSavedActiveTab();
+    if (initial === 'friends' || initial === 'updates' || initial === 'settings') {
+      return 'profile';
+    }
+    return initial;
+  });
+  const [profileSection, setProfileSection] = useState<ProfileSection>(() => {
+    const initial = readSavedActiveTab();
+    if (initial === 'friends') return 'fellowship';
+    if (initial === 'updates' || initial === 'settings') return 'settings';
+    return 'overview';
+  });
   const [profile, setProfile] = useState<UserProfile>(createFreshProfile);
 
   const setActiveTab = useCallback((tab: AppTab) => {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(LAST_ACTIVE_TAB_KEY, tab);
+      }
+    } catch {
+      // Ignore storage error
+    }
     if (tab === 'friends') {
       setProfileSection('fellowship');
       setActiveTabRaw('profile');
@@ -379,6 +426,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const pendingSyncProfileRef = useRef<UserProfile | null>(null);
   const latestProfileRef = useRef<UserProfile>(profile);
   latestProfileRef.current = profile;
+  const latestCustomFlashcardsRef = useRef<CustomFlashcard[]>(customFlashcards);
+  latestCustomFlashcardsRef.current = customFlashcards;
   const latestSyncExtrasRef = useRef<{
     gameStats: GameStat[];
     mistakes: MistakeItem[];
@@ -1955,34 +2004,57 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   }, []);
 
   const recordCustomFlashcardReview = useCallback(
-    (id: string, knewIt: boolean) => {
-      setCustomFlashcards((prev) => {
-        let updatedCard: CustomFlashcard | null = null;
-        const next = prev.map((c) => {
-          if (c.id !== id) return c;
-          const nextCorrect = knewIt ? c.correctCount + 1 : Math.max(0, c.correctCount - 1);
-          updatedCard = {
-            ...c,
-            correctCount: nextCorrect,
-            reviewCount: c.reviewCount + 1,
-            mastered: knewIt ? nextCorrect >= 2 : false,
-            updatedAt: Date.now(),
-          };
-          return updatedCard;
-        });
-        if (updatedCard) {
-          const cardToSave: CustomFlashcard = updatedCard;
-          db.customFlashcards.put(cardToSave).catch(() => {});
-          const liveUser = latestProfileRef.current;
-          if (!liveUser.isGuest && liveUser.uid) {
-            upsertCustomFlashcardsToFirestore(liveUser.uid, [cardToSave]).catch(() => {});
-          }
+    (id: string, gradeOrBool: AnkiGrade | boolean) => {
+      const grade: AnkiGrade =
+        typeof gradeOrBool === 'boolean' ? (gradeOrBool ? 'good' : 'again') : gradeOrBool;
+      const knewIt = grade !== 'again';
+      const target = latestCustomFlashcardsRef.current.find((c) => c.id === id);
+      if (target) {
+        const res = applyAnkiReview(target, grade);
+        const nextCorrect = knewIt ? target.correctCount + 1 : Math.max(0, target.correctCount - 1);
+        const updatedCard: CustomFlashcard = {
+          ...target,
+          correctCount: nextCorrect,
+          reviewCount: target.reviewCount + 1,
+          mastered: res.nextPct >= 90,
+          updatedAt: Date.now(),
+        };
+        setCustomFlashcards((prev) => prev.map((c) => (c.id === id ? updatedCard : c)));
+        db.customFlashcards.put(updatedCard).catch(() => {});
+        const liveUser = latestProfileRef.current;
+        if (!liveUser.isGuest && liveUser.uid) {
+          upsertCustomFlashcardsToFirestore(liveUser.uid, [updatedCard]).catch(() => {});
         }
-        return next;
-      });
-      if (knewIt) awardXp(5);
+      }
+      if (grade === 'easy') awardXp(7);
+      else if (grade === 'good') awardXp(5);
+      else if (grade === 'hard') awardXp(3);
     },
     [awardXp]
+  );
+
+  const recordCustomFlashcardGameResult = useCallback(
+    (cardId: string, correct: boolean, gameId: MiniGameId) => {
+      if (!cardId) return;
+      const target = latestCustomFlashcardsRef.current.find((c) => c.id === cardId);
+      if (!target) return;
+      const res = applyGameWordOutcome(target, correct, gameId);
+      const nextCorrect = correct ? target.correctCount + 1 : target.correctCount;
+      const updatedCard: CustomFlashcard = {
+        ...target,
+        correctCount: nextCorrect,
+        reviewCount: target.reviewCount + 1,
+        mastered: res.nextPct >= 90,
+        updatedAt: Date.now(),
+      };
+      setCustomFlashcards((prev) => prev.map((c) => (c.id === cardId ? updatedCard : c)));
+      db.customFlashcards.put(updatedCard).catch(() => {});
+      const liveUser = latestProfileRef.current;
+      if (!liveUser.isGuest && liveUser.uid) {
+        upsertCustomFlashcardsToFirestore(liveUser.uid, [updatedCard]).catch(() => {});
+      }
+    },
+    []
   );
 
   const clearCustomFlashcards = useCallback(
@@ -2108,6 +2180,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
               batchUpdateCustomFlashcards,
               removeCustomFlashcard,
               recordCustomFlashcardReview,
+              recordCustomFlashcardGameResult,
               clearCustomFlashcards,
               gameStats,
               friends,

@@ -273,20 +273,20 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
-        {/* Clean Minimal Top Bar — Search Only */}
-        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-3 sm:px-5 lg:px-8 h-14 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 lg:hidden min-w-0 shrink-0">
+      <div className="flex-1 flex flex-col min-w-0 pb-[calc(3.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+        {/* Compact Minimal Top Bar */}
+        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-2.5 sm:px-5 lg:px-8 h-11 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 lg:hidden min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => switchTab('reader')}
-              className="flex items-center gap-2 min-w-0 shrink-0 cursor-pointer"
+              className="flex items-center gap-1.5 min-w-0 shrink-0 cursor-pointer"
               aria-label="SLOVO Home"
             >
-              <div className="w-8 h-8 rounded-xl bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
-                <BookHeart className="w-4 h-4" />
+              <div className="w-7 h-7 rounded-lg bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
+                <BookHeart className="w-3.5 h-3.5" />
               </div>
-              <span className="font-serif font-bold text-base whitespace-nowrap shrink-0">SLOVO</span>
+              <span className="font-serif font-bold text-sm whitespace-nowrap shrink-0">SLOVO</span>
             </button>
           </div>
 
@@ -370,13 +370,13 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-4 lg:px-8 py-4 sm:py-6">{children}</main>
+        <main className="flex-1 w-full max-w-6xl mx-auto px-2.5 sm:px-4 lg:px-8 py-2.5 sm:py-5">{children}</main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation (Icons Only, Ultra Compact) */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 min-h-[60px] bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-1 pt-1 flex items-center justify-around gap-0.5"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-12 bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-2 flex items-center justify-around gap-1"
       >
         {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {
           const active = activeTab === id;
@@ -388,7 +388,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               onClick={() => switchTab(id)}
               title={label}
               aria-label={label}
-              className={`relative flex-1 min-w-0 flex flex-col items-center justify-center px-1 min-h-[46px] py-1 rounded-xl text-[10px] sm:text-[11px] font-semibold transition cursor-pointer ${
+              className={`relative flex-1 min-w-0 flex items-center justify-center h-10 rounded-xl transition cursor-pointer ${
                 active ? 'text-[#2D6A4F] dark:text-[#66BA93]' : 'text-[#6B766C] dark:text-[#98A69C]'
               }`}
             >
@@ -396,11 +396,10 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 <motion.span
                   layoutId="mobile-nav-indicator"
                   transition={{type: 'spring', stiffness: 450, damping: 32}}
-                  className="absolute -top-1 w-7 h-0.5 rounded-full bg-[#2D6A4F] dark:bg-[#66BA93]"
+                  className="absolute top-0 w-7 h-0.5 rounded-full bg-[#2D6A4F] dark:bg-[#66BA93]"
                 />
               )}
-              <Icon className="w-4 h-4 sm:w-5 sm:h-5 mb-0.5 shrink-0" />
-              <span className="truncate max-w-full leading-tight">{label}</span>
+              <Icon className="w-5 h-5 shrink-0" />
             </button>
           );
         })}
