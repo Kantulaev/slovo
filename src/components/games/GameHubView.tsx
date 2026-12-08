@@ -2,17 +2,22 @@ import React, {useEffect, useState} from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Building2,
   Clock,
   Compass,
+  Crosshair,
   Flame,
+  FlaskConical,
   GitBranch,
   Grid2X2,
+  Grid3X3,
   Headphones,
   HelpCircle,
   Languages,
   Layers,
   Lightbulb,
   Loader2,
+  Map as MapIcon,
   MapPin,
   Mic,
   PenTool,
@@ -22,6 +27,7 @@ import {
   SearchCheck,
   Shield,
   Shuffle,
+  Smile,
   Sparkles,
   Star,
   Target,
@@ -79,6 +85,12 @@ const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
   HelpCircle,
   Compass,
   Lightbulb,
+  Building2,
+  Map: MapIcon,
+  Grid3X3,
+  FlaskConical,
+  Crosshair,
+  Smile,
 };
 
 function pickSampleVerses(count = 12): BibleVerseItem[] {
@@ -165,11 +177,15 @@ export const GameHubView: React.FC = () => {
   }, [ready, customFlashcards.length, selectedSource, selectedSourceCards.length]);
 
   const isFlashcardWordMode = selectedSource !== 'BIBLE' && selectedSourceCards.length > 0;
-  const visibleGames = React.useMemo(
+  const part1Games = React.useMemo(
     () =>
       isFlashcardWordMode
-        ? GAMES_CATALOG.filter((g) => FLASHCARD_WORD_GAME_IDS.has(g.id))
-        : GAMES_CATALOG,
+        ? GAMES_CATALOG.filter((g) => g.part !== 2 && FLASHCARD_WORD_GAME_IDS.has(g.id))
+        : GAMES_CATALOG.filter((g) => g.part !== 2),
+    [isFlashcardWordMode]
+  );
+  const part2Games = React.useMemo(
+    () => (isFlashcardWordMode ? GAMES_CATALOG.filter((g) => g.part === 2) : []),
     [isFlashcardWordMode]
   );
 
@@ -447,9 +463,9 @@ export const GameHubView: React.FC = () => {
         </section>
       )}
 
-      {/* Compact Icon + Title Cards Grid Immediately at Top */}
+      {/* Compact Icon + Title Cards Grid Immediately at Top (Part 1) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
-        {visibleGames.map((game) => {
+        {part1Games.map((game) => {
           const Icon = ICON_MAP[game.icon] ?? Puzzle;
           const title = pickL(lang, game.titleEn, game.titleRu, game.titleZh);
           return (
@@ -472,6 +488,53 @@ export const GameHubView: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Part 2: New Creative Flashcard Word Games (shown cleanly below Part 1 in Flashcard Mode) */}
+      {isFlashcardWordMode && part2Games.length > 0 && (
+        <section className="space-y-2.5 pt-2 border-t border-[#E7DEC9] dark:border-[#27332C]">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#D98A2B] shrink-0" />
+              <h2 className="text-xs sm:text-sm font-bold text-[#222B24] dark:text-[#F4EFE6]">
+                {pickL(
+                  lang,
+                  'Part 2 · Flashcard Arcade',
+                  'Часть 2 · Аркада для карточек',
+                  '第二部分 · 词卡创意挑战'
+                )}
+              </h2>
+            </div>
+            <span className="text-[11px] font-semibold text-[#6B766C] dark:text-[#98A69C] tabular-nums">
+              {part2Games.length}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            {part2Games.map((game) => {
+              const Icon = ICON_MAP[game.icon] ?? Sparkles;
+              const title = pickL(lang, game.titleEn, game.titleRu, game.titleZh);
+              return (
+                <button
+                  key={game.id}
+                  type="button"
+                  onClick={() => launchSingle(game.id)}
+                  className="surface-card p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3 text-left hover:border-[#D98A2B]/70 hover:-translate-y-0.5 transition cursor-pointer group min-h-[82px] sm:min-h-[68px] min-w-0"
+                >
+                  <div
+                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs group-hover:scale-105 transition-transform"
+                    style={{backgroundColor: game.accent}}
+                  >
+                    <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </div>
+                  <span className="font-serif text-[13px] sm:text-sm lg:text-base font-bold leading-tight text-[#222B24] dark:text-[#F4EFE6] break-words w-full min-w-0">
+                    {title}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Compact Bottom Discovery Strip: Bible Labs & Random Verse (Bible mode only) */}
       {!isFlashcardWordMode && (

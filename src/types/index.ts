@@ -21,7 +21,14 @@ export type MiniGameId =
   | 'survival-3'
   | 'case-architect'
   | 'chronicle-timeline'
-  | 'parable-riddle';
+  | 'parable-riddle'
+  | 'word-tower'
+  | 'maze-escape'
+  | 'mini-crossword'
+  | 'word-alchemy'
+  | 'falling-words'
+  | 'word-battleship'
+  | 'emoji-clue';
 
 export interface ToughWordEntry {
   word: string;

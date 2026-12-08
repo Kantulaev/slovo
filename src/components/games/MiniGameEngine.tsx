@@ -52,6 +52,15 @@ import {
   StrongsMatchGame,
   Survival3Game,
 } from './AdvancedMiniGames';
+import {
+  EmojiClueGame,
+  FallingWordsGame,
+  MazeEscapeGame,
+  MiniCrosswordGame,
+  WordAlchemyGame,
+  WordBattleshipGame,
+  WordTowerGame,
+} from './FlashcardPart2Games';
 
 export interface MiniGameOutcome {
   score: number;
@@ -2470,5 +2479,19 @@ export const MiniGameEngine: React.FC<Props> = ({
       return <ChronicleTimelineGame {...shared} />;
     case 'parable-riddle':
       return <ParableRiddleGame {...shared} />;
+    case 'word-tower':
+      return <WordTowerGame {...shared} />;
+    case 'maze-escape':
+      return <MazeEscapeGame {...shared} />;
+    case 'mini-crossword':
+      return <MiniCrosswordGame {...shared} />;
+    case 'word-alchemy':
+      return <WordAlchemyGame {...shared} />;
+    case 'falling-words':
+      return <FallingWordsGame {...shared} />;
+    case 'word-battleship':
+      return <WordBattleshipGame {...shared} />;
+    case 'emoji-clue':
+      return <EmojiClueGame {...shared} />;
   }
 };
