@@ -54,7 +54,7 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
         onClick={onClose}
       >
         <div
-          className="w-full max-w-4xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-6 shadow-2xl max-h-[92vh] overflow-y-auto"
+          className="w-full max-w-4xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-6 shadow-2xl max-h-[92dvh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between mb-4">

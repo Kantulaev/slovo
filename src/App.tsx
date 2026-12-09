@@ -4,10 +4,10 @@ import {Loader2} from 'lucide-react';
 import {useApp} from './store/AppContext';
 import {AppShell} from './components/layout/AppShell';
 import {ErrorBoundary} from './components/common/ErrorBoundary';
-import {CoursePathView} from './components/course/CoursePathView';
 import {AppTab} from './types';
-
-// Secondary views with resilient lazy loading & idle pre-warming
+// Primary & secondary views with resilient lazy loading & idle pre-warming
+const loadCoursePathView = () =>
+  import('./components/course/CoursePathView').then((m) => ({default: m.CoursePathView}));
 const loadParallelBibleView = () =>
   import('./components/reader/ParallelBibleView').then((m) => ({default: m.ParallelBibleView}));
 const loadBibleMapView = () =>
@@ -19,6 +19,7 @@ const loadCustomFlashcardsGame = () =>
 const loadProfileView = () =>
   import('./components/profile/ProfileView').then((m) => ({default: m.ProfileView}));
 
+const CoursePathView = lazy(loadCoursePathView);
 const ParallelBibleView = lazy(loadParallelBibleView);
 const BibleMapView = lazy(loadBibleMapView);
 const GameHubView = lazy(loadGameHubView);
@@ -151,17 +152,49 @@ export default function App() {
     window.scrollTo({top: 0, behavior: 'smooth'});
   }, [activeTab, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Pre-warm ParallelBibleView and secondary tab chunks during browser idle time for 0ms tab transitions
+  // Pre-warm frequently used tab chunks during browser idle time without blocking initial paint
   useEffect(() => {
     if (!ready) return;
-    const timer = window.setTimeout(() => {
-      void loadParallelBibleView();
-      void loadCustomFlashcardsGame();
-      void loadGameHubView();
-      void loadBibleMapView();
-      void loadProfileView();
-    }, 350);
-    return () => window.clearTimeout(timer);
+    let cancelled = false;
+    let idleId: number | null = null;
+    let fallbackTimer: number | null = null;
+    const warmTimers: number[] = [];
+
+    const startWarming = () => {
+      if (cancelled) return;
+      const loaders = [
+        loadParallelBibleView,
+        loadCustomFlashcardsGame,
+        loadCoursePathView,
+        loadGameHubView,
+        loadProfileView,
+      ];
+      loaders.forEach((loadFn, idx) => {
+        const t = window.setTimeout(() => {
+          if (!cancelled) void loadFn();
+        }, idx * 250);
+        warmTimers.push(t);
+      });
+    };
+
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: {timeout: number}) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      idleId = w.requestIdleCallback(startWarming, {timeout: 1200});
+    } else {
+      fallbackTimer = window.setTimeout(startWarming, 450);
+    }
+
+    return () => {
+      cancelled = true;
+      if (idleId !== null && typeof w.cancelIdleCallback === 'function') {
+        w.cancelIdleCallback(idleId);
+      }
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+      warmTimers.forEach((t) => window.clearTimeout(t));
+    };
   }, [ready]);
 
   if (!ready) {
@@ -185,12 +218,12 @@ export default function App() {
           exit={{opacity: 0}}
           transition={{duration: 0.16, ease: 'easeOut'}}
         >
-          {activeTab === 'course' && (
-            <ErrorBoundary name="Learn Path">
-              <CoursePathView />
-            </ErrorBoundary>
-          )}
           <Suspense fallback={<TabFallback />}>
+            {activeTab === 'course' && (
+              <ErrorBoundary name="Learn Path">
+                <CoursePathView />
+              </ErrorBoundary>
+            )}
             {activeTab === 'reader' && (
               <ErrorBoundary name="Bible Reader">
                 <ParallelBibleView />

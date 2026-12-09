@@ -1,4 +1,4 @@
-import React, {createContext, useContext, useEffect, useState, useCallback, useRef} from 'react';
+import React, {createContext, useContext, useEffect, useState, useCallback, useMemo, useRef} from 'react';
 import {
   AppSettings,
   AppTab,
@@ -428,6 +428,18 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   latestProfileRef.current = profile;
   const latestCustomFlashcardsRef = useRef<CustomFlashcard[]>(customFlashcards);
   latestCustomFlashcardsRef.current = customFlashcards;
+  const latestMistakesRef = useRef<MistakeItem[]>(mistakes);
+  latestMistakesRef.current = mistakes;
+  const latestSrsCardsRef = useRef<SrsCard[]>(srsCards);
+  latestSrsCardsRef.current = srsCards;
+  const latestFriendsRef = useRef<FriendRecord[]>(friends);
+  latestFriendsRef.current = friends;
+  const latestAnnotationsRef = useRef<Record<string, VerseAnnotation>>(annotations);
+  latestAnnotationsRef.current = annotations;
+  const latestCirclesRef = useRef<ReadingCircle[]>(circles);
+  latestCirclesRef.current = circles;
+  const latestGameStatsRef = useRef<Record<MiniGameId, GameStat>>(gameStats);
+  latestGameStatsRef.current = gameStats;
   const latestSyncExtrasRef = useRef<{
     gameStats: GameStat[];
     mistakes: MistakeItem[];
@@ -696,7 +708,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           const byPair = new Set<string>();
           for (const cc of cloudCards) {
             byId.set(cc.id, cc);
-            byPair.add(`${cc.front.toLowerCase()}::${cc.back.toLowerCase()}`);
+            byPair.add(`${(cc.deckName ?? '').toLowerCase()}::${cc.front.toLowerCase()}::${cc.back.toLowerCase()}`);
           }
           const toPushCloud: CustomFlashcard[] = [];
           for (const lc of localCards) {
@@ -745,26 +757,28 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       if (document.visibilityState !== 'visible' || unsub) return;
       unsub = subscribeIncomingFriendRequests(profile.uid, (reqs) => {
         if (reqs.length === 0) return;
-        setFriends((prev) => {
-          const next = [...prev];
-          for (const r of reqs) {
-            if (!next.some((f) => f.uid === r.fromUid)) {
-              const rec: FriendRecord = {
-                uid: r.fromUid,
-                friendCode: r.fromCode,
-                displayName: r.fromName,
-                xp: 0,
-                streak: 0,
-                avatar: DEFAULT_AVATAR,
-                status: 'incoming',
-                requestId: r.requestId,
-                updatedAt: Date.now(),
-              };
-              db.friends.put(rec);
-              next.unshift(rec);
-            }
+        const current = latestFriendsRef.current;
+        const newRecords: FriendRecord[] = [];
+        for (const r of reqs) {
+          if (!current.some((f) => f.uid === r.fromUid) && !newRecords.some((f) => f.uid === r.fromUid)) {
+            newRecords.push({
+              uid: r.fromUid,
+              friendCode: r.fromCode,
+              displayName: r.fromName,
+              xp: 0,
+              streak: 0,
+              avatar: DEFAULT_AVATAR,
+              status: 'incoming',
+              requestId: r.requestId,
+              updatedAt: Date.now(),
+            });
           }
-          return next;
+        }
+        if (newRecords.length === 0) return;
+        db.friends.bulkPut(newRecords).catch(() => {});
+        setFriends((prev) => {
+          const filtered = newRecords.filter((rec) => !prev.some((f) => f.uid === rec.uid));
+          return filtered.length > 0 ? [...filtered, ...prev] : prev;
         });
       });
     };
@@ -893,19 +907,20 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   );
 
   const persistProfile = useCallback(
-    (updater: (prev: UserProfile) => UserProfile) => {
-      setProfile((prev) => {
-        const next = {...updater(prev), updatedAt: Date.now()};
-        const {level} = getLevelInfo(next.xp);
-        const unlocked = new Set([...(next.unlockedAvatarItems ?? []), ...FREE_STARTER_AVATAR_IDS]);
-        for (const item of AVATAR_CATALOG) {
-          if (item.unlockLevel && level >= item.unlockLevel) unlocked.add(item.id);
-        }
-        next.unlockedAvatarItems = Array.from(unlocked);
-        saveStoredProfile(next);
-        scheduleCloudSync(next);
-        return next;
-      });
+    (updater: (prev: UserProfile) => UserProfile): UserProfile => {
+      const prev = latestProfileRef.current;
+      const next = {...updater(prev), updatedAt: Date.now()};
+      const {level} = getLevelInfo(next.xp);
+      const unlocked = new Set([...(next.unlockedAvatarItems ?? []), ...FREE_STARTER_AVATAR_IDS]);
+      for (const item of AVATAR_CATALOG) {
+        if (item.unlockLevel && level >= item.unlockLevel) unlocked.add(item.id);
+      }
+      next.unlockedAvatarItems = Array.from(unlocked);
+      latestProfileRef.current = next;
+      setProfile(next);
+      saveStoredProfile(next).catch(() => {});
+      scheduleCloudSync(next);
+      return next;
     },
     [scheduleCloudSync]
   );
@@ -995,49 +1010,46 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     (amount: number, reason?: string, talentsBonus = 0) => {
       if (amount <= 0 && talentsBonus <= 0) return;
       const today = getTodayKey();
-      let shieldsUsed = 0;
+      const prev = latestProfileRef.current;
+      const oldLevel = getLevelInfo(prev.xp).level;
+      const {updated, usedShields} = applyStreakActivity(prev, today);
+      const nextXp = updated.xp + amount;
+      const newInfo = getLevelInfo(nextXp);
+      const levelUpBonus = newInfo.level > oldLevel ? 50 * (newInfo.level - oldLevel) : 0;
       let levelUpPayload: LevelUpEvent | null = null;
-
-      persistProfile((prev) => {
-        const oldLevel = getLevelInfo(prev.xp).level;
-        const {updated, usedShields} = applyStreakActivity(prev, today);
-        shieldsUsed = usedShields;
-        const nextXp = updated.xp + amount;
-        const newInfo = getLevelInfo(nextXp);
-        const levelUpBonus = newInfo.level > oldLevel ? 50 * (newInfo.level - oldLevel) : 0;
-        if (newInfo.level > oldLevel) {
-          const newlyUnlocked = AVATAR_CATALOG.filter(
-            (it) =>
-              it.unlockLevel &&
-              it.unlockLevel > oldLevel &&
-              it.unlockLevel <= newInfo.level &&
-              !prev.unlockedAvatarItems.includes(it.id)
-          );
-          levelUpPayload = {
-            level: newInfo.level,
-            rankTitleRu: newInfo.rank.titleRu,
-            rankTitleEn: newInfo.rank.titleEn,
-            rankColor: newInfo.rank.badgeColor,
-            talentsBonus: levelUpBonus,
-            newlyUnlocked,
-          };
-        }
-        const todayXp = updated.todayDate === today ? updated.todayXp + amount : amount;
-        return {
-          ...updated,
-          xp: nextXp,
-          todayXp,
-          todayDate: today,
-          talents: (updated.talents ?? 120) + talentsBonus + levelUpBonus,
+      if (newInfo.level > oldLevel) {
+        const newlyUnlocked = AVATAR_CATALOG.filter(
+          (it) =>
+            it.unlockLevel &&
+            it.unlockLevel > oldLevel &&
+            it.unlockLevel <= newInfo.level &&
+            !prev.unlockedAvatarItems.includes(it.id)
+        );
+        levelUpPayload = {
+          level: newInfo.level,
+          rankTitleRu: newInfo.rank.titleRu,
+          rankTitleEn: newInfo.rank.titleEn,
+          rankColor: newInfo.rank.badgeColor,
+          talentsBonus: levelUpBonus,
+          newlyUnlocked,
         };
-      });
+      }
+      const todayXp = updated.todayDate === today ? updated.todayXp + amount : amount;
+
+      persistProfile(() => ({
+        ...updated,
+        xp: nextXp,
+        todayXp,
+        todayDate: today,
+        talents: (updated.talents ?? 120) + talentsBonus + levelUpBonus,
+      }));
 
       if (levelUpPayload) {
         setLevelUpEvent(levelUpPayload);
         playLessonCompleteFanfare();
         fireLessonConfetti();
-      } else if (shieldsUsed > 0) {
-        notify(`Grace Shield protected your streak (${shieldsUsed}d)`, 'gold');
+      } else if (usedShields > 0) {
+        notify(`Grace Shield protected your streak (${usedShields}d)`, 'gold');
       } else if (reason) {
         const tLabel = talentsBonus > 0 ? ` · +${talentsBonus} Талантов` : '';
         notify(`+${amount} XP${tLabel} · ${reason}`, 'success');
@@ -1050,21 +1062,16 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     (achievementId: string) => {
       const def = ACHIEVEMENTS_CATALOG.find((a) => a.id === achievementId);
       if (!def) return;
-      let claimedNow = false;
-      persistProfile((prev) => {
-        const list = prev.claimedAchievements ?? [];
-        if (list.includes(achievementId)) return prev;
-        claimedNow = true;
-        return {
-          ...prev,
-          claimedAchievements: [...list, achievementId],
-        };
-      });
-      if (claimedNow) {
-        playChestOpenSound();
-        fireLessonConfetti();
-        awardXp(def.xpReward, `Достижение: ${def.titleRu}`, def.talentReward);
-      }
+      const prev = latestProfileRef.current;
+      const list = prev.claimedAchievements ?? [];
+      if (list.includes(achievementId)) return;
+      persistProfile((cur) => ({
+        ...cur,
+        claimedAchievements: [...(cur.claimedAchievements ?? []), achievementId],
+      }));
+      playChestOpenSound();
+      fireLessonConfetti();
+      awardXp(def.xpReward, `Достижение: ${def.titleRu}`, def.talentReward);
     },
     [persistProfile, awardXp]
   );
@@ -1075,25 +1082,24 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       const quests = getDailyQuestsForDate(today);
       const def = quests.find((q) => q.id === questId);
       if (!def) return;
-      let claimedNow = false;
-      persistProfile((prev) => {
-        const claimedMap = prev.claimedDailyQuests ?? {};
-        const todayClaimed = claimedMap[today] ?? [];
-        if (todayClaimed.includes(questId)) return prev;
-        claimedNow = true;
+      const prev = latestProfileRef.current;
+      const claimedMap = prev.claimedDailyQuests ?? {};
+      const todayClaimed = claimedMap[today] ?? [];
+      if (todayClaimed.includes(questId)) return;
+      persistProfile((cur) => {
+        const curMap = cur.claimedDailyQuests ?? {};
+        const curDay = curMap[today] ?? [];
         return {
-          ...prev,
+          ...cur,
           claimedDailyQuests: {
-            ...claimedMap,
-            [today]: [...todayClaimed, questId],
+            ...curMap,
+            [today]: [...curDay, questId],
           },
         };
       });
-      if (claimedNow) {
-        playChestOpenSound();
-        fireLessonConfetti();
-        awardXp(def.xpReward, `Задание дня: ${def.titleRu}`, def.talentReward);
-      }
+      playChestOpenSound();
+      fireLessonConfetti();
+      awardXp(def.xpReward, `Задание дня: ${def.titleRu}`, def.talentReward);
     },
     [persistProfile, awardXp]
   );
@@ -1103,51 +1109,44 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       const item = AVATAR_CATALOG.find((i) => i.id === itemId);
       if (!item) return false;
       const cost = item.talentCost ?? 40;
-      let unlockedOk = false;
-      persistProfile((prev) => {
-        if (prev.unlockedAvatarItems.includes(itemId)) {
-          unlockedOk = true;
-          return prev;
-        }
-        const curTalents = prev.talents ?? 0;
-        if (curTalents < cost) return prev;
-        unlockedOk = true;
-        return {
-          ...prev,
-          talents: curTalents - cost,
-          unlockedAvatarItems: [...prev.unlockedAvatarItems, itemId],
-        };
-      });
-      if (unlockedOk) {
+      const prev = latestProfileRef.current;
+      if (prev.unlockedAvatarItems.includes(itemId)) {
         playChestOpenSound();
         notify(`Открыт предмет «${item.nameRu}»!`, 'gold');
-      } else {
-        notify(`Нужно ${cost} Талантов для открытия`, 'info');
+        return true;
       }
-      return unlockedOk;
+      const curTalents = prev.talents ?? 0;
+      if (curTalents < cost) {
+        notify(`Нужно ${cost} Талантов для открытия`, 'info');
+        return false;
+      }
+      persistProfile((cur) => ({
+        ...cur,
+        talents: (cur.talents ?? 0) - cost,
+        unlockedAvatarItems: [...cur.unlockedAvatarItems, itemId],
+      }));
+      playChestOpenSound();
+      notify(`Открыт предмет «${item.nameRu}»!`, 'gold');
+      return true;
     },
     [persistProfile, notify]
   );
 
   const buyGraceShieldWithTalents = useCallback((): boolean => {
     const cost = 50;
-    let bought = false;
-    persistProfile((prev) => {
-      if (prev.graceShields >= 5 || (prev.talents ?? 0) < cost) return prev;
-      bought = true;
-      return {
-        ...prev,
-        talents: (prev.talents ?? 0) - cost,
-        graceShields: Math.min(5, prev.graceShields + 1),
-      };
-    });
-    if (bought) {
-      playChestOpenSound();
-      notify('Приобретён Щит Благодати (+1)!', 'gold');
-    } else {
+    const prev = latestProfileRef.current;
+    if (prev.graceShields >= 5 || (prev.talents ?? 0) < cost) {
       notify('Нужно 50 Талантов (и меньше 5 щитов)', 'info');
+      return false;
     }
-    return bought;
+    persistProfile((cur) => ({
+      ...cur,
+      talents: (cur.talents ?? 0) - cost,
+      graceShields: Math.min(5, cur.graceShields + 1),
+    }));
+    playChestOpenSound();
+    notify('Приобретён Щит Благодати (+1)!', 'gold');
+    return true;
   }, [persistProfile, notify]);
 
   const recordCombo = useCallback(
@@ -1210,18 +1209,17 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         };
       });
       // Gently increment user's weekly verse count inside reading circles
-      setCircles((prev) =>
-        prev.map((c) => {
-          const updated: ReadingCircle = {
-            ...c,
-            members: c.members.map((m) =>
-              m.uid === 'self' ? {...m, weeklyVerses: m.weeklyVerses + 1} : m
-            ),
-          };
-          db.readingCircles.put(updated).catch(() => {});
-          return updated;
-        })
-      );
+      const nextCircles = latestCirclesRef.current.map((c) => ({
+        ...c,
+        members: c.members.map((m) =>
+          m.uid === 'self' ? {...m, weeklyVerses: m.weeklyVerses + 1} : m
+        ),
+      }));
+      latestCirclesRef.current = nextCircles;
+      setCircles(nextCircles);
+      if (nextCircles.length > 0) {
+        db.readingCircles.bulkPut(nextCircles).catch(() => {});
+      }
       awardXp(xpEarned, `Lesson ${roundIndex + 1} completed`, 20);
     },
     [persistProfile, awardXp]
@@ -1337,17 +1335,18 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const recordGameResult = useCallback(
     (gameId: MiniGameId, score: number, xpEarned: number) => {
       trackLearningEvent('mini_game_complete', {gameId, score});
-      setGameStats((prev) => {
-        const cur = prev[gameId] ?? {gameId, bestScore: 0, plays: 0, lastPlayedAt: 0};
-        const updated: GameStat = {
-          gameId,
-          bestScore: Math.max(cur.bestScore, score),
-          plays: cur.plays + 1,
-          lastPlayedAt: Date.now(),
-        };
-        db.gameStats.put(updated);
-        return {...prev, [gameId]: updated};
-      });
+      const prevMap = latestGameStatsRef.current;
+      const cur = prevMap[gameId] ?? {gameId, bestScore: 0, plays: 0, lastPlayedAt: 0};
+      const updated: GameStat = {
+        gameId,
+        bestScore: Math.max(cur.bestScore, score),
+        plays: cur.plays + 1,
+        lastPlayedAt: Date.now(),
+      };
+      const nextMap = {...prevMap, [gameId]: updated};
+      latestGameStatsRef.current = nextMap;
+      setGameStats(nextMap);
+      db.gameStats.put(updated).catch(() => {});
       persistProfile((prev) => ({
         ...prev,
         stats: {
@@ -1381,7 +1380,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         createdAt: Date.now(),
         lastAttemptAt: Date.now(),
       };
-      db.mistakes.put(record);
+      db.mistakes.put(record).catch(() => {});
       setMistakes((prev) => [record, ...prev.filter((m) => m.id !== id)]);
     },
     []
@@ -1389,36 +1388,42 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const resolveMistakeAttempt = useCallback(
     (id: string, isCorrect: boolean) => {
-      setMistakes((prev) => {
-        const found = prev.find((m) => m.id === id);
-        if (!found) return prev;
-        if (isCorrect) {
-          const nextCount = found.correctCount + 1;
-          if (nextCount >= 2) {
-            db.mistakes.delete(id);
-            const card = createSrsCard({
-              id: `verse:${found.coordKey}`,
-              type: 'verse',
-              frontRu: found.expectedAnswer,
-              backTranslation: found.parallelHint,
-              contextRef: found.coordKey,
-            });
-            db.srsCards.put(card);
-            setSrsCards((cards) => [card, ...cards.filter((c) => c.id !== card.id)]);
-            notify('Mastered! Moved gently into your SRS deck', 'success');
-            awardXp(15);
-            return prev.filter((m) => m.id !== id);
-          }
-          const updated = {...found, correctCount: nextCount, lastAttemptAt: Date.now()};
-          db.mistakes.put(updated);
-          awardXp(10);
-          return prev.map((m) => (m.id === id ? updated : m));
-        } else {
-          const updated = {...found, lastAttemptAt: Date.now()};
-          db.mistakes.put(updated);
-          return prev.map((m) => (m.id === id ? updated : m));
+      const prev = latestMistakesRef.current;
+      const found = prev.find((m) => m.id === id);
+      if (!found) return;
+      if (isCorrect) {
+        const nextCount = found.correctCount + 1;
+        if (nextCount >= 2) {
+          const nextMistakes = prev.filter((m) => m.id !== id);
+          latestMistakesRef.current = nextMistakes;
+          setMistakes(nextMistakes);
+          db.mistakes.delete(id).catch(() => {});
+          const card = createSrsCard({
+            id: `verse:${found.coordKey}`,
+            type: 'verse',
+            frontRu: found.expectedAnswer,
+            backTranslation: found.parallelHint,
+            contextRef: found.coordKey,
+          });
+          db.srsCards.put(card).catch(() => {});
+          setSrsCards((cards) => [card, ...cards.filter((c) => c.id !== card.id)]);
+          notify('Mastered! Moved gently into your SRS deck', 'success');
+          awardXp(15);
+          return;
         }
-      });
+        const updated = {...found, correctCount: nextCount, lastAttemptAt: Date.now()};
+        const nextMistakes = prev.map((m) => (m.id === id ? updated : m));
+        latestMistakesRef.current = nextMistakes;
+        setMistakes(nextMistakes);
+        db.mistakes.put(updated).catch(() => {});
+        awardXp(10);
+      } else {
+        const updated = {...found, lastAttemptAt: Date.now()};
+        const nextMistakes = prev.map((m) => (m.id === id ? updated : m));
+        latestMistakesRef.current = nextMistakes;
+        setMistakes(nextMistakes);
+        db.mistakes.put(updated).catch(() => {});
+      }
     },
     [awardXp, notify]
   );
@@ -1432,12 +1437,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       contextRef?: string;
       strongs?: string;
     }) => {
-      setSrsCards((prev) => {
-        if (prev.some((c) => c.id === params.id)) return prev;
+      const prev = latestSrsCardsRef.current;
+      if (!prev.some((c) => c.id === params.id)) {
         const card = createSrsCard(params);
-        db.srsCards.put(card);
-        return [card, ...prev];
-      });
+        const next = [card, ...prev];
+        latestSrsCardsRef.current = next;
+        setSrsCards(next);
+        db.srsCards.put(card).catch(() => {});
+      }
       notify('Saved to Spaced Repetition (SRS)', 'info');
     },
     [notify]
@@ -1445,13 +1452,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const reviewSrsCard = useCallback(
     (id: string, quality: SrsQuality) => {
-      setSrsCards((prev) => {
-        const target = prev.find((c) => c.id === id);
-        if (!target) return prev;
-        const updated = scheduleSrsCard(target, quality);
-        db.srsCards.put(updated);
-        return prev.map((c) => (c.id === id ? updated : c));
-      });
+      const prev = latestSrsCardsRef.current;
+      const target = prev.find((c) => c.id === id);
+      if (!target) return;
+      const updated = scheduleSrsCard(target, quality);
+      const next = prev.map((c) => (c.id === id ? updated : c));
+      latestSrsCardsRef.current = next;
+      setSrsCards(next);
+      db.srsCards.put(updated).catch(() => {});
       if (quality >= 3) awardXp(8);
     },
     [awardXp]
@@ -1467,27 +1475,30 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       note?: string;
       favorite?: boolean;
     }) => {
-      setAnnotations((prev) => {
-        const cur = prev[params.coordKey];
-        const next: VerseAnnotation = {
-          coordKey: params.coordKey,
-          book: params.book,
-          chapter: params.chapter,
-          verse: params.verse,
-          highlight: params.highlight !== undefined ? params.highlight : (cur?.highlight ?? null),
-          note: params.note !== undefined ? params.note : (cur?.note ?? ''),
-          favorite: params.favorite !== undefined ? params.favorite : (cur?.favorite ?? false),
-          updatedAt: Date.now(),
-        };
-        if (!next.highlight && !next.note.trim() && !next.favorite) {
-          db.annotations.delete(params.coordKey).catch(() => {});
-          const copy = {...prev};
-          delete copy[params.coordKey];
-          return copy;
-        }
+      const prev = latestAnnotationsRef.current;
+      const cur = prev[params.coordKey];
+      const next: VerseAnnotation = {
+        coordKey: params.coordKey,
+        book: params.book,
+        chapter: params.chapter,
+        verse: params.verse,
+        highlight: params.highlight !== undefined ? params.highlight : (cur?.highlight ?? null),
+        note: params.note !== undefined ? params.note : (cur?.note ?? ''),
+        favorite: params.favorite !== undefined ? params.favorite : (cur?.favorite ?? false),
+        updatedAt: Date.now(),
+      };
+      if (!next.highlight && !next.note.trim() && !next.favorite) {
+        const copy = {...prev};
+        delete copy[params.coordKey];
+        latestAnnotationsRef.current = copy;
+        setAnnotations(copy);
+        db.annotations.delete(params.coordKey).catch(() => {});
+      } else {
+        const nextMap = {...prev, [params.coordKey]: next};
+        latestAnnotationsRef.current = nextMap;
+        setAnnotations(nextMap);
         db.annotations.put(next).catch(() => {});
-        return {...prev, [params.coordKey]: next};
-      });
+      }
     },
     []
   );
@@ -1497,6 +1508,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     setAnnotations((prev) => {
       const copy = {...prev};
       delete copy[coordKey];
+      latestAnnotationsRef.current = copy;
       return copy;
     });
   }, []);
@@ -1586,19 +1598,27 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const logCircleProgress = useCallback(
     (circleId: string) => {
-      setCircles((prev) =>
-        prev.map((c) => {
-          if (c.id !== circleId) return c;
-          const updated: ReadingCircle = {
-            ...c,
-            members: c.members.map((m) =>
-              m.uid === 'self' ? {...m, weeklyVerses: m.weeklyVerses + 1} : m
-            ),
-          };
-          db.readingCircles.put(updated).catch(() => {});
-          return updated;
-        })
-      );
+      const updatedList: ReadingCircle[] = [];
+      let changed = false;
+      for (const c of latestCirclesRef.current) {
+        if (c.id !== circleId) {
+          updatedList.push(c);
+          continue;
+        }
+        changed = true;
+        const updated: ReadingCircle = {
+          ...c,
+          members: c.members.map((m) =>
+            m.uid === 'self' ? {...m, weeklyVerses: m.weeklyVerses + 1} : m
+          ),
+        };
+        db.readingCircles.put(updated).catch(() => {});
+        updatedList.push(updated);
+      }
+      if (changed) {
+        latestCirclesRef.current = updatedList;
+        setCircles(updatedList);
+      }
       awardXp(5, 'Reading Circle check-in');
     },
     [awardXp]
@@ -1607,7 +1627,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const jumpToBibleChapter = useCallback((bookId: number, chapter: number, verse?: number) => {
     setReaderTarget({bookId, chapter, verse});
     setActiveTab('reader');
-  }, []);
+  }, [setActiveTab]);
 
   const clearReaderTarget = useCallback(() => {
     setReaderTarget(null);
@@ -1615,67 +1635,65 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const updateLastReadPosition = useCallback(
     (bookId: number, chapter: number, verse: number) => {
+      const prev = latestProfileRef.current;
+      const prevParsed = parseLastReadRef(prev.lastReadRef);
+      if (
+        prevParsed &&
+        prevParsed.bookId === bookId &&
+        prevParsed.chapter === chapter &&
+        prevParsed.verse === verse
+      ) {
+        return;
+      }
       const nextRef = formatLastReadRef(bookId, chapter, verse, Date.now());
       try {
         localStorage.setItem('slovo_last_read_ref', nextRef);
       } catch {
         // Ignore storage error
       }
-      setProfile((prev) => {
-        const prevParsed = parseLastReadRef(prev.lastReadRef);
-        if (
-          prevParsed &&
-          prevParsed.bookId === bookId &&
-          prevParsed.chapter === chapter &&
-          prevParsed.verse === verse
-        ) {
-          return prev;
-        }
-        const next: UserProfile = {
-          ...prev,
-          lastReadRef: nextRef,
-          updatedAt: Date.now(),
-        };
-        saveStoredProfile(next);
-        scheduleCloudSync(next);
-        return next;
-      });
+      const next: UserProfile = {
+        ...prev,
+        lastReadRef: nextRef,
+        updatedAt: Date.now(),
+      };
+      latestProfileRef.current = next;
+      setProfile(next);
+      saveStoredProfile(next).catch(() => {});
+      scheduleCloudSync(next);
     },
     [scheduleCloudSync]
   );
 
   const sendCircleEncouragement = useCallback(
     (circleId: string, memberUid: string, type: EncouragementType) => {
-      setCircles((prev) =>
-        prev.map((c) => {
-          if (c.id !== circleId) return c;
-          const target = c.members.find((m) => m.uid === memberUid);
-          if (!target) return c;
-          const updated: ReadingCircle = {
-            ...c,
-            members: c.members.map((m) =>
-              m.uid === memberUid
-                ? {...m, encouragementsReceived: m.encouragementsReceived + 1}
-                : m
-            ),
-            recentEncouragements: [
-              {
-                id: `enc-${Date.now().toString(36)}`,
-                fromName: profile.displayName,
-                toName: target.displayName,
-                type,
-                createdAt: Date.now(),
-              },
-              ...c.recentEncouragements.slice(0, 9),
-            ],
-          };
-          db.readingCircles.put(updated).catch(() => {});
-          notify(`Sent "${ENCOURAGEMENT_LABELS[type]}" to ${target.displayName}`, 'gold');
-          return updated;
-        })
+      const targetCircle = latestCirclesRef.current.find((c) => c.id === circleId);
+      const targetMember = targetCircle?.members.find((m) => m.uid === memberUid);
+      if (!targetCircle || !targetMember) return;
+      const updatedCircle: ReadingCircle = {
+        ...targetCircle,
+        members: targetCircle.members.map((m) =>
+          m.uid === memberUid ? {...m, encouragementsReceived: m.encouragementsReceived + 1} : m
+        ),
+        recentEncouragements: [
+          {
+            id: `enc-${Date.now().toString(36)}`,
+            fromName: latestProfileRef.current.displayName,
+            toName: targetMember.displayName,
+            type,
+            createdAt: Date.now(),
+          },
+          ...targetCircle.recentEncouragements.slice(0, 9),
+        ],
+      };
+      const nextCircles = latestCirclesRef.current.map((c) =>
+        c.id === circleId ? updatedCircle : c
       );
+      latestCirclesRef.current = nextCircles;
+      setCircles(nextCircles);
+      db.readingCircles.put(updatedCircle).catch(() => {});
+      notify(`Sent "${ENCOURAGEMENT_LABELS[type]}" to ${targetMember.displayName}`, 'gold');
     },
-    [profile.displayName, notify]
+    [notify]
   );
 
   const sendFriendEncouragement = useCallback(
@@ -1735,20 +1753,19 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const acceptFriend = useCallback(
     (uid: string) => {
-      setFriends((prev) =>
-        prev.map((f) => {
-          if (f.uid !== uid) return f;
-          if (f.requestId && !profile.isGuest) {
-            acceptCloudFriendRequest(f.requestId).catch(() => {});
-          }
-          const next: FriendRecord = {...f, status: 'accepted'};
-          db.friends.put(next);
-          return next;
-        })
-      );
+      const target = latestFriendsRef.current.find((f) => f.uid === uid);
+      if (!target) return;
+      if (target.requestId && !latestProfileRef.current.isGuest) {
+        acceptCloudFriendRequest(target.requestId).catch(() => {});
+      }
+      const nextRec: FriendRecord = {...target, status: 'accepted'};
+      const nextFriends = latestFriendsRef.current.map((f) => (f.uid === uid ? nextRec : f));
+      latestFriendsRef.current = nextFriends;
+      setFriends(nextFriends);
+      db.friends.put(nextRec).catch(() => {});
       notify('Friend added to your leaderboard!', 'success');
     },
-    [notify, profile.isGuest]
+    [notify]
   );
 
   const removeFriend = useCallback(
@@ -1847,8 +1864,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       const now = Date.now();
       const cardDedupKey = (deckName?: string, front?: string, back?: string) =>
         `${(deckName?.trim() || '__default__').toLowerCase()}::${stripStress(front || '').trim().toLowerCase()}::${stripStress(back || '').trim().toLowerCase()}`;
+      const currentCards = latestCustomFlashcardsRef.current;
       const existingPairs = new Set(
-        customFlashcards.map((c) => cardDedupKey(c.deckName, c.front, c.back))
+        currentCards.map((c) => cardDedupKey(c.deckName, c.front, c.back))
       );
       const created: CustomFlashcard[] = [];
       let seq = 0;
@@ -1875,15 +1893,17 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         });
       }
       if (created.length === 0) return 0;
+      const nextCards = [...created.reverse(), ...currentCards];
+      latestCustomFlashcardsRef.current = nextCards;
+      setCustomFlashcards(nextCards);
       db.customFlashcards.bulkPut(created).catch(() => {});
-      setCustomFlashcards((prev) => [...created.reverse(), ...prev]);
       const liveUser = latestProfileRef.current;
       if (!liveUser.isGuest && liveUser.uid) {
         upsertCustomFlashcardsToFirestore(liveUser.uid, created).catch(() => {});
       }
       return created.length;
     },
-    [customFlashcards]
+    []
   );
 
   const updateCustomFlashcard = useCallback(
@@ -1893,42 +1913,40 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         Pick<CustomFlashcard, 'front' | 'back' | 'thirdLang' | 'note' | 'deckName' | 'mastered'>
       >
     ) => {
-      setCustomFlashcards((prev) => {
-        let updatedCard: CustomFlashcard | null = null;
-        const next = prev.map((c) => {
-          if (c.id !== id) return c;
-          updatedCard = {
-            ...c,
-            front: patch.front !== undefined ? patch.front.trim().slice(0, 300) || c.front : c.front,
-            back: patch.back !== undefined ? patch.back.trim().slice(0, 300) || c.back : c.back,
-            thirdLang:
-              patch.thirdLang !== undefined
-                ? patch.thirdLang.trim()
-                  ? patch.thirdLang.trim().slice(0, 300)
-                  : undefined
-                : c.thirdLang,
-            note: patch.note !== undefined ? (patch.note.trim() ? patch.note.trim().slice(0, 300) : undefined) : c.note,
-            deckName:
-              patch.deckName !== undefined
-                ? patch.deckName.trim()
-                  ? patch.deckName.trim().slice(0, 140)
-                  : undefined
-                : c.deckName,
-            mastered: patch.mastered !== undefined ? patch.mastered : c.mastered,
-            updatedAt: Date.now(),
-          };
-          return updatedCard;
-        });
-        if (updatedCard) {
-          const cardToSave: CustomFlashcard = updatedCard;
-          db.customFlashcards.put(cardToSave).catch(() => {});
-          const liveUser = latestProfileRef.current;
-          if (!liveUser.isGuest && liveUser.uid) {
-            upsertCustomFlashcardsToFirestore(liveUser.uid, [cardToSave]).catch(() => {});
-          }
-        }
-        return next;
+      const prev = latestCustomFlashcardsRef.current;
+      let updatedCard: CustomFlashcard | null = null;
+      const next = prev.map((c) => {
+        if (c.id !== id) return c;
+        updatedCard = {
+          ...c,
+          front: patch.front !== undefined ? patch.front.trim().slice(0, 300) || c.front : c.front,
+          back: patch.back !== undefined ? patch.back.trim().slice(0, 300) || c.back : c.back,
+          thirdLang:
+            patch.thirdLang !== undefined
+              ? patch.thirdLang.trim()
+                ? patch.thirdLang.trim().slice(0, 300)
+                : undefined
+              : c.thirdLang,
+          note: patch.note !== undefined ? (patch.note.trim() ? patch.note.trim().slice(0, 300) : undefined) : c.note,
+          deckName:
+            patch.deckName !== undefined
+              ? patch.deckName.trim()
+                ? patch.deckName.trim().slice(0, 140)
+                : undefined
+              : c.deckName,
+          mastered: patch.mastered !== undefined ? patch.mastered : c.mastered,
+          updatedAt: Date.now(),
+        };
+        return updatedCard;
       });
+      if (!updatedCard) return;
+      latestCustomFlashcardsRef.current = next;
+      setCustomFlashcards(next);
+      db.customFlashcards.put(updatedCard).catch(() => {});
+      const liveUser = latestProfileRef.current;
+      if (!liveUser.isGuest && liveUser.uid) {
+        upsertCustomFlashcardsToFirestore(liveUser.uid, [updatedCard]).catch(() => {});
+      }
     },
     []
   );
@@ -1944,59 +1962,60 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     ): number => {
       if (updates.length === 0) return 0;
       const patchMap = new Map(updates.map((u) => [u.id, u.patch]));
-      let touched: CustomFlashcard[] = [];
-      setCustomFlashcards((prev) => {
-        const changed: CustomFlashcard[] = [];
-        const now = Date.now();
-        const next = prev.map((c) => {
-          const patch = patchMap.get(c.id);
-          if (!patch) return c;
-          const updated: CustomFlashcard = {
-            ...c,
-            front: patch.front !== undefined ? patch.front.trim().slice(0, 300) || c.front : c.front,
-            back: patch.back !== undefined ? patch.back.trim().slice(0, 300) || c.back : c.back,
-            thirdLang:
-              patch.thirdLang !== undefined
-                ? patch.thirdLang.trim()
-                  ? patch.thirdLang.trim().slice(0, 300)
-                  : undefined
-                : c.thirdLang,
-            note:
-              patch.note !== undefined
-                ? patch.note.trim()
-                  ? patch.note.trim().slice(0, 300)
-                  : undefined
-                : c.note,
-            deckName:
-              patch.deckName !== undefined
-                ? patch.deckName.trim()
-                  ? patch.deckName.trim().slice(0, 140)
-                  : undefined
-                : c.deckName,
-            mastered: patch.mastered !== undefined ? patch.mastered : c.mastered,
-            updatedAt: now,
-          };
-          changed.push(updated);
-          return updated;
-        });
-        touched = changed;
-        if (changed.length > 0) {
-          db.customFlashcards.bulkPut(changed).catch(() => {});
-          const liveUser = latestProfileRef.current;
-          if (!liveUser.isGuest && liveUser.uid) {
-            upsertCustomFlashcardsToFirestore(liveUser.uid, changed).catch(() => {});
-          }
-        }
-        return next;
+      const prev = latestCustomFlashcardsRef.current;
+      const changed: CustomFlashcard[] = [];
+      const now = Date.now();
+      const next = prev.map((c) => {
+        const patch = patchMap.get(c.id);
+        if (!patch) return c;
+        const updated: CustomFlashcard = {
+          ...c,
+          front: patch.front !== undefined ? patch.front.trim().slice(0, 300) || c.front : c.front,
+          back: patch.back !== undefined ? patch.back.trim().slice(0, 300) || c.back : c.back,
+          thirdLang:
+            patch.thirdLang !== undefined
+              ? patch.thirdLang.trim()
+                ? patch.thirdLang.trim().slice(0, 300)
+                : undefined
+              : c.thirdLang,
+          note:
+            patch.note !== undefined
+              ? patch.note.trim()
+                ? patch.note.trim().slice(0, 300)
+                : undefined
+              : c.note,
+          deckName:
+            patch.deckName !== undefined
+              ? patch.deckName.trim()
+                ? patch.deckName.trim().slice(0, 140)
+                : undefined
+              : c.deckName,
+          mastered: patch.mastered !== undefined ? patch.mastered : c.mastered,
+          updatedAt: now,
+        };
+        changed.push(updated);
+        return updated;
       });
-      return touched.length;
+      if (changed.length === 0) return 0;
+      latestCustomFlashcardsRef.current = next;
+      setCustomFlashcards(next);
+      db.customFlashcards.bulkPut(changed).catch(() => {});
+      const liveUser = latestProfileRef.current;
+      if (!liveUser.isGuest && liveUser.uid) {
+        upsertCustomFlashcardsToFirestore(liveUser.uid, changed).catch(() => {});
+      }
+      return changed.length;
     },
     []
   );
 
   const removeCustomFlashcard = useCallback((id: string) => {
     db.customFlashcards.delete(id).catch(() => {});
-    setCustomFlashcards((prev) => prev.filter((c) => c.id !== id));
+    setCustomFlashcards((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      latestCustomFlashcardsRef.current = next;
+      return next;
+    });
     const liveUser = latestProfileRef.current;
     if (!liveUser.isGuest && liveUser.uid) {
       deleteCustomFlashcardFromFirestore(liveUser.uid, id).catch(() => {});
@@ -2008,7 +2027,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       const grade: AnkiGrade =
         typeof gradeOrBool === 'boolean' ? (gradeOrBool ? 'good' : 'again') : gradeOrBool;
       const knewIt = grade !== 'again';
-      const target = latestCustomFlashcardsRef.current.find((c) => c.id === id);
+      const prev = latestCustomFlashcardsRef.current;
+      const target = prev.find((c) => c.id === id);
       if (target) {
         const res = applyAnkiReview(target, grade);
         const nextCorrect = knewIt ? target.correctCount + 1 : Math.max(0, target.correctCount - 1);
@@ -2019,7 +2039,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           mastered: res.nextPct >= 90,
           updatedAt: Date.now(),
         };
-        setCustomFlashcards((prev) => prev.map((c) => (c.id === id ? updatedCard : c)));
+        const next = prev.map((c) => (c.id === id ? updatedCard : c));
+        latestCustomFlashcardsRef.current = next;
+        setCustomFlashcards(next);
         db.customFlashcards.put(updatedCard).catch(() => {});
         const liveUser = latestProfileRef.current;
         if (!liveUser.isGuest && liveUser.uid) {
@@ -2036,7 +2058,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const recordCustomFlashcardGameResult = useCallback(
     (cardId: string, correct: boolean, gameId: MiniGameId) => {
       if (!cardId) return;
-      const target = latestCustomFlashcardsRef.current.find((c) => c.id === cardId);
+      const prev = latestCustomFlashcardsRef.current;
+      const target = prev.find((c) => c.id === cardId);
       if (!target) return;
       const res = applyGameWordOutcome(target, correct, gameId);
       const nextCorrect = correct ? target.correctCount + 1 : target.correctCount;
@@ -2047,7 +2070,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         mastered: res.nextPct >= 90,
         updatedAt: Date.now(),
       };
-      setCustomFlashcards((prev) => prev.map((c) => (c.id === cardId ? updatedCard : c)));
+      const next = prev.map((c) => (c.id === cardId ? updatedCard : c));
+      latestCustomFlashcardsRef.current = next;
+      setCustomFlashcards(next);
       db.customFlashcards.put(updatedCard).catch(() => {});
       const liveUser = latestProfileRef.current;
       if (!liveUser.isGuest && liveUser.uid) {
@@ -2057,34 +2082,34 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     []
   );
 
-  const clearCustomFlashcards = useCallback(
-    (deckName?: string) => {
-      const toDelete = deckName
-        ? customFlashcards.filter((c) => {
-            if (deckName.startsWith('FOLDER:')) {
-              return cardMatchesDeckSelection(c, deckName);
-            }
-            const cleanDeck = c.deckName?.trim() || '';
-            if (deckName === '__DEFAULT__' || deckName === 'Общая колода') {
-              return !cleanDeck || cleanDeck === 'Общая колода';
-            }
-            return cleanDeck === deckName;
-          })
-        : customFlashcards;
-      if (toDelete.length === 0) return;
-      const ids = toDelete.map((c) => c.id);
-      const idSet = new Set(ids);
-      db.customFlashcards.bulkDelete(ids).catch(() => {});
-      setCustomFlashcards((prev) => prev.filter((c) => !idSet.has(c.id)));
-      const liveUser = latestProfileRef.current;
-      if (!liveUser.isGuest && liveUser.uid) {
-        for (const id of ids) {
-          deleteCustomFlashcardFromFirestore(liveUser.uid, id).catch(() => {});
-        }
+  const clearCustomFlashcards = useCallback((deckName?: string) => {
+    const currentCards = latestCustomFlashcardsRef.current;
+    const toDelete = deckName
+      ? currentCards.filter((c) => {
+          if (deckName.startsWith('FOLDER:')) {
+            return cardMatchesDeckSelection(c, deckName);
+          }
+          const cleanDeck = c.deckName?.trim() || '';
+          if (deckName === '__DEFAULT__' || deckName === 'Общая колода') {
+            return !cleanDeck || cleanDeck === 'Общая колода';
+          }
+          return cleanDeck === deckName;
+        })
+      : currentCards;
+    if (toDelete.length === 0) return;
+    const ids = toDelete.map((c) => c.id);
+    const idSet = new Set(ids);
+    const next = currentCards.filter((c) => !idSet.has(c.id));
+    latestCustomFlashcardsRef.current = next;
+    setCustomFlashcards(next);
+    db.customFlashcards.bulkDelete(ids).catch(() => {});
+    const liveUser = latestProfileRef.current;
+    if (!liveUser.isGuest && liveUser.uid) {
+      for (const id of ids) {
+        deleteCustomFlashcardFromFirestore(liveUser.uid, id).catch(() => {});
       }
-    },
-    [customFlashcards]
-  );
+    }
+  }, []);
 
   const importToughWordsToSrs = useCallback(() => {
     const existingIds = new Set(srsCards.map((c) => c.id));
@@ -2112,130 +2137,236 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     return added;
   }, [toughWords, srsCards, notify]);
 
+  const authValue = useMemo(
+    () => ({
+      ready,
+      isCloudEnabled: isFirebaseConfigured,
+      isGuest: profile.isGuest,
+      uid: profile.uid,
+      handleGoogleSignIn,
+      handleSignOut,
+    }),
+    [ready, profile.isGuest, profile.uid, handleGoogleSignIn, handleSignOut]
+  );
+
+  const settingsValue = useMemo(
+    () => ({
+      settings,
+      activeTab,
+      setActiveTab,
+      profileSection,
+      setProfileSection,
+      updateSettings,
+      t,
+    }),
+    [settings, activeTab, setActiveTab, profileSection, updateSettings, t]
+  );
+
+  const progressValue = useMemo(
+    () => ({
+      profile,
+      mistakes,
+      srsCards,
+      gameStats,
+      friends,
+      annotations,
+      circles,
+      toughWords,
+      awardXp,
+      completeCourseRound,
+      addOrUpdateSrsCard,
+      reviewSrsCard,
+      recordGameResult,
+      saveVerseAnnotation,
+      removeVerseAnnotation,
+      updateDisplayName,
+      updateAvatar,
+      savePlacementLevel,
+      completeDailyManna,
+      toggleArtifact3D,
+      createReadingCircle,
+      joinReadingCircle,
+      logCircleProgress,
+      sendCircleEncouragement,
+    }),
+    [
+      profile,
+      mistakes,
+      srsCards,
+      gameStats,
+      friends,
+      annotations,
+      circles,
+      toughWords,
+      awardXp,
+      completeCourseRound,
+      addOrUpdateSrsCard,
+      reviewSrsCard,
+      recordGameResult,
+      saveVerseAnnotation,
+      removeVerseAnnotation,
+      updateDisplayName,
+      updateAvatar,
+      savePlacementLevel,
+      completeDailyManna,
+      toggleArtifact3D,
+      createReadingCircle,
+      joinReadingCircle,
+      logCircleProgress,
+      sendCircleEncouragement,
+    ]
+  );
+
+  const appContextValue = useMemo(
+    () => ({
+      ready,
+      activeTab,
+      setActiveTab,
+      profileSection,
+      setProfileSection,
+      profile,
+      settings,
+      t,
+      mistakes,
+      srsCards,
+      customFlashcards,
+      addCustomFlashcards,
+      updateCustomFlashcard,
+      batchUpdateCustomFlashcards,
+      removeCustomFlashcard,
+      recordCustomFlashcardReview,
+      recordCustomFlashcardGameResult,
+      clearCustomFlashcards,
+      gameStats,
+      friends,
+      annotations,
+      circles,
+      toughWords,
+      recordWordLookup,
+      removeToughWord,
+      importToughWordsToSrs,
+      toasts,
+      levelUpEvent,
+      dismissLevelUpEvent,
+      notify,
+      updateSettings,
+      updateDisplayName,
+      updateAvatar,
+      awardXp,
+      claimAchievement,
+      claimDailyQuest,
+      unlockAvatarItemWithTalents,
+      buyGraceShieldWithTalents,
+      recordCombo,
+      recordPerfectLesson,
+      completeCourseRound,
+      claimNodeChest,
+      claimMilestoneChest,
+      completeDailyManna,
+      savePlacementLevel,
+      completeJourneyDay,
+      toggleArtifact3D,
+      recordGameResult,
+      markDailyMixDone,
+      addMistake,
+      resolveMistakeAttempt,
+      addOrUpdateSrsCard,
+      reviewSrsCard,
+      saveVerseAnnotation,
+      removeVerseAnnotation,
+      createReadingCircle,
+      joinReadingCircle,
+      logCircleProgress,
+      sendCircleEncouragement,
+      sendFriendEncouragement,
+      sendFriendRequest,
+      acceptFriend,
+      removeFriend,
+      readerTarget,
+      jumpToBibleChapter,
+      clearReaderTarget,
+      updateLastReadPosition,
+      handleGoogleSignIn,
+      handleSignOut,
+      isCloudEnabled: isFirebaseConfigured,
+    }),
+    [
+      ready,
+      activeTab,
+      setActiveTab,
+      profileSection,
+      profile,
+      settings,
+      t,
+      mistakes,
+      srsCards,
+      customFlashcards,
+      addCustomFlashcards,
+      updateCustomFlashcard,
+      batchUpdateCustomFlashcards,
+      removeCustomFlashcard,
+      recordCustomFlashcardReview,
+      recordCustomFlashcardGameResult,
+      clearCustomFlashcards,
+      gameStats,
+      friends,
+      annotations,
+      circles,
+      toughWords,
+      recordWordLookup,
+      removeToughWord,
+      importToughWordsToSrs,
+      toasts,
+      levelUpEvent,
+      dismissLevelUpEvent,
+      notify,
+      updateSettings,
+      updateDisplayName,
+      updateAvatar,
+      awardXp,
+      claimAchievement,
+      claimDailyQuest,
+      unlockAvatarItemWithTalents,
+      buyGraceShieldWithTalents,
+      recordCombo,
+      recordPerfectLesson,
+      completeCourseRound,
+      claimNodeChest,
+      claimMilestoneChest,
+      completeDailyManna,
+      savePlacementLevel,
+      completeJourneyDay,
+      toggleArtifact3D,
+      recordGameResult,
+      markDailyMixDone,
+      addMistake,
+      resolveMistakeAttempt,
+      addOrUpdateSrsCard,
+      reviewSrsCard,
+      saveVerseAnnotation,
+      removeVerseAnnotation,
+      createReadingCircle,
+      joinReadingCircle,
+      logCircleProgress,
+      sendCircleEncouragement,
+      sendFriendEncouragement,
+      sendFriendRequest,
+      acceptFriend,
+      removeFriend,
+      readerTarget,
+      jumpToBibleChapter,
+      clearReaderTarget,
+      updateLastReadPosition,
+      handleGoogleSignIn,
+      handleSignOut,
+    ]
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        ready,
-        isCloudEnabled: isFirebaseConfigured,
-        isGuest: profile.isGuest,
-        uid: profile.uid,
-        handleGoogleSignIn,
-        handleSignOut,
-      }}
-    >
-      <SettingsContext.Provider
-        value={{
-          settings,
-          activeTab,
-          setActiveTab,
-          profileSection,
-          setProfileSection,
-          updateSettings,
-          t,
-        }}
-      >
-        <ProgressContext.Provider
-          value={{
-            profile,
-            mistakes,
-            srsCards,
-            gameStats,
-            friends,
-            annotations,
-            circles,
-            toughWords,
-            awardXp,
-            completeCourseRound,
-            addOrUpdateSrsCard,
-            reviewSrsCard,
-            recordGameResult,
-            saveVerseAnnotation,
-            removeVerseAnnotation,
-            updateDisplayName,
-            updateAvatar,
-            savePlacementLevel,
-            completeDailyManna,
-            toggleArtifact3D,
-            createReadingCircle,
-            joinReadingCircle,
-            logCircleProgress,
-            sendCircleEncouragement,
-          }}
-        >
-          <AppContext.Provider
-            value={{
-              ready,
-              activeTab,
-              setActiveTab,
-              profileSection,
-              setProfileSection,
-              profile,
-              settings,
-              t,
-              mistakes,
-              srsCards,
-              customFlashcards,
-              addCustomFlashcards,
-              updateCustomFlashcard,
-              batchUpdateCustomFlashcards,
-              removeCustomFlashcard,
-              recordCustomFlashcardReview,
-              recordCustomFlashcardGameResult,
-              clearCustomFlashcards,
-              gameStats,
-              friends,
-              annotations,
-              circles,
-              toughWords,
-              recordWordLookup,
-              removeToughWord,
-              importToughWordsToSrs,
-              toasts,
-              levelUpEvent,
-              dismissLevelUpEvent,
-              notify,
-              updateSettings,
-              updateDisplayName,
-              updateAvatar,
-              awardXp,
-              claimAchievement,
-              claimDailyQuest,
-              unlockAvatarItemWithTalents,
-              buyGraceShieldWithTalents,
-              recordCombo,
-              recordPerfectLesson,
-              completeCourseRound,
-              claimNodeChest,
-              claimMilestoneChest,
-              completeDailyManna,
-              savePlacementLevel,
-              completeJourneyDay,
-              toggleArtifact3D,
-              recordGameResult,
-              markDailyMixDone,
-              addMistake,
-              resolveMistakeAttempt,
-              addOrUpdateSrsCard,
-              reviewSrsCard,
-              saveVerseAnnotation,
-              removeVerseAnnotation,
-              createReadingCircle,
-              joinReadingCircle,
-              logCircleProgress,
-              sendCircleEncouragement,
-              sendFriendEncouragement,
-              sendFriendRequest,
-              acceptFriend,
-              removeFriend,
-              readerTarget,
-              jumpToBibleChapter,
-              clearReaderTarget,
-              updateLastReadPosition,
-              handleGoogleSignIn,
-              handleSignOut,
-              isCloudEnabled: isFirebaseConfigured,
-            }}
-          >
+    <AuthContext.Provider value={authValue}>
+      <SettingsContext.Provider value={settingsValue}>
+        <ProgressContext.Provider value={progressValue}>
+          <AppContext.Provider value={appContextValue}>
             {children}
           </AppContext.Provider>
         </ProgressContext.Provider>

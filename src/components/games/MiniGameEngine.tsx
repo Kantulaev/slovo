@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {motion} from 'framer-motion';
 import {
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Sparkles,
   Volume2,
+  XCircle,
 } from 'lucide-react';
 import {BibleVerseItem, CustomFlashcard, MiniGameId} from '../../types';
 import {BIBLICAL_ROOT_FAMILIES, CORE_WORD_PAIRS, SEED_VERSES} from '../../data/seedVerses';
@@ -314,7 +315,7 @@ const VerseMosaicGame: React.FC<InternalGameProps> = ({
       setRoundIdx((r) => r + 1);
       setHintsUsed(0);
     } else {
-      const finalScore = Math.round(score * diff.xpMultiplier) || 40;
+      const finalScore = score > 0 ? Math.round(score * diff.xpMultiplier) : 0;
       onComplete({score: finalScore, correctCount: correctRounds, totalQuestions: totalRounds});
     }
   };
@@ -425,15 +426,15 @@ const VerseMosaicGame: React.FC<InternalGameProps> = ({
           <div
             className={`w-full p-4 rounded-2xl border space-y-2.5 ${
               status === 'ok'
-                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
-                : 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#E7AD56]'
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                : 'bg-rose-50 dark:bg-rose-950/35 border-rose-500 text-rose-800 dark:text-rose-200'
             }`}
           >
             <div className="font-semibold text-sm flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4" />
+              {status === 'ok' ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
               {status === 'ok'
                 ? pickL(lang, 'Spot-on Russian order!', 'Отлично! Порядок верный!', '语序非常准确！')
-                : pickL(lang, 'Almost! Compare the exact order:', 'Почти! Сравните верный порядок:', '还差一点！请对照正确顺序：')}
+                : pickL(lang, 'Not quite — compare the exact order:', 'Неверно — сравните точный порядок:', '有误 — 请对照正确顺序：')}
             </div>
             <div className="font-serif text-base">{addRussianStress(words.join(' '))}</div>
             <button type="button" onClick={handleNext} className="btn-primary text-xs py-2 px-4">
@@ -477,6 +478,13 @@ const AudioEchoGame: React.FC<InternalGameProps> = ({
   const [streak, setStreak] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [speakingWave, setSpeakingWave] = useState(false);
+  const waveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (waveTimerRef.current !== null) window.clearTimeout(waveTimerRef.current);
+    };
+  }, []);
 
   const targetVerse = pool[roundIdx % pool.length];
   const options = useMemo(() => {
@@ -507,7 +515,8 @@ const AudioEchoGame: React.FC<InternalGameProps> = ({
     (slow = false) => {
       setSpeakingWave(true);
       speak(targetVerse.ruText, slow);
-      window.setTimeout(() => setSpeakingWave(false), slow ? 2200 : 1500);
+      if (waveTimerRef.current !== null) window.clearTimeout(waveTimerRef.current);
+      waveTimerRef.current = window.setTimeout(() => setSpeakingWave(false), slow ? 2200 : 1500);
     },
     [speak, targetVerse.ruText]
   );
@@ -541,7 +550,7 @@ const AudioEchoGame: React.FC<InternalGameProps> = ({
       setRoundIdx((r) => r + 1);
     } else {
       onComplete({
-        score: Math.round(score * diff.xpMultiplier) || 35,
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: totalRounds,
       });
@@ -609,16 +618,17 @@ const AudioEchoGame: React.FC<InternalGameProps> = ({
           const tone = !selected
             ? 'border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#256787]'
             : opt.correct
-            ? 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20]'
+            ? 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1A4B36] dark:text-[#9BE2BC]'
             : isPicked
-            ? 'border-[#E7AD56] bg-[#FDF4E2] dark:bg-[#2C2212]'
+            ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200'
             : 'border-[#E7DEC9] dark:border-[#2C3A32] opacity-55';
           return (
             <button
               key={opt.id}
               type="button"
+              disabled={Boolean(selected)}
               onClick={() => choose(opt)}
-              className={`w-full text-left p-4 rounded-2xl border font-serif text-base leading-relaxed transition cursor-pointer ${tone}`}
+              className={`w-full text-left p-4 rounded-2xl border font-serif text-base leading-relaxed transition cursor-pointer disabled:cursor-default ${tone}`}
             >
               {addRussianStress(opt.text)}
             </button>
@@ -693,6 +703,13 @@ const MeaningFlashGame: React.FC<InternalGameProps> = ({
   const [score, setScore] = useState(0);
   const [timeLeft, setTimeLeft] = useState(maxSec);
   const [flash, setFlash] = useState<'none' | 'ok' | 'wrong'>('none');
+  const flashTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+    };
+  }, []);
 
   const card = cards[idx];
 
@@ -700,7 +717,7 @@ const MeaningFlashGame: React.FC<InternalGameProps> = ({
     (nextCorrect: number, nextScore: number) => {
       if (idx + 1 >= cards.length) {
         onComplete({
-          score: Math.round(nextScore * diff.xpMultiplier),
+          score: nextScore > 0 ? Math.round(nextScore * diff.xpMultiplier) : 0,
           correctCount: nextCorrect,
           totalQuestions: cards.length,
         });
@@ -736,7 +753,8 @@ const MeaningFlashGame: React.FC<InternalGameProps> = ({
         recordGentleMistake(`Meaning of «${card.ru}»`, card.actualEn, `${card.ru} = ${card.actualEn}`);
       }
 
-      window.setTimeout(() => finishOrAdvance(nextCorrect, nextScore), 380);
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = window.setTimeout(() => finishOrAdvance(nextCorrect, nextScore), isRight ? 380 : 620);
     },
     [card, correct, finishOrAdvance, flash, maxSec, recordGentleMistake, recordWordOutcome, score, streak, timeLeft]
   );
@@ -817,7 +835,7 @@ const MeaningFlashGame: React.FC<InternalGameProps> = ({
           flash === 'ok'
             ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
             : flash === 'wrong'
-            ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#E7AD56]'
+            ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500'
             : 'bg-[#F7F1E4] dark:bg-[#151C18] border-[#E7DEC9] dark:border-[#2C3A32]'
         }`}
       >
@@ -838,7 +856,7 @@ const MeaningFlashGame: React.FC<InternalGameProps> = ({
         <div className="text-xl sm:text-2xl font-bold text-[#2D6A4F] dark:text-[#66BA93]">{card.shownEn}</div>
         <div className="min-h-[20px] flex items-center justify-center">
           {flash === 'wrong' && (
-            <div className="text-xs text-[#9A5E14] dark:text-[#E7AD56] font-semibold">
+            <div className="text-xs text-rose-700 dark:text-rose-300 font-semibold">
               {pickL(lang, 'True meaning:', 'Верное значение:', '正确意思：')} {card.actualEn}
             </div>
           )}
@@ -846,11 +864,21 @@ const MeaningFlashGame: React.FC<InternalGameProps> = ({
       </motion.div>
 
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" onClick={() => answer(false)} className="btn-secondary py-3.5 text-sm">
+        <button
+          type="button"
+          disabled={flash !== 'none'}
+          onClick={() => answer(false)}
+          className="btn-secondary py-3.5 text-sm disabled:opacity-60"
+        >
           {pickL(lang, 'Different', 'Неверно', '不匹配')}{' '}
           <kbd className="hidden sm:inline ml-1 text-[10px] opacity-60 font-mono">← / F</kbd>
         </button>
-        <button type="button" onClick={() => answer(true)} className="btn-primary py-3.5 text-sm">
+        <button
+          type="button"
+          disabled={flash !== 'none'}
+          onClick={() => answer(true)}
+          className="btn-primary py-3.5 text-sm disabled:opacity-60"
+        >
           {pickL(lang, 'Match', 'Верно', '匹配')}{' '}
           <kbd className="hidden sm:inline ml-1 text-[10px] opacity-75 font-mono">→ / T</kbd>
         </button>
@@ -899,11 +927,19 @@ const MemoryPairsGame: React.FC<InternalGameProps> = ({
     )
   );
   const [flipped, setFlipped] = useState<string[]>([]);
+  const [mismatchIds, setMismatchIds] = useState<string[]>([]);
   const [matched, setMatched] = useState<number[]>([]);
   const [seenCardIds, setSeenCardIds] = useState<string[]>([]);
   const [moves, setMoves] = useState(0);
   const [streak, setStreak] = useState(0);
   const [score, setScore] = useState(0);
+  const pairTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pairTimerRef.current !== null) window.clearTimeout(pairTimerRef.current);
+    };
+  }, []);
 
   const tap = (card: (typeof cards)[number]) => {
     if (flipped.length === 2 || flipped.includes(card.id) || matched.includes(card.pairId)) return;
@@ -925,22 +961,35 @@ const MemoryPairsGame: React.FC<InternalGameProps> = ({
         setStreak(nextStreak);
         setScore((s) => s + pts);
         setMatched(nextMatched);
+        setMismatchIds([]);
         setFlipped([]);
         if (nextMatched.length === pairs.length) {
           const efficiencyBonus = Math.max(0, (pairs.length * 2 - nextMoves) * 10);
           const finalScore = Math.round((score + pts + efficiencyBonus) * diff.xpMultiplier);
-          window.setTimeout(
-            () => onComplete({score: finalScore, correctCount: pairs.length, totalQuestions: pairs.length}),
+          if (pairTimerRef.current !== null) window.clearTimeout(pairTimerRef.current);
+          pairTimerRef.current = window.setTimeout(
+            () =>
+              onComplete({
+                score: finalScore,
+                correctCount: pairs.length,
+                totalQuestions: Math.max(pairs.length, nextMoves),
+              }),
             500
           );
         }
       } else {
+        playGentleWrongSound();
+        setMismatchIds(next);
         if (a.cardId && seenCardIds.includes(a.cardId)) {
           recordWordOutcome(a.cardId, false);
         }
         setSeenCardIds((prev) => Array.from(new Set([...prev, a.id, b.id, ...(a.cardId ? [a.cardId] : [])])));
         setStreak(0);
-        window.setTimeout(() => setFlipped([]), 680);
+        if (pairTimerRef.current !== null) window.clearTimeout(pairTimerRef.current);
+        pairTimerRef.current = window.setTimeout(() => {
+          setMismatchIds([]);
+          setFlipped([]);
+        }, 680);
       }
     }
   };
@@ -979,6 +1028,7 @@ const MemoryPairsGame: React.FC<InternalGameProps> = ({
         {cards.map((c) => {
           const isUp = flipped.includes(c.id) || matched.includes(c.pairId);
           const isDone = matched.includes(c.pairId);
+          const isMismatch = mismatchIds.includes(c.id);
           return (
             <motion.button
               key={c.id}
@@ -988,6 +1038,8 @@ const MemoryPairsGame: React.FC<InternalGameProps> = ({
               className={`min-h-[68px] p-2.5 rounded-2xl border text-xs sm:text-sm font-semibold transition cursor-pointer flex items-center justify-center text-center leading-snug ${
                 isDone
                   ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                  : isMismatch
+                  ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 text-rose-800 dark:text-rose-200'
                   : isUp
                   ? 'bg-[#FFFDF8] dark:bg-[#1E2822] border-[#D98A2B] shadow-sm'
                   : 'bg-[#F3ECD9] dark:bg-[#202A24] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#5E4F87]'
@@ -1059,8 +1111,17 @@ const ScrollClozeGame: React.FC<InternalGameProps> = ({
           !cardDecoys.some((cd) => cd.toLowerCase() === d.toLowerCase())
       )
     );
-    const decoys = [...cardDecoys, ...fallbackDecoys].slice(0, 3);
-    const options = shuffle([target.clean, ...decoys]);
+    const seenOpt = new Set([target.clean.toLowerCase()]);
+    const uniqueDecoys: string[] = [];
+    for (const d of [...cardDecoys, ...fallbackDecoys]) {
+      const k = d.trim().toLowerCase();
+      if (k && !seenOpt.has(k)) {
+        seenOpt.add(k);
+        uniqueDecoys.push(d);
+        if (uniqueDecoys.length >= 3) break;
+      }
+    }
+    const options = shuffle([target.clean, ...uniqueDecoys]);
     return {words, target, options};
   }, [activeVerse.ruText, customCards]);
 
@@ -1094,7 +1155,7 @@ const ScrollClozeGame: React.FC<InternalGameProps> = ({
       setRoundIdx((r) => r + 1);
     } else {
       onComplete({
-        score: Math.round(score * diff.xpMultiplier) || 40,
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: totalRounds,
       });
@@ -1119,9 +1180,11 @@ const ScrollClozeGame: React.FC<InternalGameProps> = ({
               <span
                 key={i}
                 className={`inline-block mx-1 px-3 py-0.5 rounded-xl border-b-2 font-bold ${
-                  picked
+                  !picked
+                    ? 'bg-[#EFE3C8] dark:bg-[#2F2A1F] border-[#C7791C] text-[#9A5E14] dark:text-[#E7AD56]'
+                    : picked.toLowerCase() === puzzle.target.clean.toLowerCase()
                     ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93]'
-                    : 'bg-[#EFE3C8] dark:bg-[#2F2A1F] border-[#C7791C] text-[#9A5E14] dark:text-[#E7AD56]'
+                    : 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 text-rose-700 dark:text-rose-300'
                 }`}
               >
                 {picked ? addRussianStress(puzzle.target.clean) : '________'}
@@ -1145,7 +1208,7 @@ const ScrollClozeGame: React.FC<InternalGameProps> = ({
       </div>
 
       <div className="grid grid-cols-2 gap-2.5">
-        {puzzle.options.map((opt) => {
+        {puzzle.options.map((opt, idx) => {
           const isPicked = picked === opt;
           const isTarget = opt.toLowerCase() === puzzle.target.clean.toLowerCase();
           const cls = !picked
@@ -1153,15 +1216,15 @@ const ScrollClozeGame: React.FC<InternalGameProps> = ({
             : isTarget
             ? 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1A4B36] dark:text-[#9BE2BC]'
             : isPicked
-            ? 'border-[#E7AD56] bg-[#FDF4E2] dark:bg-[#2C2212]'
+            ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200'
             : 'border-[#E7DEC9] dark:border-[#2C3A32] opacity-55';
           return (
             <button
-              key={opt}
+              key={`${idx}-${opt}`}
               type="button"
               disabled={Boolean(picked)}
               onClick={() => choose(opt)}
-              className={`p-3.5 rounded-2xl border font-serif text-lg font-semibold transition cursor-pointer ${cls}`}
+              className={`p-3.5 rounded-2xl border font-serif text-lg font-semibold transition cursor-pointer disabled:cursor-default ${cls}`}
             >
               {addRussianStress(opt)}
             </button>
@@ -1235,13 +1298,23 @@ const RootTreeGame: React.FC<InternalGameProps> = ({
 
     const items = buildFlashcardWordItems(customCards, totalRounds, settings.uiLang);
     return items.map((item) => {
-      const decoys = extractDecoyWordsFromCards(customCards, item.ru.toLowerCase(), 3).map((w) =>
-        addRussianStress(w)
-      );
-      while (decoys.length < 3) {
-        const d = DECOY_RU_WORDS[decoys.length % DECOY_RU_WORDS.length];
-        if (!decoys.includes(d) && d.toLowerCase() !== item.ru.toLowerCase()) decoys.push(d);
-        else break;
+      const seenDecoy = new Set([stripStress(item.ru).toLowerCase()]);
+      const decoys: string[] = [];
+      for (const w of extractDecoyWordsFromCards(customCards, item.ru.toLowerCase(), 5)) {
+        const k = stripStress(w).toLowerCase();
+        if (!seenDecoy.has(k)) {
+          seenDecoy.add(k);
+          decoys.push(addRussianStress(w));
+          if (decoys.length >= 3) break;
+        }
+      }
+      for (const d of DECOY_RU_WORDS) {
+        if (decoys.length >= 3) break;
+        const k = stripStress(d).toLowerCase();
+        if (!seenDecoy.has(k)) {
+          seenDecoy.add(k);
+          decoys.push(d);
+        }
       }
       return {
         mode: 'card' as const,
@@ -1274,10 +1347,10 @@ const RootTreeGame: React.FC<InternalGameProps> = ({
   const choose = (card: (typeof cards)[number]) => {
     if (picked) return;
     setPicked(card.ru);
-    speak(card.ru);
     recordWordOutcome(family.cardId, card.isCorrectPick);
     if (card.isCorrectPick) {
       playCorrectSound();
+      speak(card.ru);
       const nextStreak = streak + 1;
       const pts = computeComboBonus(nextStreak, 30).points;
       setStreak(nextStreak);
@@ -1301,7 +1374,7 @@ const RootTreeGame: React.FC<InternalGameProps> = ({
       setRoundIdx((r) => r + 1);
     } else {
       onComplete({
-        score: Math.round(score * diff.xpMultiplier) || 40,
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: totalRounds,
       });
@@ -1343,31 +1416,43 @@ const RootTreeGame: React.FC<InternalGameProps> = ({
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        {cards.map((c) => {
+        {cards.map((c, cIdx) => {
+          const isPickedWrong = picked === c.ru && !c.isCorrectPick;
           const style = !picked
             ? 'bg-[#FFFDF8] dark:bg-[#171E1A] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#2F6F4E]'
             : c.isCorrectPick
-            ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
-            : picked === c.ru
-            ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#E7AD56]'
+            ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+            : isPickedWrong
+            ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 text-rose-800 dark:text-rose-200'
             : 'border-[#E7DEC9] dark:border-[#2C3A32] opacity-65';
           return (
             <button
-              key={c.ru}
+              key={`${cIdx}-${c.ru}`}
               type="button"
+              disabled={Boolean(picked)}
               onClick={() => choose(c)}
-              className={`p-4 rounded-2xl border text-left transition cursor-pointer space-y-1 ${style}`}
+              className={`p-4 rounded-2xl border text-left transition cursor-pointer disabled:cursor-default space-y-1 ${style}`}
             >
               <div className="font-serif text-xl font-bold">{addRussianStress(c.ru)}</div>
-              <div className="min-h-[16px] text-[11px] font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
+              <div
+                className={`min-h-[16px] text-[11px] font-semibold ${
+                  isPickedWrong
+                    ? 'text-rose-700 dark:text-rose-300'
+                    : 'text-[#2D6A4F] dark:text-[#66BA93]'
+                }`}
+              >
                 {picked && (
                   <>
                     {family.mode === 'card'
                       ? c.isCorrectPick
                         ? pickL(lang, '✓ Match', '✓ Верно', '✓ 匹配')
+                        : isPickedWrong
+                        ? pickL(lang, '✗ Wrong', '✗ Неверно', '✗ 错误')
                         : pickL(lang, 'Decoy', 'Отвлекающее', '干扰项')
                       : c.isCorrectPick
-                        ? pickL(lang, 'Intruder (different root)', 'Лишнее слово (другой корень)', '异根词')
+                        ? pickL(lang, '✓ Intruder (different root)', '✓ Лишнее слово (другой корень)', '✓ 异根词')
+                        : isPickedWrong
+                        ? `✗ ${pickL(lang, 'Same root', 'Тот же корень', '同根词')} ${family.root}`
                         : `${pickL(lang, 'Root', 'Корень', '词根')} ${family.root}`}
                   </>
                 )}
@@ -1379,7 +1464,13 @@ const RootTreeGame: React.FC<InternalGameProps> = ({
 
       <div className="min-h-[88px] flex items-start">
         {picked && (
-          <div className="w-full p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-2.5">
+          <div
+            className={`w-full p-4 rounded-2xl border space-y-2.5 ${
+              cards.some((c) => c.ru === picked && c.isCorrectPick)
+                ? 'bg-[#E9F5EE]/75 dark:bg-[#142A20] border-[#2D6A4F]/50'
+                : 'bg-rose-50/90 dark:bg-rose-950/35 border-rose-400'
+            }`}
+          >
             <div className="text-xs text-[#4F5B52] dark:text-[#B1BDB4] leading-relaxed">
               {family.insightRu}
             </div>
@@ -1463,7 +1554,9 @@ const ScribeSpellingGame: React.FC<InternalGameProps> = ({
 
   const checkWord = useCallback(() => {
     if (result !== 'idle' || !typed) return;
-    const ok = typed.toLowerCase() === target.ru.toLowerCase();
+    const normTyped = stripStress(typed).trim().toLowerCase().replace(/ё/g, 'е');
+    const normTarget = stripStress(target.ru).trim().toLowerCase().replace(/ё/g, 'е');
+    const ok = normTyped === normTarget;
     recordWordOutcome(target.cardId, ok);
     if (ok) {
       playCorrectSound();
@@ -1519,7 +1612,7 @@ const ScribeSpellingGame: React.FC<InternalGameProps> = ({
       setRoundIdx((r) => r + 1);
     } else {
       onComplete({
-        score: Math.round(score * diff.xpMultiplier) || 40,
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: totalRounds,
       });
@@ -1560,7 +1653,11 @@ const ScribeSpellingGame: React.FC<InternalGameProps> = ({
             <div
               key={i}
               className={`w-10 h-12 rounded-xl border-2 font-serif text-2xl font-bold flex items-center justify-center ${
-                ch
+                result === 'ok'
+                  ? 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1A4B36] dark:text-[#9BE2BC]'
+                  : result === 'gentle'
+                  ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200'
+                  : ch
                   ? 'border-[#4C548E] bg-[#FFFDF8] dark:bg-[#1C2133] text-[#222B24] dark:text-[#F4EFE6]'
                   : 'border-dashed border-[#DFD4BC] dark:border-[#324038] bg-[#F7F1E4]/60 dark:bg-[#151C18]'
               }`}
@@ -1605,11 +1702,12 @@ const ScribeSpellingGame: React.FC<InternalGameProps> = ({
           <div
             className={`w-full p-4 rounded-2xl border space-y-2.5 ${
               result === 'ok'
-                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
-                : 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#E7AD56]'
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                : 'bg-rose-50 dark:bg-rose-950/35 border-rose-500 text-rose-800 dark:text-rose-200'
             }`}
           >
-            <div className="font-semibold text-sm">
+            <div className="font-semibold text-sm flex items-center justify-center gap-1.5">
+              {result === 'ok' ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
               {result === 'ok'
                 ? pickL(lang, 'Master scribe!', 'Превосходно!', '拼写完全正确！')
                 : `${pickL(lang, 'Correct spelling:', 'Верное написание:', '正确拼写：')} ${addRussianStress(target.ru)}`}
@@ -1776,9 +1874,9 @@ const StressHunterGame: React.FC<InternalGameProps> = ({
     setPickedIdx(idx);
     const ok = idx === current.stressIdx;
     recordWordOutcome(current.cardId, ok);
-    speak(current.contextRu ? current.contextRu : current.word, false);
     if (ok) {
       playCorrectSound();
+      speak(current.contextRu ? current.contextRu : current.word, false);
       const nextStreak = streak + 1;
       const pts = computeComboBonus(nextStreak, 28).points;
       setStreak(nextStreak);
@@ -1796,7 +1894,7 @@ const StressHunterGame: React.FC<InternalGameProps> = ({
       setRoundIdx((r) => r + 1);
     } else {
       onComplete({
-        score: Math.round(score * diff.xpMultiplier) || 40,
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: items.length,
       });
@@ -1846,7 +1944,7 @@ const StressHunterGame: React.FC<InternalGameProps> = ({
           } else if (pickedIdx !== null && isCorrectVowel) {
             cls = 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1A4B36] dark:text-[#9BE2BC] ring-2 ring-[#2D6A4F]/40';
           } else if (pickedIdx !== null && isPicked && !isCorrectVowel) {
-            cls = 'border-[#E7AD56] bg-[#FDF4E2] dark:bg-[#2C2212] text-[#9A5E14] dark:text-[#E7AD56]';
+            cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-200';
           }
           return (
             <button
@@ -1868,8 +1966,15 @@ const StressHunterGame: React.FC<InternalGameProps> = ({
 
       <div className="min-h-[96px] flex items-center justify-center">
         {pickedIdx !== null && (
-          <div className="w-full p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-2.5">
-            <div className="font-semibold text-sm">
+          <div
+            className={`w-full p-4 rounded-2xl border space-y-2.5 ${
+              pickedIdx === current.stressIdx
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                : 'bg-rose-50 dark:bg-rose-950/35 border-rose-500 text-rose-800 dark:text-rose-200'
+            }`}
+          >
+            <div className="font-semibold text-sm flex items-center justify-center gap-1.5">
+              {pickedIdx === current.stressIdx ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
               {pickedIdx === current.stressIdx
                 ? pickL(lang, 'Spot-on Russian prosody!', 'Точно! Ударение верное!', '重音完全正确！')
                 : `${pickL(lang, 'Correct stress:', 'Верное ударение:', '正确重音：')} ${current.stressed}`}
@@ -2005,10 +2110,18 @@ const WordCatcherGame: React.FC<InternalGameProps> = ({
     return {targets, items};
   }, [useCards, activeCardWave, activeVerse, difficulty, waveIdx]);
 
+  const catcherTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     setCaught([]);
     setWrongClicks([]);
   }, [waveIdx]);
+
+  useEffect(() => {
+    return () => {
+      if (catcherTimerRef.current !== null) window.clearTimeout(catcherTimerRef.current);
+    };
+  }, []);
 
   const catchOrb = (item: (typeof waveData.items)[number]) => {
     if (caught.includes(item.word) || wrongClicks.includes(item.word)) return;
@@ -2029,11 +2142,12 @@ const WordCatcherGame: React.FC<InternalGameProps> = ({
         setTotalTargetsHit(nextHit);
         setTotalTargetsAll(nextAll);
 
+        if (catcherTimerRef.current !== null) window.clearTimeout(catcherTimerRef.current);
         if (waveIdx + 1 < totalWaves) {
-          window.setTimeout(() => setWaveIdx((w) => w + 1), 600);
+          catcherTimerRef.current = window.setTimeout(() => setWaveIdx((w) => w + 1), 600);
         } else {
           const finalScore = Math.round((score + pts) * diff.xpMultiplier);
-          window.setTimeout(
+          catcherTimerRef.current = window.setTimeout(
             () =>
               onComplete({
                 score: finalScore,
@@ -2113,7 +2227,7 @@ const WordCatcherGame: React.FC<InternalGameProps> = ({
                 isHit
                   ? 'bg-[#2D6A4F] text-white border-transparent shadow-xs'
                   : isMiss
-                  ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#E7AD56] text-[#9A5E14] dark:text-[#E7AD56] opacity-55 line-through'
+                  ? 'bg-rose-50 dark:bg-rose-950/45 border-rose-500 text-rose-700 dark:text-rose-300 opacity-70 line-through'
                   : 'bg-[#FFFDF8] dark:bg-[#171E1A] border-[#1D6E80]/45 hover:border-[#1D6E80] hover:shadow-sm'
               }`}
             >
@@ -2154,6 +2268,7 @@ const ContextDetectiveGame: React.FC<InternalGameProps> = ({
   const [streak, setStreak] = useState(0);
   const [stage, setStage] = useState<'spot' | 'restore' | 'done'>('spot');
   const [spottedCorrectly, setSpottedCorrectly] = useState(false);
+  const [spottedIdx, setSpottedIdx] = useState<number | null>(null);
   const [restoredChoice, setRestoredChoice] = useState<string | null>(null);
 
   const activeVerse = roundVerses[roundIdx] ?? roundVerses[0];
@@ -2196,11 +2311,13 @@ const ContextDetectiveGame: React.FC<InternalGameProps> = ({
   useEffect(() => {
     setStage('spot');
     setSpottedCorrectly(false);
+    setSpottedIdx(null);
     setRestoredChoice(null);
   }, [roundIdx]);
 
   const tapWord = (i: number) => {
     if (stage !== 'spot') return;
+    setSpottedIdx(i);
     if (i === detective.fakeIdx) {
       playCorrectSound();
       setSpottedCorrectly(true);
@@ -2247,7 +2364,7 @@ const ContextDetectiveGame: React.FC<InternalGameProps> = ({
       setRoundIdx((r) => r + 1);
     } else {
       onComplete({
-        score: Math.round(score * diff.xpMultiplier) || 40,
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: totalRounds,
       });
@@ -2291,11 +2408,14 @@ const ContextDetectiveGame: React.FC<InternalGameProps> = ({
       <div className="p-5 rounded-2xl bg-[#FBF4E4] dark:bg-[#1E1C16] border border-[#E6D6B5] dark:border-[#3D3524] flex flex-wrap gap-2">
         {detective.altered.map((w, i) => {
           const isFake = i === detective.fakeIdx;
+          const isWrongTap = stage !== 'spot' && spottedIdx === i && !isFake;
           const style =
             stage === 'spot'
               ? 'bg-[#FFFDF8] dark:bg-[#171E1A] border-[#E7DEC9] dark:border-[#2C3A32] hover:border-[#946427]'
               : isFake
               ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] font-bold text-[#1A4B36] dark:text-[#9BE2BC]'
+              : isWrongTap
+              ? 'bg-rose-50 dark:bg-rose-950/45 border-rose-500 text-rose-700 dark:text-rose-300 line-through'
               : 'border-transparent opacity-70';
           return (
             <button
@@ -2319,9 +2439,9 @@ const ContextDetectiveGame: React.FC<InternalGameProps> = ({
       <div className="min-h-[96px] flex items-start">
         {stage === 'restore' && (
           <div className="w-full grid grid-cols-3 gap-2.5">
-            {detective.restoreChoices.map((choice) => (
+            {detective.restoreChoices.map((choice, cIdx) => (
               <button
-                key={choice}
+                key={`${cIdx}-${choice}`}
                 type="button"
                 onClick={() => pickRestore(choice)}
                 className="p-3.5 rounded-2xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] font-serif text-lg font-semibold transition cursor-pointer"
@@ -2332,32 +2452,43 @@ const ContextDetectiveGame: React.FC<InternalGameProps> = ({
           </div>
         )}
 
-        {stage === 'done' && (
-          <div className="w-full p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-2.5">
-            <div className="font-semibold text-sm flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#D98A2B]" />
-              {spottedCorrectly && (!restoredChoice || restoredChoice.toLowerCase() === detective.originalWord.toLowerCase())
-                ? pickL(
-                    lang,
-                    `Restored! «${detective.fakeWord}» → «${addRussianStress(detective.originalWord)}»`,
-                    `Исправлено! «${detective.fakeWord}» → «${addRussianStress(detective.originalWord)}»`,
-                    `已还原！「${detective.fakeWord}」→「${addRussianStress(detective.originalWord)}」`
-                  )
-                : pickL(
-                    lang,
-                    `Imposter: «${detective.fakeWord}» — correct: «${addRussianStress(detective.originalWord)}»`,
-                    `Лишнее: «${detective.fakeWord}» — верно: «${addRussianStress(detective.originalWord)}»`,
-                    `错词：「${detective.fakeWord}」— 正确：「${addRussianStress(detective.originalWord)}」`
-                  )}
+        {stage === 'done' && (() => {
+          const roundWon =
+            spottedCorrectly &&
+            (!restoredChoice || restoredChoice.toLowerCase() === detective.originalWord.toLowerCase());
+          return (
+            <div
+              className={`w-full p-4 rounded-2xl border space-y-2.5 ${
+                roundWon
+                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                  : 'bg-rose-50 dark:bg-rose-950/35 border-rose-500 text-rose-800 dark:text-rose-200'
+              }`}
+            >
+              <div className="font-semibold text-sm flex items-center gap-2">
+                {roundWon ? <Sparkles className="w-4 h-4 text-[#2D6A4F]" /> : <XCircle className="w-4 h-4 text-rose-600" />}
+                {roundWon
+                  ? pickL(
+                      lang,
+                      `Restored! «${detective.fakeWord}» → «${addRussianStress(detective.originalWord)}»`,
+                      `Исправлено! «${detective.fakeWord}» → «${addRussianStress(detective.originalWord)}»`,
+                      `已还原！「${detective.fakeWord}」→「${addRussianStress(detective.originalWord)}」`
+                    )
+                  : pickL(
+                      lang,
+                      `Imposter: «${detective.fakeWord}» — correct: «${addRussianStress(detective.originalWord)}»`,
+                      `Лишнее: «${detective.fakeWord}» — верно: «${addRussianStress(detective.originalWord)}»`,
+                      `错词：「${detective.fakeWord}」— 正确：「${addRussianStress(detective.originalWord)}」`
+                    )}
+              </div>
+              <button type="button" onClick={handleNext} className="btn-primary text-xs py-2 px-4">
+                {roundIdx + 1 < totalRounds
+                  ? pickL(lang, 'Next', 'Дальше', '下一题')
+                  : pickL(lang, 'Finish', 'Завершить', '完成')}{' '}
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <button type="button" onClick={handleNext} className="btn-primary text-xs py-2 px-4">
-              {roundIdx + 1 < totalRounds
-                ? pickL(lang, 'Next', 'Дальше', '下一题')
-                : pickL(lang, 'Finish', 'Завершить', '完成')}{' '}
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

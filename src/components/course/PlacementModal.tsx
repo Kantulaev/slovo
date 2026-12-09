@@ -51,7 +51,7 @@ export const PlacementModal: React.FC<PlacementModalProps> = ({onClose, onJumpTo
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-6 shadow-2xl max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">

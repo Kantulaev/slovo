@@ -912,7 +912,13 @@ export const BibleMapView: React.FC = () => {
         />
 
         {/* Legend Overlay */}
-        <div className="absolute bottom-3 left-3 z-[400] px-3 py-1.5 rounded-xl bg-[#FFFDF8]/92 dark:bg-[#19221D]/92 border border-[#E7DEC9] dark:border-[#2C3A32] text-xs flex items-center gap-3 shadow-sm">
+        <div
+          className={`absolute z-[400] px-3 py-1.5 rounded-xl bg-[#FFFDF8]/92 dark:bg-[#19221D]/92 border border-[#E7DEC9] dark:border-[#2C3A32] text-xs flex items-center gap-3 shadow-sm ${
+            isExpanded
+              ? 'bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-[calc(0.75rem+env(safe-area-inset-left,0px))]'
+              : 'bottom-3 left-3'
+          }`}
+        >
           <span className="inline-flex items-center gap-1.5 font-medium">
             <span className="w-2.5 h-2.5 rounded-full bg-[#2D6A4F]" /> OT
           </span>
@@ -929,7 +935,11 @@ export const BibleMapView: React.FC = () => {
           type="button"
           onClick={toggleExpandMap}
           aria-label={isExpanded ? 'Exit fullscreen' : 'Expand map fullscreen'}
-          className="absolute top-3 right-3 z-[400] px-3 py-2 rounded-xl bg-[#FFFDF8]/95 dark:bg-[#19221D]/95 border border-[#E7DEC9] dark:border-[#2C3A32] shadow-md hover:scale-105 transition inline-flex items-center gap-2 text-xs font-bold text-[#222B24] dark:text-[#F4EFE6] cursor-pointer"
+          className={`absolute z-[400] px-3 py-2 rounded-xl bg-[#FFFDF8]/95 dark:bg-[#19221D]/95 border border-[#E7DEC9] dark:border-[#2C3A32] shadow-md hover:scale-105 transition inline-flex items-center gap-2 text-xs font-bold text-[#222B24] dark:text-[#F4EFE6] cursor-pointer ${
+            isExpanded
+              ? 'top-[calc(0.75rem+env(safe-area-inset-top,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))]'
+              : 'top-3 right-3'
+          }`}
         >
           {isExpanded ? (
             <>
@@ -948,7 +958,7 @@ export const BibleMapView: React.FC = () => {
 
         {/* TV Fullscreen Spotlight Card for Selected Pin */}
         {isExpanded && selectedPlace && (
-          <div className="absolute top-3 left-3 z-[400] max-w-sm rounded-2xl bg-[#FFFDF8]/95 dark:bg-[#19221D]/95 border border-[#E7DEC9] dark:border-[#2C3A32] shadow-xl p-4 space-y-1.5">
+          <div className="absolute top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-[calc(0.75rem+env(safe-area-inset-top,0px))] left-[calc(0.75rem+env(safe-area-inset-left,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] sm:right-auto z-[400] sm:max-w-sm rounded-2xl bg-[#FFFDF8]/95 dark:bg-[#19221D]/95 border border-[#E7DEC9] dark:border-[#2C3A32] shadow-xl p-3.5 sm:p-4 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56]">
                 {selectedPlace.region} · {selectedPlace.total}×
@@ -967,7 +977,7 @@ export const BibleMapView: React.FC = () => {
                 <Volume2 className="w-4 h-4" />
               </button>
             </div>
-            <div className="font-serif text-2xl font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+            <div className="font-serif text-xl sm:text-2xl font-bold text-[#2D6A4F] dark:text-[#66BA93]">
               {selectedPlace.ruStressed}
             </div>
             <div className="text-xs font-medium text-[#6B766C] dark:text-[#98A69C]">

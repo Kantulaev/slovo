@@ -48,7 +48,7 @@ export const RootTreeExplorer: React.FC<RootTreeExplorerProps> = ({onClose, embe
   const family = families.find((f) => f.id === activeId) ?? families[0];
 
   const content = (
-    <div className={embedded ? '' : 'w-full max-w-3xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-6 shadow-2xl max-h-[90vh] overflow-y-auto'}>
+    <div className={embedded ? '' : 'w-full max-w-3xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-6 shadow-2xl max-h-[90dvh] overflow-y-auto'}>
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2.5">
           <Sprout className="w-5 h-5 text-[var(--slovo-primary)]" />

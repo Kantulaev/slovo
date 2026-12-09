@@ -166,7 +166,7 @@ export const OfflineManagerModal: React.FC<Props> = ({translations, onClose}) =>
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4" onClick={onClose}>
       <div
-        className="w-full max-w-3xl max-h-[90vh] flex flex-col surface-card overflow-hidden"
+        className="w-full max-w-3xl max-h-[90dvh] flex flex-col surface-card overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

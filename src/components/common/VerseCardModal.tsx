@@ -422,7 +422,7 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-5 shadow-2xl max-h-[92vh] overflow-y-auto"
+        className="w-full max-w-3xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-5 shadow-2xl max-h-[92dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
@@ -447,7 +447,7 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
               className="w-full max-w-full rounded-2xl overflow-hidden border border-[var(--slovo-border)] shadow-sm bg-[var(--slovo-surface)] flex items-center justify-center"
               style={{
                 aspectRatio: `${resolvedDims.width} / ${resolvedDims.height}`,
-                maxHeight: '62vh',
+                maxHeight: '62dvh',
               }}
             >
               <canvas

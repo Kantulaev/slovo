@@ -38,7 +38,6 @@ import {pickL} from '../../utils/i18n';
 import {CustomFlashcard} from '../../types';
 import {
   detectDominantScript,
-  guessBcp47Lang,
   hasRussianText,
   ParsedFlashcardDeck,
   parseFlashcardBatches,
@@ -116,29 +115,6 @@ function readPrefs(): {direction: DirectionMode; autoSpeak: boolean; shuffled: b
     // Ignore storage error
   }
   return {direction: 'forward', autoSpeak: true, shuffled: false};
-}
-
-function speakAnyLanguage(
-  text: string,
-  ttsRate: number,
-  voiceName: string,
-  slow = false
-): void {
-  if (hasRussianText(text)) {
-    void speakRussian(text, {rate: ttsRate, voiceName, slow});
-    return;
-  }
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  stopSpeech();
-  const synth = window.speechSynthesis;
-  const utter = new SpeechSynthesisUtterance(text.trim());
-  utter.lang = guessBcp47Lang(text);
-  utter.rate = slow ? 0.72 : Math.max(0.65, Math.min(1.4, ttsRate));
-  const voices = synth.getVoices();
-  const prefix = utter.lang.slice(0, 2).toLowerCase();
-  const match = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
-  if (match) utter.voice = match;
-  synth.speak(utter);
 }
 
 function getThirdLangLabel(text: string, lang: 'en' | 'ru' | 'zh'): string {
@@ -481,12 +457,15 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     []
   );
 
-  // Sync queue when entering play mode or changing filters/deck
+  const deckFilteredCardsRef = useRef(deckFilteredCards);
+  deckFilteredCardsRef.current = deckFilteredCards;
+
+  // Sync queue only when entering play mode or changing deck/filter/shuffle (never mid-session when grading shrinks due count)
   useEffect(() => {
     if (viewMode === 'play') {
-      rebuildQueue(deckFilteredCards, shuffled);
+      rebuildQueue(deckFilteredCardsRef.current, shuffled);
     }
-  }, [viewMode, selectedDeck, studyFilter, shuffled, deckFilteredCards.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [viewMode, selectedDeck, studyFilter, shuffled, rebuildQueue]);
 
   const cardById = useMemo(() => {
     const map = new Map<string, CustomFlashcard>();
@@ -1090,29 +1069,32 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
     return splitDeckPath(selectedDeck).child || selectedDeck;
   }, [selectedDeck, lang, defaultDeckLabel]);
 
+  const shortOpt = (txt: string, max = 22) =>
+    txt.length > max ? `${txt.slice(0, max - 1).trimEnd()}…` : txt;
+
   const renderFolderSelectOptions = () => (
     <>
       <option value="ALL">{pickL(lang, 'All Folders', 'Все папки', '全部文件夹')}</option>
       {topFolders.map((folder) =>
         folder.isParentFolder ? (
-          <optgroup key={folder.id} label={`📁 ${folder.label}`}>
+          <optgroup key={folder.id} label={`📁 ${shortOpt(folder.label, 24)}`}>
             <option value={folder.id}>
               {pickL(
                 lang,
-                `All in "${folder.label}" (${folder.cards.length})`,
-                `Вся папка (${folder.cards.length})`,
-                `整个文件夹 (${folder.cards.length})`
+                `All (${folder.cards.length})`,
+                `Вся (${folder.cards.length})`,
+                `全部 (${folder.cards.length})`
               )}
             </option>
             {folder.subdecks.map((sub, idx) => (
               <option key={sub.key} value={sub.key}>
-                {idx + 1}. {sub.label} ({sub.cards.length})
+                {idx + 1}. {shortOpt(sub.label, 18)} ({sub.cards.length})
               </option>
             ))}
           </optgroup>
         ) : (
           <option key={folder.id} value={folder.subdecks[0]?.key ?? folder.id}>
-            {folder.label} ({folder.cards.length})
+            {shortOpt(folder.label, 20)} ({folder.cards.length})
           </option>
         )
       )}
@@ -1277,105 +1259,111 @@ export const CustomFlashcardsGame: React.FC<Props> = ({onBack, initialView}) => 
             </button>
           </div>
 
-          {/* Icon-Only Quick Study Settings Strip */}
+          {/* Icon-Only Quick Study Settings Strip + Wrapped Mobile Filter/Folder Row */}
           {viewMode === 'play' && customFlashcards.length > 0 && (
-            <div className="flex items-center gap-1.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setDirection((d) => (d === 'forward' ? 'reverse' : 'forward'));
-                  setFlipped(false);
-                }}
-                className={`h-9 w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
-                  direction === 'reverse'
-                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
-                    : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#2D6A4F] dark:text-[#66BA93]'
-                }`}
-                title={pickL(lang, 'Toggle forward/reverse', 'Сменить направление', '切换正反方向')}
-                aria-label={pickL(lang, 'Toggle forward/reverse', 'Сменить направление', '切换正反方向')}
-              >
-                <ArrowLeftRight className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  if (autoSpeak) stopSpeech();
-                  setAutoSpeak((v) => !v);
-                }}
-                title={autoSpeak ? pickL(lang, 'Auto speech on', 'Автоозвучка вкл', '自动朗读开') : pickL(lang, 'Manual speech', 'Ручная озвучка', '手动朗读')}
-                aria-label={autoSpeak ? pickL(lang, 'Auto speech on', 'Автоозвучка вкл', '自动朗读开') : pickL(lang, 'Manual speech', 'Ручная озвучка', '手动朗读')}
-                className={`h-9 w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
-                  autoSpeak
-                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
-                    : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
-                }`}
-              >
-                {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  const next = !shuffled;
-                  setShuffled(next);
-                  rebuildQueue(deckFilteredCards, next);
-                }}
-                className={`h-9 w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
-                  shuffled
-                    ? 'bg-[#FDF4E2] dark:bg-[#2B2111] border-[#D98A2B]/50 text-[#9A5E14] dark:text-[#F3C86B]'
-                    : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
-                }`}
-                title={pickL(lang, 'Shuffle deck', 'Перемешать', '随机排序')}
-                aria-label={pickL(lang, 'Shuffle deck', 'Перемешать', '随机排序')}
-              >
-                <Shuffle className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setTypeRecallMode((v) => !v);
-                  setTypedRecall('');
-                  setRecallChecked('idle');
-                }}
-                className={`h-9 w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
-                  typeRecallMode
-                    ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
-                    : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
-                }`}
-                title={pickL(lang, 'Toggle typing recall check', 'Режим проверки ввода', '拼写自测模式')}
-                aria-label={pickL(lang, 'Toggle typing recall check', 'Режим проверки ввода', '拼写自测模式')}
-              >
-                <Edit3 className="w-4 h-4" />
-              </button>
-
-              <select
-                value={studyFilter}
-                onChange={(e) => setStudyFilter(e.target.value as StudyFilter)}
-                aria-label={pickL(lang, 'Filter cards', 'Фильтр карточек', '筛选卡片')}
-                className="h-9 px-1.5 sm:px-2 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6] shrink-0"
-              >
-                <option value="all">{pickL(lang, 'All (Anki)', 'Все (Anki)', '全部 (Anki)')}</option>
-                <option value="due">{pickL(lang, 'Due <90%', 'Учить <90%', '待巩固')}</option>
-                <option value="learning">{pickL(lang, 'New/Weak', 'Новые', '初学')}</option>
-                <option value="mastered">{pickL(lang, '90–100%', 'Знаю 90%+', '已掌握')}</option>
-              </select>
-
-              {allSubdecks.length > 0 && (
-                <select
-                  value={selectedDeck}
-                  onChange={(e) => setSelectedDeck(e.target.value)}
-                  aria-label={pickL(lang, 'Select folder', 'Выбор папки', '选择文件夹')}
-                  className="h-9 min-w-0 flex-1 sm:max-w-[190px] px-1.5 sm:px-2 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6]"
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setDirection((d) => (d === 'forward' ? 'reverse' : 'forward'));
+                    setFlipped(false);
+                  }}
+                  className={`h-8 w-8 sm:h-9 sm:w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                    direction === 'reverse'
+                      ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
+                      : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#2D6A4F] dark:text-[#66BA93]'
+                  }`}
+                  title={pickL(lang, 'Toggle forward/reverse', 'Сменить направление', '切换正反方向')}
+                  aria-label={pickL(lang, 'Toggle forward/reverse', 'Сменить направление', '切换正反方向')}
                 >
-                  {renderFolderSelectOptions()}
+                  <ArrowLeftRight className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    if (autoSpeak) stopSpeech();
+                    setAutoSpeak((v) => !v);
+                  }}
+                  title={autoSpeak ? pickL(lang, 'Auto speech on', 'Автоозвучка вкл', '自动朗读开') : pickL(lang, 'Manual speech', 'Ручная озвучка', '手动朗读')}
+                  aria-label={autoSpeak ? pickL(lang, 'Auto speech on', 'Автоозвучка вкл', '自动朗读开') : pickL(lang, 'Manual speech', 'Ручная озвучка', '手动朗读')}
+                  className={`h-8 w-8 sm:h-9 sm:w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                    autoSpeak
+                      ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
+                      : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
+                  }`}
+                >
+                  {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    const next = !shuffled;
+                    setShuffled(next);
+                    rebuildQueue(deckFilteredCards, next);
+                  }}
+                  className={`h-8 w-8 sm:h-9 sm:w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                    shuffled
+                      ? 'bg-[#FDF4E2] dark:bg-[#2B2111] border-[#D98A2B]/50 text-[#9A5E14] dark:text-[#F3C86B]'
+                      : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
+                  }`}
+                  title={pickL(lang, 'Shuffle deck', 'Перемешать', '随机排序')}
+                  aria-label={pickL(lang, 'Shuffle deck', 'Перемешать', '随机排序')}
+                >
+                  <Shuffle className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setTypeRecallMode((v) => !v);
+                    setTypedRecall('');
+                    setRecallChecked('idle');
+                  }}
+                  className={`h-8 w-8 sm:h-9 sm:w-9 rounded-xl border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                    typeRecallMode
+                      ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#2D6A4F] dark:text-[#66BA93]'
+                      : 'bg-[#FFFDF8] dark:bg-[#1A201D] border-[#E7DEC9] dark:border-[#2C3A32] text-[#6B766C] dark:text-[#98A69C]'
+                  }`}
+                  title={pickL(lang, 'Toggle typing recall check', 'Режим проверки ввода', '拼写自测模式')}
+                  aria-label={pickL(lang, 'Toggle typing recall check', 'Режим проверки ввода', '拼写自测模式')}
+                >
+                  <Edit3 className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="w-full sm:w-auto sm:flex-1 grid grid-cols-2 sm:flex items-center gap-1.5 min-w-0">
+                <select
+                  value={studyFilter}
+                  onChange={(e) => setStudyFilter(e.target.value as StudyFilter)}
+                  aria-label={pickL(lang, 'Filter cards', 'Фильтр карточек', '筛选卡片')}
+                  className={`h-8 sm:h-9 w-full sm:w-auto min-w-0 truncate px-2 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6] ${
+                    allSubdecks.length === 0 ? 'col-span-2' : ''
+                  }`}
+                >
+                  <option value="all">{pickL(lang, 'All · Anki', 'Все · Анки', '全部 · Anki')}</option>
+                  <option value="due">{pickL(lang, 'Due <90%', 'Учить <90%', '待巩固')}</option>
+                  <option value="learning">{pickL(lang, 'New/Weak', 'Новые', '初学')}</option>
+                  <option value="mastered">{pickL(lang, '90–100%', 'Знаю 90%+', '已掌握')}</option>
                 </select>
-              )}
+
+                {allSubdecks.length > 0 && (
+                  <select
+                    value={selectedDeck}
+                    onChange={(e) => setSelectedDeck(e.target.value)}
+                    aria-label={pickL(lang, 'Select folder', 'Выбор папки', '选择文件夹')}
+                    className="h-8 sm:h-9 w-full sm:max-w-[200px] min-w-0 truncate px-2 rounded-xl text-xs font-semibold border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#222B24] dark:text-[#F4EFE6]"
+                  >
+                    {renderFolderSelectOptions()}
+                  </select>
+                )}
+              </div>
             </div>
           )}
         </div>

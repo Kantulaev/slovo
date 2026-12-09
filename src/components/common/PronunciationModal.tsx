@@ -37,12 +37,33 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const liveTranscriptRef = useRef('');
+  const compareTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (userAudioUrl) URL.revokeObjectURL(userAudioUrl);
     };
   }, [userAudioUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (compareTimerRef.current !== null) window.clearTimeout(compareTimerRef.current);
+      stopSttRef.current?.();
+      stopSttRef.current = null;
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        try {
+          recorderRef.current.stop();
+        } catch {
+          // Ignore stop error during unmount
+        }
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
 
   const playUserRecording = () => {
     if (!userAudioUrl) return;
@@ -60,7 +81,8 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
       rate: settings.ttsRate,
       voiceName: settings.ttsVoiceName,
       onEnd: () => {
-        window.setTimeout(() => {
+        if (compareTimerRef.current !== null) window.clearTimeout(compareTimerRef.current);
+        compareTimerRef.current = window.setTimeout(() => {
           const el = new Audio(userAudioUrl);
           el.setAttribute('playsinline', '');
           el.onended = () => setComparingAB(false);
@@ -106,6 +128,7 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
     }
 
     setErrorMsg('');
+    liveTranscriptRef.current = '';
     setLiveTranscript('');
     setResult(null);
 
@@ -139,7 +162,7 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
               targetText: ruText,
               audioBase64: base64,
               mimeType: activeMime,
-              transcript: liveTranscript || undefined,
+              transcript: liveTranscriptRef.current || undefined,
             });
             setResult(evalRes);
             if (evalRes.score >= 70) {
@@ -156,7 +179,10 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
 
         if (sttSupported) {
           stopSttRef.current = startRussianRecognition({
-            onTranscript: (txt) => setLiveTranscript(txt),
+            onTranscript: (txt) => {
+              liveTranscriptRef.current = txt;
+              setLiveTranscript(txt);
+            },
             onError: () => {},
             onEnd: () => {},
           });
@@ -177,6 +203,7 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
       stopSttRef.current = startRussianRecognition({
         onTranscript: (txt) => {
           latestText = txt;
+          liveTranscriptRef.current = txt;
           setLiveTranscript(txt);
         },
         onError: (err) => {
@@ -241,7 +268,7 @@ export const PronunciationModal: React.FC<Props> = ({ruText, verseRef, onClose, 
         animate={{scale: 1, opacity: 1}}
         transition={{duration: 0.16}}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg surface-card p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg surface-card p-6 space-y-5 max-h-[90dvh] overflow-y-auto"
       >
         <div className="flex items-start justify-between gap-3">
           <div>

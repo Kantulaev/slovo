@@ -79,9 +79,9 @@ export const RussianVirtualKeyboard: React.FC<Props> = ({
       </div>
 
       {open && (
-        <div className="p-2.5 rounded-2xl bg-[#F5EFE1] dark:bg-[#141B17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1.5 select-none">
+        <div className="p-1.5 sm:p-2.5 rounded-2xl bg-[#F5EFE1] dark:bg-[#141B17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1.5 select-none">
           {rows.map((row, rIdx) => (
-            <div key={rIdx} className="flex items-center justify-center gap-1">
+            <div key={rIdx} className="flex items-center justify-center gap-0.5 sm:gap-1">
               {row.map((ch) => (
                 <button
                   key={ch}
@@ -90,7 +90,7 @@ export const RussianVirtualKeyboard: React.FC<Props> = ({
                     playTapSound();
                     onInsert(ch);
                   }}
-                  className="flex-1 min-w-[24px] max-w-[38px] h-9 rounded-lg bg-[#FFFDF8] dark:bg-[#1E2822] border border-[#DFD4BF] dark:border-[#303E36] text-sm font-serif font-semibold text-[#222B24] dark:text-[#F4EFE6] hover:border-[#2D6A4F] active:scale-95 transition cursor-pointer"
+                  className="flex-1 min-w-0 max-w-[38px] h-9 rounded-lg bg-[#FFFDF8] dark:bg-[#1E2822] border border-[#DFD4BF] dark:border-[#303E36] text-xs sm:text-sm font-serif font-semibold text-[#222B24] dark:text-[#F4EFE6] hover:border-[#2D6A4F] active:scale-95 transition cursor-pointer"
                 >
                   {ch}
                 </button>

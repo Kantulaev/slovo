@@ -437,27 +437,27 @@ export const LexiconEntryCard: React.FC<Props> = ({entry, onSelectStrongs, compa
 
   return (
     <div
-      className={`rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] ${
+      className={`min-w-0 max-w-full rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] break-words [overflow-wrap:anywhere] ${
         compact ? 'p-3 space-y-2' : 'p-3.5 space-y-2.5'
       }`}
     >
       {/* Headword + Translit + Strong's */}
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
         <div className="flex items-baseline gap-2 flex-wrap min-w-0">
           <span
             dir={isRtlHead ? 'rtl' : 'ltr'}
-            className="font-serif text-lg sm:text-xl font-bold text-[#2D6A4F] dark:text-[#66BA93]"
+            className="font-serif text-lg sm:text-xl font-bold text-[#2D6A4F] dark:text-[#66BA93] break-words [overflow-wrap:anywhere]"
           >
             {parsed.headword}
           </span>
           {parsed.translit && (
-            <span className="text-[11px] italic text-[#6B766C] dark:text-[#98A69C]">
+            <span className="text-[11px] italic text-[#6B766C] dark:text-[#98A69C] break-words [overflow-wrap:anywhere]">
               /{parsed.translit}/
             </span>
           )}
         </div>
         {strongsTopic && (
-          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F3C86B]">
+          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F3C86B] shrink-0">
             {strongsTopic}
           </span>
         )}
@@ -465,18 +465,18 @@ export const LexiconEntryCard: React.FC<Props> = ({entry, onSelectStrongs, compa
 
       {/* Primary Meaning */}
       {parsed.shortMeaning && (
-        <div className="text-xs sm:text-sm font-bold text-[#222B24] dark:text-[#F4EFE6] leading-snug">
+        <div className="text-xs sm:text-sm font-bold text-[#222B24] dark:text-[#F4EFE6] leading-snug break-words">
           {parsed.shortMeaning}
         </div>
       )}
 
       {/* Compact inline chips: Part of speech, Root, Phonetic */}
       {parsed.fields.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5 min-w-0">
           {parsed.fields.map((chip, i) => (
             <span
               key={i}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FFFDF8] dark:bg-[#19221D] border border-[#EAE1CE] dark:border-[#28352D] text-[11px] text-[#4F5B52] dark:text-[#C5D1C8]"
+              className="max-w-full inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FFFDF8] dark:bg-[#19221D] border border-[#EAE1CE] dark:border-[#28352D] text-[11px] text-[#4F5B52] dark:text-[#C5D1C8] break-words [overflow-wrap:anywhere]"
             >
               <span className="text-[#8E9790]">{chip.label}:</span>
               <span className="font-semibold">{renderWithStrongsLinks(chip.value, onSelectStrongs)}</span>

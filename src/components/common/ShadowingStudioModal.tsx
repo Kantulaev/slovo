@@ -60,6 +60,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
   const mediaRecRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
+  const compareTimerRef = useRef<number | null>(null);
+  const transcriptRef = useRef('');
 
   const currentPhrase = phrases[idx] ?? ruText;
   const tips = useMemo(() => getTrickySoundTips(currentPhrase), [currentPhrase]);
@@ -69,8 +71,13 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
       stopSpeech();
       stopRecRef.current?.();
       if (timerRef.current) window.clearInterval(timerRef.current);
+      if (compareTimerRef.current) window.clearTimeout(compareTimerRef.current);
       if (mediaRecRef.current && mediaRecRef.current.state !== 'inactive') {
-        mediaRecRef.current.stop();
+        try {
+          mediaRecRef.current.stop();
+        } catch {
+          // Ignore unmount stop errors
+        }
       }
     };
   }, []);
@@ -83,6 +90,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
 
   const resetPhraseState = () => {
     setResult(null);
+    transcriptRef.current = '';
     setTranscript('');
     setTypedFallback('');
     setUserAudioUrl((prev) => {
@@ -101,7 +109,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
       rate: 0.8,
       voiceName: settings.ttsVoiceName,
       onEnd: () => {
-        window.setTimeout(() => {
+        if (compareTimerRef.current) window.clearTimeout(compareTimerRef.current);
+        compareTimerRef.current = window.setTimeout(() => {
           const el = new Audio(userAudioUrl);
           el.setAttribute('playsinline', '');
           el.onended = () => setComparingAB(false);
@@ -139,6 +148,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
 
   const handleStartMic = async () => {
     setResult(null);
+    transcriptRef.current = '';
     setTranscript('');
     setPhase('recording');
 
@@ -171,7 +181,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               targetText: currentPhrase,
               audioBase64: base64,
               mimeType: blob.type || 'audio/webm',
-              transcript,
+              transcript: transcriptRef.current,
             });
             setResult(evalRes);
             setPhase('ready');
@@ -191,7 +201,10 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
 
     if (isSpeechRecognitionSupported()) {
       stopRecRef.current = startRussianRecognition({
-        onTranscript: (t) => setTranscript(t),
+        onTranscript: (t) => {
+          transcriptRef.current = t;
+          setTranscript(t);
+        },
         onError: () => {},
         onEnd: () => {},
       });
@@ -249,7 +262,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-6 shadow-2xl max-h-[92vh] overflow-y-auto"
+        className="w-full max-w-xl rounded-3xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] p-6 shadow-2xl max-h-[92dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">

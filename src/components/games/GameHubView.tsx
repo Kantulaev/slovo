@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {Suspense, lazy, useEffect, useState} from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -60,11 +60,21 @@ import {
   getMemoryTier,
   onFlashcardMemoryChanged,
 } from '../../utils/flashcardAnkiEngine';
-import {MiniGameEngine, MiniGameOutcome} from './MiniGameEngine';
-import {CyrillicSoundLab} from '../course/CyrillicSoundLab';
-import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
-import {SlavonicBridgeModal} from '../reader/SlavonicBridgeModal';
+import type {MiniGameOutcome} from './MiniGameEngine';
 import {playLessonCompleteFanfare, playTapSound} from '../../utils/soundEffects';
+
+const MiniGameEngine = lazy(() =>
+  import('./MiniGameEngine').then((m) => ({default: m.MiniGameEngine}))
+);
+const CyrillicSoundLab = lazy(() =>
+  import('../course/CyrillicSoundLab').then((m) => ({default: m.CyrillicSoundLab}))
+);
+const ShadowingStudioModal = lazy(() =>
+  import('../common/ShadowingStudioModal').then((m) => ({default: m.ShadowingStudioModal}))
+);
+const SlavonicBridgeModal = lazy(() =>
+  import('../reader/SlavonicBridgeModal').then((m) => ({default: m.SlavonicBridgeModal}))
+);
 
 const ICON_MAP: Record<string, React.FC<{className?: string}>> = {
   Puzzle,
@@ -301,14 +311,22 @@ export const GameHubView: React.FC = () => {
         </div>
 
         <div className="surface-card p-4 sm:p-6">
-          <MiniGameEngine
-            key={`${activeGame}-${sessionSeed}-${selectedSource}`}
-            gameId={activeGame}
-            verses={activeVerses}
-            customCards={selectedSourceCards}
-            difficulty={defaultDifficulty}
-            onComplete={handleComplete}
-          />
+          <Suspense
+            fallback={
+              <div className="py-12 flex items-center justify-center">
+                <Loader2 className="w-6 h-6 animate-spin text-[#2D6A4F] dark:text-[#66BA93]" />
+              </div>
+            }
+          >
+            <MiniGameEngine
+              key={`${activeGame}-${sessionSeed}-${selectedSource}`}
+              gameId={activeGame}
+              verses={activeVerses}
+              customCards={selectedSourceCards}
+              difficulty={defaultDifficulty}
+              onComplete={handleComplete}
+            />
+          </Suspense>
         </div>
       </div>
     );
@@ -686,21 +704,23 @@ export const GameHubView: React.FC = () => {
         </section>
       )}
 
-      {showSoundLab && <CyrillicSoundLab onClose={() => setShowSoundLab(false)} />}
-      {showSlavonicBridge && <SlavonicBridgeModal onClose={() => setShowSlavonicBridge(false)} />}
-      {shadowVerse && (
-        <ShadowingStudioModal
-          ruText={shadowVerse.ruText}
-          enText={shadowVerse.parallelText}
-          refLabel={formatVerseRef(
-            shadowVerse.book,
-            shadowVerse.chapter,
-            shadowVerse.verse,
-            lang === 'zh' ? 'zh' : isRu ? 'ru' : 'en'
-          )}
-          onClose={() => setShadowVerse(null)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {showSoundLab && <CyrillicSoundLab onClose={() => setShowSoundLab(false)} />}
+        {showSlavonicBridge && <SlavonicBridgeModal onClose={() => setShowSlavonicBridge(false)} />}
+        {shadowVerse && (
+          <ShadowingStudioModal
+            ruText={shadowVerse.ruText}
+            enText={shadowVerse.parallelText}
+            refLabel={formatVerseRef(
+              shadowVerse.book,
+              shadowVerse.chapter,
+              shadowVerse.verse,
+              lang === 'zh' ? 'zh' : isRu ? 'ru' : 'en'
+            )}
+            onClose={() => setShadowVerse(null)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

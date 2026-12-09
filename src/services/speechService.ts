@@ -89,11 +89,22 @@ export function stopSpeech() {
   }
 }
 
-export function getRussianVoices(): SpeechSynthesisVoice[] {
+let cachedVoices: SpeechSynthesisVoice[] = [];
+
+function refreshCachedVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
-  return window.speechSynthesis
-    .getVoices()
-    .filter((v) => v.lang.toLowerCase().startsWith('ru'));
+  const all = window.speechSynthesis.getVoices();
+  if (all.length > 0) cachedVoices = all;
+  return cachedVoices.length > 0 ? cachedVoices : all;
+}
+
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  refreshCachedVoices();
+  window.speechSynthesis.addEventListener?.('voiceschanged', refreshCachedVoices);
+}
+
+export function getRussianVoices(): SpeechSynthesisVoice[] {
+  return refreshCachedVoices().filter((v) => v.lang.toLowerCase().startsWith('ru'));
 }
 
 function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, token: number) {

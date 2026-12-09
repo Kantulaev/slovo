@@ -48,14 +48,20 @@ export const SettingsView: React.FC = () => {
   ];
 
   useEffect(() => {
+    let alive = true;
     fetchBollsTranslations().then((list) => {
-      if (list.length > 0) setTranslations(list);
+      if (alive && list.length > 0) setTranslations(list);
     });
-    const loadVoices = () => setVoices(getRussianVoices());
+    const loadVoices = () => {
+      if (alive) setVoices(getRussianVoices());
+    };
     loadVoices();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.onvoiceschanged = loadVoices;
-    }
+    const synth = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null;
+    synth?.addEventListener?.('voiceschanged', loadVoices);
+    return () => {
+      alive = false;
+      synth?.removeEventListener?.('voiceschanged', loadVoices);
+    };
   }, []);
 
   const allowedTranslations = translations.filter((tr) => ALLOWED_BIBLE_CODES.has(tr.short_name));

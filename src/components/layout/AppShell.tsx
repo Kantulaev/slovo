@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {Suspense, lazy, useEffect, useState} from 'react';
 import {AnimatePresence, motion} from 'framer-motion';
 import {
   Compass,
@@ -16,6 +16,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   EyeOff,
+  ArrowUp,
 } from 'lucide-react';
 import {useApp} from '../../store/AppContext';
 import {AppTab, CEFRLevel} from '../../types';
@@ -24,9 +25,16 @@ import {pickL} from '../../utils/i18n';
 import {BiblicalAvatar} from '../avatar/BiblicalAvatar';
 import {useOnlineStatus, usePWAInstall} from '../../hooks/usePWAInstall';
 import {playTapSound} from '../../utils/soundEffects';
-import {QuickJumpModal} from '../common/QuickJumpModal';
-import {UnitGuidebookModal} from '../course/UnitGuidebookModal';
-import {LevelUpModal} from '../gamification/LevelUpModal';
+
+const QuickJumpModal = lazy(() =>
+  import('../common/QuickJumpModal').then((m) => ({default: m.QuickJumpModal}))
+);
+const UnitGuidebookModal = lazy(() =>
+  import('../course/UnitGuidebookModal').then((m) => ({default: m.UnitGuidebookModal}))
+);
+const LevelUpModal = lazy(() =>
+  import('../gamification/LevelUpModal').then((m) => ({default: m.LevelUpModal}))
+);
 
 import {I18nKey} from '../../utils/i18n';
 
@@ -52,11 +60,21 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
   const [dismissedReminder, setDismissedReminder] = useState(false);
   const [showQuickJump, setShowQuickJump] = useState(false);
   const [quickGuidebookLevel, setQuickGuidebookLevel] = useState<CEFRLevel | null>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<'expanded' | 'rail' | 'hidden'>(() => {
     if (typeof window === 'undefined') return 'expanded';
     const saved = window.localStorage.getItem('slovo_sidebar_mode');
     return saved === 'rail' || saved === 'hidden' ? saved : 'expanded';
   });
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 180);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, {passive: true});
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [activeTab]);
 
   const updateSidebarMode = (next: 'expanded' | 'rail' | 'hidden') => {
     playTapSound();
@@ -273,71 +291,73 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-[calc(3.25rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+      <div className="flex-1 flex flex-col min-w-0 pb-[calc(2.65rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
         {/* Compact Minimal Top Bar */}
-        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-2.5 sm:px-5 lg:px-8 h-11 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 lg:hidden min-w-0 shrink-0">
+        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-2.5 sm:px-5 lg:px-8 min-h-10 sm:min-h-11">
+          <div className="h-10 sm:h-11 flex items-center justify-between gap-2 w-full">
+            <div className="flex items-center gap-1.5 lg:hidden min-w-0 shrink-0">
+              <button
+                type="button"
+                onClick={() => switchTab('reader')}
+                className="flex items-center gap-1.5 min-w-0 shrink-0 cursor-pointer"
+                aria-label="SLOVO Home"
+              >
+                <div className="w-7 h-7 rounded-lg bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
+                  <BookHeart className="w-3.5 h-3.5" />
+                </div>
+                <span className="font-serif font-bold text-sm whitespace-nowrap shrink-0">SLOVO</span>
+              </button>
+            </div>
+
+            <div className="hidden lg:flex items-center gap-2">
+              {sidebarMode === 'hidden' && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => updateSidebarMode('rail')}
+                    className="p-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+                    title={pickL(settings.uiLang, 'Show sidebar', 'Показать левую панель', '显示侧栏')}
+                    aria-label="Show sidebar"
+                  >
+                    <PanelLeftOpen className="w-4 h-4" />
+                  </button>
+                  {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => switchTab(id)}
+                      title={t(labelKey)}
+                      aria-label={t(labelKey)}
+                      className={`p-1.5 rounded-xl transition cursor-pointer ${
+                        activeTab === id
+                          ? 'bg-[#2D6A4F] text-white'
+                          : 'hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#5C665E] dark:text-[#A4B2A8]'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
-              onClick={() => switchTab('reader')}
-              className="flex items-center gap-1.5 min-w-0 shrink-0 cursor-pointer"
-              aria-label="SLOVO Home"
+              onClick={() => {
+                playTapSound();
+                setShowQuickJump(true);
+              }}
+              className="inline-flex items-center justify-center sm:gap-2 p-2 sm:px-3 sm:py-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-xs font-semibold text-[#5C665E] dark:text-[#A4B2A8] transition cursor-pointer shrink-0"
+              aria-label={t('nav.quickJump')}
+              title={t('nav.quickJump')}
             >
-              <div className="w-7 h-7 rounded-lg bg-[#2D6A4F] text-[#FFFDF8] flex items-center justify-center shrink-0">
-                <BookHeart className="w-3.5 h-3.5" />
-              </div>
-              <span className="font-serif font-bold text-sm whitespace-nowrap shrink-0">SLOVO</span>
+              <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
+              <span className="hidden sm:inline">{t('nav.quickJump')}</span>
+              <kbd className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F3ECD9] dark:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C]">
+                ⌘K
+              </kbd>
             </button>
           </div>
-
-          <div className="hidden lg:flex items-center gap-2">
-            {sidebarMode === 'hidden' && (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => updateSidebarMode('rail')}
-                  className="p-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
-                  title={pickL(settings.uiLang, 'Show sidebar', 'Показать левую панель', '显示侧栏')}
-                  aria-label="Show sidebar"
-                >
-                  <PanelLeftOpen className="w-4 h-4" />
-                </button>
-                {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => switchTab(id)}
-                    title={t(labelKey)}
-                    aria-label={t(labelKey)}
-                    className={`p-1.5 rounded-xl transition cursor-pointer ${
-                      activeTab === id
-                        ? 'bg-[#2D6A4F] text-white'
-                        : 'hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#5C665E] dark:text-[#A4B2A8]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              playTapSound();
-              setShowQuickJump(true);
-            }}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-xs font-semibold text-[#5C665E] dark:text-[#A4B2A8] transition cursor-pointer shrink-0"
-            aria-label={t('nav.quickJump')}
-            title={t('nav.quickJump')}
-          >
-            <Search className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#66BA93]" />
-            <span>{t('nav.quickJump')}</span>
-            <kbd className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F3ECD9] dark:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C]">
-              ⌘K
-            </kbd>
-          </button>
         </header>
 
         {showDailyReminder && (
@@ -373,43 +393,82 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
         <main className="flex-1 w-full max-w-6xl mx-auto px-2.5 sm:px-4 lg:px-8 py-2.5 sm:py-5">{children}</main>
       </div>
 
-      {/* Mobile Bottom Navigation (Icons Only, Ultra Compact) */}
+      {/* Mobile Bottom Navigation (Compact Icons + Smooth Scale + Scroll-to-Top Morph) */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-12 bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-2 flex items-center justify-around gap-1"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-1.5"
       >
-        {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {
-          const active = activeTab === id;
-          const label = t(labelKey);
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => switchTab(id)}
-              title={label}
-              aria-label={label}
-              className={`relative flex-1 min-w-0 flex items-center justify-center h-10 rounded-xl transition cursor-pointer ${
-                active ? 'text-[#2D6A4F] dark:text-[#66BA93]' : 'text-[#6B766C] dark:text-[#98A69C]'
-              }`}
-            >
-              {active && (
+        <div className="h-10 flex items-center justify-around gap-0.5">
+          {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {
+            const active = activeTab === id;
+            const isUpArrow = active && showScrollTop;
+            const label = isUpArrow
+              ? pickL(settings.uiLang, 'Back to top', 'Наверх', '返回顶部')
+              : t(labelKey);
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  if (isUpArrow) {
+                    playTapSound();
+                    window.scrollTo({top: 0, behavior: 'smooth'});
+                    return;
+                  }
+                  switchTab(id);
+                }}
+                title={label}
+                aria-label={label}
+                className={`relative flex-1 min-w-0 flex items-center justify-center h-9 rounded-xl transition-colors cursor-pointer ${
+                  active ? 'text-[#2D6A4F] dark:text-[#66BA93]' : 'text-[#6B766C] dark:text-[#98A69C]'
+                }`}
+              >
                 <motion.span
-                  layoutId="mobile-nav-indicator"
-                  transition={{type: 'spring', stiffness: 450, damping: 32}}
-                  className="absolute top-0 w-7 h-0.5 rounded-full bg-[#2D6A4F] dark:bg-[#66BA93]"
-                />
-              )}
-              <Icon className="w-5 h-5 shrink-0" />
-            </button>
-          );
-        })}
+                  animate={{
+                    scale: active ? 1.24 : 0.94,
+                    opacity: active ? 1 : 0.72,
+                  }}
+                  whileTap={{scale: 0.9}}
+                  transition={{type: 'spring', stiffness: 440, damping: 24}}
+                  className="flex items-center justify-center"
+                >
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {isUpArrow ? (
+                      <motion.span
+                        key="up"
+                        initial={{opacity: 0, y: 6, scale: 0.75}}
+                        animate={{opacity: 1, y: 0, scale: 1}}
+                        exit={{opacity: 0, y: -6, scale: 0.75}}
+                        transition={{type: 'spring', stiffness: 460, damping: 26}}
+                        className="flex items-center justify-center"
+                      >
+                        <ArrowUp className="w-[18px] h-[18px] stroke-[2.4]" />
+                      </motion.span>
+                    ) : (
+                      <motion.span
+                        key="icon"
+                        initial={{opacity: 0, y: -6, scale: 0.75}}
+                        animate={{opacity: 1, y: 0, scale: 1}}
+                        exit={{opacity: 0, y: 6, scale: 0.75}}
+                        transition={{type: 'spring', stiffness: 460, damping: 26}}
+                        className="flex items-center justify-center"
+                      >
+                        <Icon className="w-[18px] h-[18px] shrink-0" />
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </motion.span>
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {/* Offline Connectivity Notice */}
       {!isOnline && (
         <div
           role="status"
-          className="fixed bottom-16 lg:bottom-5 left-4 z-50 flex items-center gap-2 rounded-xl bg-[#D98A2B] text-white px-3.5 py-2 text-xs font-semibold shadow-md"
+          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:bottom-5 left-4 z-50 flex items-center gap-2 rounded-xl bg-[#D98A2B] text-white px-3.5 py-2 text-xs font-semibold shadow-md"
         >
           <WifiOff className="w-4 h-4" />
           <span>{t('nav.offlineNotice')}</span>
@@ -467,7 +526,7 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
       </AnimatePresence>
 
       {/* Floating Toasts */}
-      <div className="fixed bottom-20 lg:bottom-6 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+      <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
         <AnimatePresence>
           {toasts.map((toast) => (
             <motion.div
@@ -490,21 +549,23 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
         </AnimatePresence>
       </div>
 
-      {showQuickJump && (
-        <QuickJumpModal
-          onClose={() => setShowQuickJump(false)}
-          onOpenGuidebook={(lvl) => setQuickGuidebookLevel(lvl)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {showQuickJump && (
+          <QuickJumpModal
+            onClose={() => setShowQuickJump(false)}
+            onOpenGuidebook={(lvl) => setQuickGuidebookLevel(lvl)}
+          />
+        )}
 
-      {quickGuidebookLevel && (
-        <UnitGuidebookModal
-          level={quickGuidebookLevel}
-          onClose={() => setQuickGuidebookLevel(null)}
-        />
-      )}
+        {quickGuidebookLevel && (
+          <UnitGuidebookModal
+            level={quickGuidebookLevel}
+            onClose={() => setQuickGuidebookLevel(null)}
+          />
+        )}
 
-      <LevelUpModal />
+        <LevelUpModal />
+      </Suspense>
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -137,7 +137,7 @@ export const AspectDuelGame: React.FC<AdvancedGameProps> = ({
       setRoundIdx((r) => r + 1);
     } else {
       onComplete({
-        score: Math.round(score * diff.xpMultiplier) || 40,
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: totalRounds,
       });
@@ -184,7 +184,7 @@ export const AspectDuelGame: React.FC<AdvancedGameProps> = ({
 
       {/* Options */}
       <div className="grid grid-cols-2 gap-3">
-        {shuffledOpts.map((opt) => {
+        {shuffledOpts.map((opt, idx) => {
           const isRightOpt = opt === cur.correctForm;
           let cls =
             'border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#2D6A4F]';
@@ -192,16 +192,16 @@ export const AspectDuelGame: React.FC<AdvancedGameProps> = ({
             if (isRightOpt) {
               cls = 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1D4835] dark:text-[#7AD4A6]';
             } else if (picked === opt) {
-              cls = 'border-rose-400 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300';
+              cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300';
             }
           }
           return (
             <button
-              key={opt}
+              key={`${idx}-${opt}`}
               type="button"
               disabled={Boolean(picked)}
               onClick={() => handlePick(opt)}
-              className={`p-4 rounded-2xl border-2 font-serif text-xl font-bold transition cursor-pointer ${cls}`}
+              className={`p-4 rounded-2xl border-2 font-serif text-xl font-bold transition cursor-pointer disabled:cursor-default ${cls}`}
             >
               {opt}
             </button>
@@ -211,11 +211,17 @@ export const AspectDuelGame: React.FC<AdvancedGameProps> = ({
 
       <div className="min-h-[84px] flex items-start">
         {picked && (
-          <div className="w-full p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div
+            className={`w-full p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              isCorrect
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
+                : 'bg-rose-50 dark:bg-rose-950/35 border-rose-500'
+            }`}
+          >
             <div className="space-y-1">
               <div
                 className={`text-xs font-bold ${
-                  isCorrect ? 'text-[#2D6A4F] dark:text-[#66BA93]' : 'text-[#C7791C] dark:text-[#E7AD56]'
+                  isCorrect ? 'text-[#2D6A4F] dark:text-[#66BA93]' : 'text-rose-700 dark:text-rose-300'
                 }`}
               >
                 {isCorrect
@@ -355,7 +361,7 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
       setRoundIdx((r) => r + 1);
     } else {
       onComplete({
-        score: Math.round(score * diff.xpMultiplier) || 40,
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: Math.max(1, rounds.length),
       });
@@ -429,8 +435,14 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
               `Введите слово (${cur.targetWord.length} букв)...`,
               `输入缺失俄语单词（${cur.targetWord.length} 个字母）...`
             )}
-            className="flex-1 px-4 py-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18] font-serif text-lg"
-            autoFocus
+            className={`flex-1 px-4 py-2.5 rounded-xl border-2 font-serif text-lg ${
+              !grade
+                ? 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#151C18]'
+                : grade.isAcceptable
+                ? 'border-[#2D6A4F] bg-[#E9F5EE]/70 dark:bg-[#142A20] text-[#1D4835] dark:text-[#7AD4A6]'
+                : 'border-rose-500 bg-rose-50/70 dark:bg-rose-950/35 text-rose-800 dark:text-rose-200'
+            }`}
+            autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
           />
           {!grade && (
             <button type="submit" disabled={!input.trim()} className="btn-primary text-xs px-5 disabled:opacity-45">
@@ -468,8 +480,8 @@ export const AudioClozeGame: React.FC<AdvancedGameProps> = ({
           <div
             className={`w-full p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
               grade.isAcceptable
-                ? 'bg-[#E9F5EE]/80 dark:bg-[#142A20] border-[#2D6A4F]/45'
-                : 'bg-[#FDF4E2]/80 dark:bg-[#272013] border-[#E7AD56]/55'
+                ? 'bg-[#E9F5EE]/90 dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                : 'bg-rose-50/90 dark:bg-rose-950/35 border-rose-500 text-rose-800 dark:text-rose-200'
             }`}
           >
             <div className="space-y-0.5">
@@ -587,7 +599,7 @@ export const StrongsMatchGame: React.FC<AdvancedGameProps> = ({
       setRoundIdx((r) => r + 1);
     } else {
       onComplete({
-        score: Math.round(score * diff.xpMultiplier) || 40,
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: totalRounds,
       });
@@ -627,21 +639,21 @@ export const StrongsMatchGame: React.FC<AdvancedGameProps> = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        {opts.map((opt) => {
+        {opts.map((opt, idx) => {
           const isRight = opt === cur.correctRu;
           let cls =
             'border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#2D6A4F]';
           if (picked) {
             if (isRight) cls = 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1D4835] dark:text-[#7AD4A6]';
-            else if (picked === opt) cls = 'border-rose-400 bg-rose-50 dark:bg-rose-950/35 text-rose-700';
+            else if (picked === opt) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300';
           }
           return (
             <button
-              key={opt}
+              key={`${idx}-${opt}`}
               type="button"
               disabled={Boolean(picked)}
               onClick={() => handlePick(opt)}
-              className={`p-4 rounded-2xl border-2 font-serif text-xl font-bold transition cursor-pointer ${cls}`}
+              className={`p-4 rounded-2xl border-2 font-serif text-xl font-bold transition cursor-pointer disabled:cursor-default ${cls}`}
             >
               {opt}
             </button>
@@ -651,9 +663,22 @@ export const StrongsMatchGame: React.FC<AdvancedGameProps> = ({
 
       <div className="min-h-[84px] flex items-start">
         {picked && (
-          <div className="w-full p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
+          <div
+            className={`w-full p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left ${
+              picked === cur.correctRu
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
+                : 'bg-rose-50 dark:bg-rose-950/35 border-rose-500'
+            }`}
+          >
             <div className="space-y-0.5">
-              <div className="text-xs font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+              <div
+                className={`text-xs font-bold ${
+                  picked === cur.correctRu
+                    ? 'text-[#2D6A4F] dark:text-[#66BA93]'
+                    : 'text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                {picked === cur.correctRu ? '✓ ' : '✗ '}
                 {cur.original} → {cur.correctRu}
               </div>
               <p className="text-xs text-[#4F5B52] dark:text-[#B1BDB4]">
@@ -751,24 +776,40 @@ export const Blitz60Game: React.FC<AdvancedGameProps> = ({
   const [answered, setAnswered] = useState(0);
   const [streak, setStreak] = useState(0);
   const [flash, setFlash] = useState<'none' | 'ok' | 'miss'>('none');
+  const [pickedOpt, setPickedOpt] = useState<string | null>(null);
+
+  const completedRef = useRef(false);
+  const flashTimerRef = useRef<number | null>(null);
+  const outcomeRef = useRef({score: 0, correct: 0, answered: 0});
+  outcomeRef.current = {score, correct, answered};
 
   const multiplier = streak >= 9 ? 4 : streak >= 5 ? 3 : streak >= 2 ? 2 : 1;
   const cur = deck[idx % deck.length];
 
   useEffect(() => {
-    if (secondsLeft <= 0) {
+    const id = window.setInterval(() => {
+      setSecondsLeft((s) => (s > 1 ? s - 1 : 0));
+    }, 1000);
+    return () => {
+      window.clearInterval(id);
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (secondsLeft <= 0 && !completedRef.current) {
+      completedRef.current = true;
       onComplete({
-        score: Math.max(score, 20),
-        correctCount: correct,
-        totalQuestions: Math.max(1, answered),
+        score: outcomeRef.current.score,
+        correctCount: outcomeRef.current.correct,
+        totalQuestions: Math.max(1, outcomeRef.current.answered),
       });
-      return;
     }
-    const id = window.setInterval(() => setSecondsLeft((s) => s - 1), 1000);
-    return () => window.clearInterval(id);
-  }, [secondsLeft, score, correct, answered, onComplete]);
+  }, [secondsLeft, onComplete]);
 
   const handlePick = (opt: string) => {
+    if (secondsLeft <= 0 || flash !== 'none' || completedRef.current) return;
+    setPickedOpt(opt);
     setAnswered((a) => a + 1);
     const ok = opt === cur.correct;
     recordWordOutcome?.(cur.cardId, ok);
@@ -786,10 +827,12 @@ export const Blitz60Game: React.FC<AdvancedGameProps> = ({
       setStreak(0);
       setFlash('miss');
     }
-    window.setTimeout(() => {
+    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = window.setTimeout(() => {
       setFlash('none');
+      setPickedOpt(null);
       setIdx((i) => i + 1);
-    }, 180);
+    }, ok ? 220 : 440);
   };
 
   return (
@@ -840,16 +883,26 @@ export const Blitz60Game: React.FC<AdvancedGameProps> = ({
       </div>
 
       <div className={`grid gap-2.5 ${cur.options.length === 2 ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'}`}>
-        {cur.options.map((opt) => (
-          <button
-            key={opt}
-            type="button"
-            onClick={() => handlePick(opt)}
-            className="p-4 rounded-2xl border-2 border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#2D6A4F] font-serif text-lg font-bold transition active:scale-95 cursor-pointer"
-          >
-            {opt}
-          </button>
-        ))}
+        {cur.options.map((opt, optIdx) => {
+          const isPicked = pickedOpt === opt;
+          const isRight = opt === cur.correct;
+          let cls = 'border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#2D6A4F]';
+          if (pickedOpt) {
+            if (isRight) cls = 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1D4835] dark:text-[#7AD4A6]';
+            else if (isPicked) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300';
+          }
+          return (
+            <button
+              key={`${optIdx}-${opt}`}
+              type="button"
+              disabled={Boolean(pickedOpt)}
+              onClick={() => handlePick(opt)}
+              className={`p-4 rounded-2xl border-2 font-serif text-lg font-bold transition active:scale-95 cursor-pointer disabled:cursor-default ${cls}`}
+            >
+              {opt}
+            </button>
+          );
+        })}
       </div>
 
       <div className="text-xs text-[#6B766C] dark:text-[#98A69C] flex items-center justify-center gap-3">
@@ -913,16 +966,26 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({
   const [idx, setIdx] = useState(0);
   const [score, setScore] = useState(0);
   const [correct, setCorrect] = useState(0);
+  const [attempts, setAttempts] = useState(0);
   const [streak, setStreak] = useState(0);
-  const [lastFeedback, setLastFeedback] = useState<string | null>(null);
+  const [lastFeedback, setLastFeedback] = useState<{ok: boolean; text: string} | null>(null);
+  const [pickedOpt, setPickedOpt] = useState<string | null>(null);
   const [fiftyFiftyLeft, setFiftyFiftyLeft] = useState(2);
   const [hiddenOpts, setHiddenOpts] = useState<string[]>([]);
+  const stepTimerRef = useRef<number | null>(null);
+  const completedRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (stepTimerRef.current !== null) window.clearTimeout(stepTimerRef.current);
+    };
+  }, []);
 
   const stage = Math.floor(correct / 5) + 1;
   const cur = deck[idx % deck.length];
 
   const handleUseFiftyFifty = () => {
-    if (fiftyFiftyLeft <= 0 || hiddenOpts.length > 0 || cur.options.length <= 2) return;
+    if (fiftyFiftyLeft <= 0 || hiddenOpts.length > 0 || cur.options.length <= 2 || pickedOpt) return;
     playTapSound();
     const wrongOpts = cur.options.filter((o) => o !== cur.correct);
     if (wrongOpts.length > 0) {
@@ -932,37 +995,61 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({
   };
 
   const handlePick = (opt: string) => {
-    setHiddenOpts([]);
+    if (pickedOpt || completedRef.current) return;
+    setPickedOpt(opt);
+    const nextAttempts = attempts + 1;
+    setAttempts(nextAttempts);
     const ok = opt === cur.correct;
     recordWordOutcome?.(cur.cardId, ok);
     if (ok) {
       playCorrectSound();
       const nextStreak = streak + 1;
+      const nextCorrect = correct + 1;
+      const nextScore = score + 20 * stage + (nextStreak >= 3 ? 10 : 0);
       setStreak(nextStreak);
-      setCorrect((c) => c + 1);
-      setScore((s) => s + 20 * stage + (nextStreak >= 3 ? 10 : 0));
+      setCorrect(nextCorrect);
+      setScore(nextScore);
       if (nextStreak > 0 && nextStreak % 5 === 0 && lives < 3) {
         setLives((l) => Math.min(3, l + 1));
-        setLastFeedback(pickL(lang, '5× Streak! +1 Heart Restored!', 'Серия 5×! +1 сердце!', '5连胜！恢复1颗心！'));
+        setLastFeedback({
+          ok: true,
+          text: pickL(lang, '5× Streak! +1 Heart Restored!', 'Серия 5×! +1 сердце!', '5连胜！恢复1颗心！'),
+        });
       } else {
         setLastFeedback(null);
       }
-      setIdx((i) => i + 1);
+      if (stepTimerRef.current !== null) window.clearTimeout(stepTimerRef.current);
+      stepTimerRef.current = window.setTimeout(() => {
+        setHiddenOpts([]);
+        setPickedOpt(null);
+        setIdx((i) => i + 1);
+      }, 420);
     } else {
       playGentleWrongSound();
       const nextLives = lives - 1;
       setLives(nextLives);
       setStreak(0);
-      setLastFeedback(`${pickL(lang, 'Correct:', 'Верно:', '正确答案：')} ${cur.correct}`);
-      if (nextLives <= 0) {
-        onComplete({
-          score: Math.max(score, 20),
-          correctCount: correct,
-          totalQuestions: idx + 1,
-        });
-      } else {
-        setIdx((i) => i + 1);
-      }
+      setLastFeedback({
+        ok: false,
+        text: `${pickL(lang, 'Correct:', 'Верно:', '正确答案：')} ${cur.correct}`,
+      });
+      if (stepTimerRef.current !== null) window.clearTimeout(stepTimerRef.current);
+      stepTimerRef.current = window.setTimeout(() => {
+        setHiddenOpts([]);
+        setPickedOpt(null);
+        if (nextLives <= 0) {
+          if (!completedRef.current) {
+            completedRef.current = true;
+            onComplete({
+              score,
+              correctCount: correct,
+              totalQuestions: nextAttempts,
+            });
+          }
+        } else {
+          setIdx((i) => i + 1);
+        }
+      }, 850);
     }
   };
 
@@ -989,7 +1076,7 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({
             <button
               type="button"
               onClick={handleUseFiftyFifty}
-              disabled={hiddenOpts.length > 0}
+              disabled={hiddenOpts.length > 0 || Boolean(pickedOpt)}
               className="px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-[11px] font-bold cursor-pointer disabled:opacity-40"
             >
               50/50 ({fiftyFiftyLeft})
@@ -999,13 +1086,16 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({
           <span>{score} {pickL(lang, 'pts', 'очк.', '分')}</span>
           <button
             type="button"
-            onClick={() =>
-              onComplete({
-                score: Math.max(score, 15),
-                correctCount: correct,
-                totalQuestions: Math.max(1, idx),
-              })
-            }
+            onClick={() => {
+              if (!completedRef.current) {
+                completedRef.current = true;
+                onComplete({
+                  score,
+                  correctCount: correct,
+                  totalQuestions: Math.max(1, attempts),
+                });
+              }
+            }}
             className="btn-ghost text-[11px] py-1 px-2"
           >
             <CheckCircle2 className="w-3.5 h-3.5" /> {pickL(lang, 'Finish', 'Забрать', '结算')}
@@ -1015,8 +1105,14 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({
 
       <div className="min-h-[34px] flex items-center justify-center">
         {lastFeedback && (
-          <div className="w-full px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-xs font-semibold text-rose-700 dark:text-rose-300">
-            {lastFeedback}
+          <div
+            className={`w-full px-3 py-1.5 rounded-xl border text-xs font-semibold ${
+              lastFeedback.ok
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]/50 text-[#1D4835] dark:text-[#7AD4A6]'
+                : 'bg-rose-50 dark:bg-rose-950/35 border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+            }`}
+          >
+            {lastFeedback.text}
           </div>
         )}
       </div>
@@ -1029,16 +1125,28 @@ export const Survival3Game: React.FC<AdvancedGameProps> = ({
       <div className={`grid gap-2.5 ${cur.options.length === 2 ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'}`}>
         {cur.options
           .filter((opt) => !hiddenOpts.includes(opt))
-          .map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => handlePick(opt)}
-              className="p-4 rounded-2xl border-2 border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#7D3C5C] font-serif text-lg font-bold transition active:scale-95 cursor-pointer"
-            >
-              {opt}
-            </button>
-          ))}
+          .map((opt, optIdx) => {
+            const isPicked = pickedOpt === opt;
+            const isRight = opt === cur.correct;
+            let cls =
+              'border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#7D3C5C]';
+            if (pickedOpt) {
+              if (isRight) cls = 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1D4835] dark:text-[#7AD4A6]';
+              else if (isPicked) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300';
+              else cls = 'border-[#E7DEC9] dark:border-[#2C3A32] opacity-55';
+            }
+            return (
+              <button
+                key={`${optIdx}-${opt}`}
+                type="button"
+                disabled={Boolean(pickedOpt)}
+                onClick={() => handlePick(opt)}
+                className={`p-4 rounded-2xl border-2 font-serif text-lg font-bold transition active:scale-95 cursor-pointer disabled:cursor-default ${cls}`}
+              >
+                {opt}
+              </button>
+            );
+          })}
       </div>
     </div>
   );
@@ -1122,9 +1230,9 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
     const ok = opt === cur.correctForm;
     recordWordOutcome?.((cur as typeof cur & {cardId?: string}).cardId, ok);
     const fullSentence = useCards ? cur.correctForm : cur.sentenceWithBlank.replace('____', cur.correctForm);
-    speak(fullSentence);
     if (ok) {
       playCorrectSound();
+      speak(fullSentence);
       const nextStreak = streak + 1;
       setStreak(nextStreak);
       setCorrectCount((c) => c + 1);
@@ -1140,7 +1248,7 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
     playTapSound();
     if (idx + 1 >= rounds.length) {
       onComplete({
-        score: Math.max(25, score),
+        score,
         correctCount,
         totalQuestions: rounds.length,
       });
@@ -1251,7 +1359,7 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
 
       {/* 4 Case Ending Choices */}
       <div className="grid grid-cols-2 gap-2.5">
-        {shuffledOptions.map((opt) => {
+        {shuffledOptions.map((opt, oIdx) => {
           const isHidden = eliminated.includes(opt);
           const isCorrect = opt === cur.correctForm;
           const isSelected = picked === opt;
@@ -1262,12 +1370,12 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
               btnClass =
                 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#162C21] text-[#1D4835] dark:text-[#7AD4A6]';
             } else if (isSelected) {
-              btnClass = 'border-rose-400 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300';
+              btnClass = 'border-rose-500 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300';
             }
           }
           return (
             <button
-              key={opt}
+              key={`${oIdx}-${opt}`}
               type="button"
               disabled={Boolean(picked) || isHidden}
               onClick={() => handlePick(opt)}
@@ -1281,12 +1389,24 @@ export const CaseArchitectGame: React.FC<AdvancedGameProps> = ({
 
       <div className="min-h-[84px] flex items-start">
         {picked && (
-          <div className="w-full p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap items-center justify-between gap-3">
+          <div
+            className={`w-full p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+              picked === cur.correctForm
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
+                : 'bg-rose-50 dark:bg-rose-950/35 border-rose-500'
+            }`}
+          >
             <div className="space-y-1 text-xs flex-1 min-w-[200px]">
-              <div className="font-bold text-sm text-[#2D6A4F] dark:text-[#66BA93]">
+              <div
+                className={`font-bold text-sm ${
+                  picked === cur.correctForm
+                    ? 'text-[#2D6A4F] dark:text-[#66BA93]'
+                    : 'text-rose-700 dark:text-rose-300'
+                }`}
+              >
                 {picked === cur.correctForm
-                  ? pickL(lang, 'Spot on!', 'Точно в цель!', '回答正确！')
-                  : `${pickL(lang, 'Correct:', 'Верно:', '正确答案：')} «${cur.correctForm}»`}
+                  ? pickL(lang, '✓ Spot on!', '✓ Точно в цель!', '✓ 回答正确！')
+                  : `${pickL(lang, '✗ Correct:', '✗ Верно:', '✗ 正确答案：')} «${cur.correctForm}»`}
               </div>
               <p className="text-[#4F5B52] dark:text-[#B1BDB4]">{isRu ? cur.clueRu : cur.clueEn}</p>
             </div>
@@ -1346,27 +1466,41 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
 
   const [idx, setIdx] = useState(0);
   const [score, setScore] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
+  const [correctSteps, setCorrectSteps] = useState(0);
+  const [totalAttempts, setTotalAttempts] = useState(0);
 
   const cur = rounds[idx] ?? rounds[0];
   const [available, setAvailable] = useState(() => shuffle([...cur.events]));
   const [placed, setPlaced] = useState<typeof cur.events>([]);
   const [status, setStatus] = useState<'playing' | 'won' | 'wrong'>('playing');
+  const [wrongOrderId, setWrongOrderId] = useState<number | null>(null);
+
+  const statusTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setAvailable(shuffle([...cur.events]));
     setPlaced([]);
     setStatus('playing');
+    setWrongOrderId(null);
   }, [cur]);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+    };
+  }, []);
 
   const handleSelectEvent = (ev: (typeof cur.events)[0]) => {
     if (status !== 'playing') return;
+    setTotalAttempts((t) => t + 1);
     const expectedOrder = placed.length + 1;
     const evCardId = (ev as typeof ev & {cardId?: string}).cardId;
     if (ev.order === expectedOrder) {
       playCorrectSound();
       speak(ev.snippetRu);
       recordWordOutcome?.(evCardId, true);
+      setWrongOrderId(null);
+      setCorrectSteps((c) => c + 1);
       const nextPlaced = [...placed, ev];
       const nextAvail = available.filter((x) => x.order !== ev.order);
       setPlaced(nextPlaced);
@@ -1374,18 +1508,20 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
       if (nextAvail.length === 0) {
         setStatus('won');
         setScore((s) => s + 35);
-        setCorrectCount((c) => c + 1);
       }
     } else {
       playGentleWrongSound();
       recordWordOutcome?.(evCardId, false);
+      setWrongOrderId(ev.order);
       setStatus('wrong');
       recordGentleMistake(
         isRu ? cur.themeRu : cur.themeEn,
         cur.events.map((e) => `${e.order}. ${e.titleRu}`).join(' → '),
         cur.themeEn
       );
-      window.setTimeout(() => {
+      if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+      statusTimerRef.current = window.setTimeout(() => {
+        setWrongOrderId(null);
         setStatus('playing');
       }, 900);
     }
@@ -1404,9 +1540,9 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
     playTapSound();
     if (idx + 1 >= rounds.length) {
       onComplete({
-        score: Math.max(30, score),
-        correctCount,
-        totalQuestions: rounds.length,
+        score,
+        correctCount: correctSteps,
+        totalQuestions: Math.max(1, totalAttempts),
       });
     } else {
       setIdx((i) => i + 1);
@@ -1480,22 +1616,29 @@ export const ChronicleTimelineGame: React.FC<AdvancedGameProps> = ({
       {/* Available Unordered Cards */}
       {available.length > 0 && (
         <div className="space-y-2.5">
-          {available.map((ev) => (
-            <button
-              key={ev.order}
-              type="button"
-              onClick={() => handleSelectEvent(ev)}
-              className="w-full text-left p-4 rounded-2xl border-2 border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#B45309] transition cursor-pointer space-y-1"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-sm text-[#222B24] dark:text-[#F4EFE6]">
-                  {isRu || useCards ? ev.titleRu : `${ev.titleRu} · ${ev.titleEn}`}
-                </span>
-                <span className="text-[11px] font-mono text-[#8A7D65]">{ev.ref}</span>
-              </div>
-              <p className="font-serif text-sm text-[#4F5B52] dark:text-[#B8C4BB]">«{ev.snippetRu}»</p>
-            </button>
-          ))}
+          {available.map((ev) => {
+            const isWrongCard = wrongOrderId === ev.order;
+            return (
+              <button
+                key={ev.order}
+                type="button"
+                onClick={() => handleSelectEvent(ev)}
+                className={`w-full text-left p-4 rounded-2xl border-2 transition cursor-pointer space-y-1 ${
+                  isWrongCard
+                    ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/35 text-rose-800 dark:text-rose-200'
+                    : 'border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#B45309]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-sm text-[#222B24] dark:text-[#F4EFE6]">
+                    {isRu || useCards ? ev.titleRu : `${ev.titleRu} · ${ev.titleEn}`}
+                  </span>
+                  <span className="text-[11px] font-mono text-[#8A7D65]">{ev.ref}</span>
+                </div>
+                <p className="font-serif text-sm text-[#4F5B52] dark:text-[#B8C4BB]">«{ev.snippetRu}»</p>
+              </button>
+            );
+          })}
           <div className="flex justify-end pt-1">
             <button type="button" onClick={handleRevealNext} className="btn-secondary text-xs py-1.5 px-3">
               <Sparkles className="w-3.5 h-3.5 text-[#C7791C]" />
@@ -1606,11 +1749,11 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
   const handlePick = (opt: string) => {
     if (picked) return;
     setPicked(opt);
-    speak(cur.verseQuoteRu);
     const ok = opt === correctOpt;
     recordWordOutcome?.((cur as typeof cur & {cardId?: string}).cardId, ok);
     if (ok) {
       playCorrectSound();
+      speak(cur.verseQuoteRu);
       setCorrectCount((c) => c + 1);
       setScore((s) => s + (showClue ? 20 : 28));
     } else {
@@ -1623,7 +1766,7 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
     playTapSound();
     if (idx + 1 >= rounds.length) {
       onComplete({
-        score: Math.max(25, score),
+        score,
         correctCount,
         totalQuestions: rounds.length,
       });
@@ -1700,7 +1843,7 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
       </div>
 
       <div className="space-y-2">
-        {options.map((opt) => {
+        {options.map((opt, optIdx) => {
           const isCorrect = opt === correctOpt;
           const isSelected = picked === opt;
           let cls =
@@ -1710,16 +1853,16 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
               cls =
                 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#162C21] text-[#1D4835] dark:text-[#7AD4A6] font-semibold';
             } else if (isSelected) {
-              cls = 'border-rose-400 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300';
+              cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300';
             }
           }
           return (
             <button
-              key={opt}
+              key={`${optIdx}-${opt}`}
               type="button"
               disabled={Boolean(picked)}
               onClick={() => handlePick(opt)}
-              className={`w-full text-left p-3.5 rounded-2xl border-2 text-sm transition cursor-pointer ${cls}`}
+              className={`w-full text-left p-3.5 rounded-2xl border-2 text-sm transition cursor-pointer disabled:cursor-default ${cls}`}
             >
               {opt}
             </button>
@@ -1729,8 +1872,20 @@ export const ParableRiddleGame: React.FC<AdvancedGameProps> = ({
 
       <div className="min-h-[84px] flex items-start">
         {picked && (
-          <div className="w-full p-4 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[#3F4A41] dark:text-[#D1DACF] flex-1">
+          <div
+            className={`w-full p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+              picked === correctOpt
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
+                : 'bg-rose-50 dark:bg-rose-950/35 border-rose-500'
+            }`}
+          >
+            <p
+              className={`text-xs flex-1 ${
+                picked === correctOpt
+                  ? 'text-[#1A4B36] dark:text-[#9BE2BC]'
+                  : 'text-rose-800 dark:text-rose-200'
+              }`}
+            >
               {isRu ? cur.clueRu : cur.clueEn}
             </p>
             <button type="button" onClick={nextRound} className="btn-primary text-xs py-2 px-4">

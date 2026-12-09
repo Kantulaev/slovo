@@ -136,21 +136,21 @@ export const WordInspectorSheet: React.FC<Props> = ({
         exit={{y: 30, opacity: 0}}
         transition={{duration: 0.18}}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-lg bg-[#FFFDF8] dark:bg-[#1A231E] rounded-t-3xl sm:rounded-2xl border border-[#E7DEC9] dark:border-[#2C3A32] p-6 shadow-2xl max-h-[86vh] overflow-y-auto space-y-5"
+        className="w-full sm:max-w-lg bg-[#FFFDF8] dark:bg-[#1A231E] rounded-t-3xl sm:rounded-2xl border border-[#E7DEC9] dark:border-[#2C3A32] p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 shadow-2xl max-h-[86dvh] overflow-y-auto overflow-x-hidden space-y-5 box-border"
       >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="flex items-baseline gap-3 flex-wrap">
-              <h3 className="font-serif text-3xl font-bold text-[#2D6A4F] dark:text-[#66BA93]">
+        <div className="flex items-start justify-between gap-3 min-w-0">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2.5 flex-wrap min-w-0">
+              <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#2D6A4F] dark:text-[#66BA93] max-w-full break-words [overflow-wrap:anywhere] leading-tight">
                 {stressed}
               </h3>
               {effectiveStrongs && (
-                <span className="text-xs font-mono font-semibold text-[#C7791C] dark:text-[#E7AD56]">
+                <span className="text-xs font-mono font-semibold text-[#C7791C] dark:text-[#E7AD56] shrink-0">
                   Strong {effectiveStrongs}
                 </span>
               )}
             </div>
-            <p className="text-xs text-[#6B766C] dark:text-[#98A69C] mt-1">
+            <p className="text-xs text-[#6B766C] dark:text-[#98A69C] mt-1 break-words [overflow-wrap:anywhere]">
               /{translit}/ · {verseRef} ·{' '}
               <span className={`font-semibold ${grammar.accentText}`}>{grammar.posEn}</span>
             </p>
@@ -159,7 +159,7 @@ export const WordInspectorSheet: React.FC<Props> = ({
             type="button"
             onClick={onClose}
             aria-label="Close word inspector"
-            className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
+            className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -211,23 +211,23 @@ export const WordInspectorSheet: React.FC<Props> = ({
 
         {/* Live Spoken Russian Phonetics (Vowel Reduction / Devoicing / Silent Letters) */}
         {phonetics.spoken && (
-          <div className="p-3 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="p-3 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
               <span className="font-semibold text-[#556157] dark:text-[#A4B2A8]">
                 {isRuUi ? 'Живое звучание в речи:' : 'How it sounds in live speech:'}
               </span>
-              <span className="font-mono font-bold text-sm text-[#2D6A4F] dark:text-[#66BA93]">
+              <span className="font-mono font-bold text-sm text-[#2D6A4F] dark:text-[#66BA93] max-w-full break-words [overflow-wrap:anywhere]">
                 {phonetics.spoken}
               </span>
             </div>
             {phonetics.rules.length > 0 && (
               <div className="space-y-1 pt-0.5">
                 {phonetics.rules.map((r, i) => (
-                  <div key={i} className="text-[11px] text-[#556157] dark:text-[#A4B2A8] flex items-start gap-1.5">
+                  <div key={i} className="text-[11px] text-[#556157] dark:text-[#A4B2A8] flex items-start gap-1.5 min-w-0">
                     <span className="px-1.5 py-0.2 rounded bg-[#FDF4E2] dark:bg-[#2B2111] text-[#9A5E14] dark:text-[#F2C16B] font-semibold shrink-0">
                       {r.tag}
                     </span>
-                    <span>{isRuUi ? r.noteRu : r.noteEn}</span>
+                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">{isRuUi ? r.noteRu : r.noteEn}</span>
                   </div>
                 ))}
               </div>
@@ -260,16 +260,16 @@ export const WordInspectorSheet: React.FC<Props> = ({
         )}
 
         {/* Contextual Grammar, Case Ending & Mini Paradigm Table */}
-        <div className="pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32] text-sm space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#6B766C] dark:text-[#98A69C]">
+        <div className="pt-3 border-t border-[#E7DEC9] dark:border-[#2C3A32] text-sm space-y-2.5 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <span className="text-xs font-semibold text-[#6B766C] dark:text-[#98A69C] break-words">
               Why This Form · <strong className="text-[#2D6A4F] dark:text-[#66BA93]">{morph.caseOrTenseEn}</strong>
             </span>
-            <span className="text-xs font-mono px-2 py-0.5 rounded-lg bg-[#F3ECD9] dark:bg-[#222C26] text-[#4F5B52] dark:text-[#C5D1C8]">
+            <span className="text-xs font-mono px-2 py-0.5 rounded-lg bg-[#F3ECD9] dark:bg-[#222C26] text-[#4F5B52] dark:text-[#C5D1C8] max-w-full break-words [overflow-wrap:anywhere]">
               {morph.syllables}
             </span>
           </div>
-          <p className="text-sm text-[#3F4A41] dark:text-[#D1DACF] leading-relaxed">
+          <p className="text-sm text-[#3F4A41] dark:text-[#D1DACF] leading-relaxed break-words">
             {morph.whyHereEn}
           </p>
 
@@ -290,10 +290,10 @@ export const WordInspectorSheet: React.FC<Props> = ({
                         voiceName: settings.ttsVoiceName,
                       });
                     }}
-                    className="w-full py-1.5 px-1 flex items-center justify-between gap-2 text-left hover:bg-[#F3ECD9]/60 dark:hover:bg-[#1E2822] rounded-lg transition cursor-pointer"
+                    className="w-full py-1.5 px-1 flex items-center justify-between gap-2 text-left hover:bg-[#F3ECD9]/60 dark:hover:bg-[#1E2822] rounded-lg transition cursor-pointer min-w-0"
                   >
-                    <div className="min-w-0">
-                      <span className="font-serif text-sm font-bold text-[#222B24] dark:text-[#F4EFE6]">
+                    <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+                      <span className="font-serif text-sm font-bold text-[#222B24] dark:text-[#F4EFE6] break-words [overflow-wrap:anywhere]">
                         {row.form}
                       </span>
                       <span className="ml-2 text-[11px] text-[#6B766C] dark:text-[#98A69C]">{row.label}</span>
@@ -331,7 +331,7 @@ export const WordInspectorSheet: React.FC<Props> = ({
             <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93]">
               {isRuUi ? 'Библейские пары: синонимы и антонимы' : 'Biblical Synonyms & Antonyms'}
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 min-w-0">
               {lexPairs.antonyms.map((ant) => (
                 <button
                   key={ant.word}
@@ -340,7 +340,7 @@ export const WordInspectorSheet: React.FC<Props> = ({
                     playTapSound();
                     speakRussian(ant.word, {rate: 0.9, voiceName: settings.ttsVoiceName});
                   }}
-                  className="px-2.5 py-1 rounded-xl text-xs border border-[#E7AD56]/60 bg-[#FDF4E2]/70 dark:bg-[#292012] text-[#9A5E14] dark:text-[#F2C16B] inline-flex items-center gap-1 cursor-pointer hover:opacity-85"
+                  className="max-w-full px-2.5 py-1 rounded-xl text-xs border border-[#E7AD56]/60 bg-[#FDF4E2]/70 dark:bg-[#292012] text-[#9A5E14] dark:text-[#F2C16B] inline-flex flex-wrap items-center gap-1 cursor-pointer hover:opacity-85 text-left break-words [overflow-wrap:anywhere]"
                 >
                   <span>↔ {ant.stressed}</span>
                   <span className="opacity-75">({ant.en})</span>
@@ -354,7 +354,7 @@ export const WordInspectorSheet: React.FC<Props> = ({
                     playTapSound();
                     speakRussian(syn.word, {rate: 0.9, voiceName: settings.ttsVoiceName});
                   }}
-                  className="px-2.5 py-1 rounded-xl text-xs border border-[#C6E2D1] dark:border-[#254E3A] bg-[#E9F5EE]/70 dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] inline-flex items-center gap-1 cursor-pointer hover:opacity-85"
+                  className="max-w-full px-2.5 py-1 rounded-xl text-xs border border-[#C6E2D1] dark:border-[#254E3A] bg-[#E9F5EE]/70 dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] inline-flex flex-wrap items-center gap-1 cursor-pointer hover:opacity-85 text-left break-words [overflow-wrap:anywhere]"
                 >
                   <span>≈ {syn.stressed}</span>
                   {syn.en && <span className="opacity-75">({syn.en})</span>}

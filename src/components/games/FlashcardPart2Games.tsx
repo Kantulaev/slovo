@@ -15,6 +15,7 @@ import {
   Sparkles,
   Volume2,
   Waves,
+  XCircle,
 } from 'lucide-react';
 import {CustomFlashcard, MiniGameId, UILanguage} from '../../types';
 import {CORE_WORD_PAIRS} from '../../data/seedVerses';
@@ -238,7 +239,7 @@ export const WordTowerGame: React.FC<Part2GameProps> = ({
           if (!completedRef.current) {
             completedRef.current = true;
             onComplete({
-              score: Math.max(20, Math.round(score * diff.xpMultiplier)),
+              score: Math.max(0, Math.round(score * diff.xpMultiplier)),
               correctCount,
               totalQuestions: nextAttempts,
             });
@@ -318,7 +319,15 @@ export const WordTowerGame: React.FC<Part2GameProps> = ({
 
         {/* Active Challenge Card + Options */}
         <div className="sm:col-span-7 flex flex-col justify-between gap-3">
-          <div className="p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] text-center space-y-2">
+          <div
+            className={`p-4 rounded-2xl border text-center space-y-2 transition-colors ${
+              wobble
+                ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-500'
+                : picked && picked === cur.meaning
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
+                : 'bg-[#FCF9F2] dark:bg-[#141A17] border-[#E7DEC9] dark:border-[#2C3A32]'
+            }`}
+          >
             <div className="text-[11px] font-semibold text-[#6B766C] dark:text-[#98A69C]">
               {pickL(lang, 'Stack the next floor:', 'Поставьте новый этаж:', '选择正确译文加高楼层：')}
             </div>
@@ -464,7 +473,7 @@ export const MazeEscapeGame: React.FC<Part2GameProps> = ({
           if (!completedRef.current) {
             completedRef.current = true;
             onComplete({
-              score: Math.max(20, Math.round(score * diff.xpMultiplier)),
+              score: Math.max(0, Math.round(score * diff.xpMultiplier)),
               correctCount,
               totalQuestions: nextAttempts,
             });
@@ -530,7 +539,15 @@ export const MazeEscapeGame: React.FC<Part2GameProps> = ({
       </div>
 
       {/* Rune Clue */}
-      <div className="p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] text-center space-y-1.5">
+      <div
+        className={`p-4 rounded-2xl border text-center space-y-1.5 transition-colors ${
+          deadEndMsg
+            ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-500'
+            : picked && picked === cur.meaning
+            ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
+            : 'bg-[#FCF9F2] dark:bg-[#141A17] border-[#E7DEC9] dark:border-[#2C3A32]'
+        }`}
+      >
         <div className="text-[11px] font-semibold text-[#0E7490] dark:text-[#38BDF8]">
           {pickL(lang, 'Which doorway matches this word?', 'Какая дверь ведёт вперёд?', '哪扇门对应这个俄语单词？')}
         </div>
@@ -798,6 +815,7 @@ export const MiniCrosswordGame: React.FC<Part2GameProps> = ({
 
   const [filled, setFilled] = useState<Record<string, string>>({});
   const [solvedIds, setSolvedIds] = useState<string[]>([]);
+  const [wrongKeys, setWrongKeys] = useState<string[]>([]);
   const [activeEntryId, setActiveEntryId] = useState<string>(() => puzzle.entries[0]?.id ?? '');
   const [cursorOffset, setCursorOffset] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
@@ -835,6 +853,7 @@ export const MiniCrosswordGame: React.FC<Part2GameProps> = ({
 
       if (newlySolved.length > 0) {
         playCorrectSound();
+        setWrongKeys([]);
         for (const e of newlySolved) {
           recordWordOutcome(e.cardId, true);
           speak(e.word);
@@ -849,7 +868,7 @@ export const MiniCrosswordGame: React.FC<Part2GameProps> = ({
         } else if (!completedRef.current) {
           completedRef.current = true;
           const totalScore = Math.max(
-            40,
+            0,
             Math.round((puzzle.entries.length * 35 - hintsUsed * 8) * diff.xpMultiplier)
           );
           timerRef.current = window.setTimeout(
@@ -862,9 +881,21 @@ export const MiniCrosswordGame: React.FC<Part2GameProps> = ({
             550
           );
         }
+      } else if (activeEntry && !solvedIds.includes(activeEntry.id)) {
+        const activeCells = getEntryCells(activeEntry);
+        const allPopulated = activeCells.every((c) => Boolean((nextFilled[c.key] || '').trim()));
+        if (allPopulated) {
+          const bad = activeCells
+            .filter((c) => (nextFilled[c.key] || '').toLowerCase() !== c.expected)
+            .map((c) => c.key);
+          if (bad.length > 0) {
+            playGentleWrongSound();
+            setWrongKeys(bad);
+          }
+        }
       }
     },
-    [diff.xpMultiplier, getEntryCells, hintsUsed, onComplete, puzzle.entries, recordWordOutcome, solvedIds, speak]
+    [activeEntry, diff.xpMultiplier, getEntryCells, hintsUsed, onComplete, puzzle.entries, recordWordOutcome, solvedIds, speak]
   );
 
   const isCellLocked = useCallback(
@@ -889,6 +920,7 @@ export const MiniCrosswordGame: React.FC<Part2GameProps> = ({
       if (!targetCell) return;
 
       playTapSound();
+      setWrongKeys([]);
       const nextFilled = {...filled, [targetCell.key]: ch.toLowerCase().replace(/ё/g, 'е')};
       setFilled(nextFilled);
 
@@ -906,6 +938,7 @@ export const MiniCrosswordGame: React.FC<Part2GameProps> = ({
 
   const backspace = useCallback(() => {
     if (!activeEntry || solvedIds.includes(activeEntry.id) || completedRef.current) return;
+    setWrongKeys([]);
     const cells = getEntryCells(activeEntry);
     const curCell = cells[cursorOffset];
     if (curCell && filled[curCell.key] && !isCellLocked(curCell.r, curCell.c)) {
@@ -968,7 +1001,7 @@ export const MiniCrosswordGame: React.FC<Part2GameProps> = ({
       <Part2HudBar
         gameId="mini-crossword"
         progressLabel={`${solvedIds.length}/${puzzle.entries.length}`}
-        score={solvedIds.length * 35}
+        score={Math.max(0, solvedIds.length * 35 - hintsUsed * 8)}
       />
 
       {/* Active Word Clue Bar */}
@@ -1021,6 +1054,7 @@ export const MiniCrosswordGame: React.FC<Part2GameProps> = ({
                 return <div key={key} className="w-8 h-8 sm:w-10 sm:h-10" aria-hidden="true" />;
               }
               const isSolvedCell = cell.entryIds.some((id) => solvedIds.includes(id));
+              const isWrongCell = wrongKeys.includes(key);
               const isActiveWord = activeKeys.has(key);
               const isCursor = focusedKey === key;
               return (
@@ -1029,6 +1063,7 @@ export const MiniCrosswordGame: React.FC<Part2GameProps> = ({
                   type="button"
                   onClick={() => {
                     playTapSound();
+                    setWrongKeys([]);
                     const targetEntryId =
                       cell.entryIds.includes(activeEntryId) && cell.entryIds.length > 1
                         ? activeEntryId
@@ -1043,6 +1078,8 @@ export const MiniCrosswordGame: React.FC<Part2GameProps> = ({
                   className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-lg border-2 font-serif text-base sm:text-lg font-bold uppercase flex items-center justify-center transition cursor-pointer ${
                     isSolvedCell
                       ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                      : isWrongCell
+                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 text-rose-700 dark:text-rose-200 ring-2 ring-rose-500/35'
                       : isCursor
                       ? 'bg-[#FFFDF8] dark:bg-[#1E2438] border-[#4C548E] ring-2 ring-[#4C548E]/40'
                       : isActiveWord
@@ -1232,7 +1269,7 @@ export const WordAlchemyGame: React.FC<Part2GameProps> = ({
     } else if (!completedRef.current) {
       completedRef.current = true;
       onComplete({
-        score: Math.round((score || 30) * diff.xpMultiplier),
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: items.length,
       });
@@ -1271,7 +1308,7 @@ export const WordAlchemyGame: React.FC<Part2GameProps> = ({
           status === 'ok'
             ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F]'
             : status === 'miss'
-            ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#E7AD56]'
+            ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-500'
             : 'bg-[#F7F1E4]/70 dark:bg-[#151C18] border-[#C4B5FD]/60 dark:border-[#4C387A]'
         }`}
       >
@@ -1342,8 +1379,15 @@ export const WordAlchemyGame: React.FC<Part2GameProps> = ({
             </button>
           </div>
         ) : (
-          <div className="w-full p-3.5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-2">
-            <div className="text-sm font-bold">
+          <div
+            className={`w-full p-3.5 rounded-2xl border space-y-2 ${
+              status === 'ok'
+                ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                : 'bg-rose-50 dark:bg-rose-950/35 border-rose-500 text-rose-800 dark:text-rose-200'
+            }`}
+          >
+            <div className="text-sm font-bold flex items-center justify-center gap-1.5">
+              {status === 'ok' ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
               {status === 'ok'
                 ? `✨ ${addRussianStress(cur.target)}`
                 : `${pickL(lang, 'Formula:', 'Верный состав:', '正确配方：')} ${cur.chunks.join(' + ')} = ${addRussianStress(cur.target)}`}
@@ -1384,7 +1428,7 @@ export const FallingWordsGame: React.FC<Part2GameProps> = ({
   const [correctCount, setCorrectCount] = useState(0);
   const [attempts, setAttempts] = useState(0);
   const [streak, setStreak] = useState(0);
-  const [feedback, setFeedback] = useState<{ok: boolean; text: string} | null>(null);
+  const [feedback, setFeedback] = useState<{ok: boolean; text: string; pickedOpt?: string} | null>(null);
   const roundLockedRef = useRef(false);
   const completedRef = useRef(false);
   const timerRef = useRef<number | null>(null);
@@ -1423,7 +1467,7 @@ export const FallingWordsGame: React.FC<Part2GameProps> = ({
         if (!completedRef.current) {
           completedRef.current = true;
           onComplete({
-            score: Math.max(20, Math.round(nextScore * diff.xpMultiplier)),
+            score: Math.max(0, Math.round(nextScore * diff.xpMultiplier)),
             correctCount: nextCorrect,
             totalQuestions: Math.max(1, nextAttempts),
           });
@@ -1479,21 +1523,21 @@ export const FallingWordsGame: React.FC<Part2GameProps> = ({
         setStreak(nextStreak);
         setScore(nextScore);
         setCorrectCount(nextCorrect);
-        setFeedback({ok: true, text: `⭐ +${pts}`});
+        setFeedback({ok: true, text: `⭐ +${pts}`, pickedOpt: opt});
         timerRef.current = window.setTimeout(
           () => finishOrNext(hearts, nextScore, nextCorrect, nextAttempts),
-          360
+          380
         );
       } else {
         playGentleWrongSound();
         const nextHearts = hearts - 1;
         setHearts(nextHearts);
         setStreak(0);
-        setFeedback({ok: false, text: `${cur.ruDisplay} = ${cur.meaning}`});
+        setFeedback({ok: false, text: `${cur.ruDisplay} = ${cur.meaning}`, pickedOpt: opt});
         recordGentleMistake(cur.ruDisplay, cur.meaning, cur.ruDisplay);
         timerRef.current = window.setTimeout(
           () => finishOrNext(nextHearts, score, correctCount, nextAttempts),
-          700
+          750
         );
       }
     },
@@ -1559,18 +1603,29 @@ export const FallingWordsGame: React.FC<Part2GameProps> = ({
 
       {/* 4 Catcher Pads */}
       <div className="grid grid-cols-2 gap-2">
-        {pads.map((opt, idx) => (
-          <button
-            key={`${idx}-${opt}`}
-            type="button"
-            disabled={Boolean(feedback)}
-            onClick={() => tapPad(opt)}
-            className="p-3 rounded-2xl border-2 border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#D97706] text-xs sm:text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 leading-snug"
-          >
-            <span className="hidden sm:inline text-[10px] font-mono opacity-50">{idx + 1}.</span>
-            <span>{opt}</span>
-          </button>
-        ))}
+        {pads.map((opt, idx) => {
+          const isPicked = feedback?.pickedOpt === opt;
+          const isRight = opt === cur.meaning;
+          let padCls =
+            'border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#D97706]';
+          if (feedback) {
+            if (isRight) padCls = 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1D4835] dark:text-[#7AD4A6]';
+            else if (isPicked) padCls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300';
+            else padCls = 'border-[#E7DEC9] dark:border-[#2C3A32] opacity-55';
+          }
+          return (
+            <button
+              key={`${idx}-${opt}`}
+              type="button"
+              disabled={Boolean(feedback)}
+              onClick={() => tapPad(opt)}
+              className={`p-3 rounded-2xl border-2 text-xs sm:text-sm font-semibold transition cursor-pointer disabled:cursor-default flex items-center justify-center gap-1.5 leading-snug ${padCls}`}
+            >
+              <span className="hidden sm:inline text-[10px] font-mono opacity-50">{idx + 1}.</span>
+              <span>{opt}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -1636,14 +1691,17 @@ export const WordBattleshipGame: React.FC<Part2GameProps> = ({
   const [salvos, setSalvos] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
   const [score, setScore] = useState(0);
-  const [radarHint, setRadarHint] = useState<string | null>(null);
+  const [radarHint, setRadarHint] = useState<{text: string; kind: 'hit' | 'splash' | 'misfire'} | null>(null);
+  const [shotFeedback, setShotFeedback] = useState<{pickedOpt: string; correctOpt: string; ok: boolean} | null>(null);
   const [fleetSunkDone, setFleetSunkDone] = useState(false);
   const completedRef = useRef(false);
   const timerRef = useRef<number | null>(null);
+  const shotTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (shotTimerRef.current !== null) window.clearTimeout(shotTimerRef.current);
     };
   }, []);
 
@@ -1657,17 +1715,18 @@ export const WordBattleshipGame: React.FC<Part2GameProps> = ({
   const hitCount = Object.values(shots).filter((v) => v === 'hit').length;
 
   const pickCell = (key: string) => {
-    if (shots[key] || fleetSunkDone || completedRef.current) return;
+    if (shots[key] || fleetSunkDone || completedRef.current || shotFeedback) return;
     playTapSound();
     setTargetCell(key);
   };
 
   const fireAnswer = (opt: string) => {
-    if (!targetCell || fleetSunkDone || completedRef.current) return;
+    if (!targetCell || fleetSunkDone || completedRef.current || shotFeedback) return;
     const nextSalvos = salvos + 1;
     setSalvos(nextSalvos);
     const ok = opt === curWord.meaning;
     recordWordOutcome(curWord.cardId, ok);
+    setShotFeedback({pickedOpt: opt, correctOpt: curWord.meaning, ok});
 
     if (ok) {
       speak(curWord.ru);
@@ -1685,14 +1744,14 @@ export const WordBattleshipGame: React.FC<Part2GameProps> = ({
         const justSunk = fleet.some(
           (s) => s.cells.includes(targetCell) && s.cells.every((c) => nextShots[c] === 'hit')
         );
-        setRadarHint(
-          justSunk
+        setRadarHint({
+          kind: 'hit',
+          text: justSunk
             ? pickL(lang, '⚓ Direct hit — Ship SUNK!', '⚓ Прямое попадание — Корабль ПОТОПЛЕН!', '⚓ 命中要害——战舰已击沉！')
-            : pickL(lang, '💥 Direct HIT on enemy hull!', '💥 Попадание в корабль!', '💥 击中敌舰！')
-        );
+            : pickL(lang, '💥 Direct HIT on enemy hull!', '💥 Попадание в корабль!', '💥 击中敌舰！'),
+        });
       } else {
-        playTapSound();
-        // Compute Manhattan distance to nearest unhit ship cell
+        playCorrectSound();
         const [tr, tc] = targetCell.split(':').map(Number);
         let minDist = 99;
         for (const sc of allShipCells) {
@@ -1700,18 +1759,16 @@ export const WordBattleshipGame: React.FC<Part2GameProps> = ({
           const [sr, scCol] = sc.split(':').map(Number);
           minDist = Math.min(minDist, Math.abs(tr - sr) + Math.abs(tc - scCol));
         }
-        setRadarHint(
-          pickL(
+        setRadarHint({
+          kind: 'splash',
+          text: pickL(
             lang,
-            `🌊 Splash! Sonar: nearest ship ${minDist} tile(s) away`,
-            `🌊 Мимо! Сонар: до цели ${minDist} кл.`,
-            `🌊 落水！声呐：最近敌舰距离 ${minDist} 格`
-          )
-        );
+            `🌊 Accurate shot (empty water) · Sonar: nearest ship ${minDist} tile(s) away`,
+            `🌊 Точный выстрел (мимо цели) · Сонар: до корабля ${minDist} кл.`,
+            `🌊 击中海域 · 声呐：最近敌舰距离 ${minDist} 格`
+          ),
+        });
       }
-
-      setTargetCell(null);
-      setWordIdx((w) => w + 1);
 
       const totalHitsNow = Object.values(nextShots).filter((v) => v === 'hit').length;
       if (totalHitsNow >= allShipCells.size) {
@@ -1725,21 +1782,33 @@ export const WordBattleshipGame: React.FC<Part2GameProps> = ({
               totalQuestions: nextSalvos,
             });
           }
-        }, 650);
+        }, 700);
+      } else {
+        if (shotTimerRef.current !== null) window.clearTimeout(shotTimerRef.current);
+        shotTimerRef.current = window.setTimeout(() => {
+          setShotFeedback(null);
+          setTargetCell(null);
+          setWordIdx((w) => w + 1);
+        }, 480);
       }
     } else {
       playGentleWrongSound();
       recordGentleMistake(curWord.ruDisplay, curWord.meaning, curWord.ruDisplay);
-      setRadarHint(
-        pickL(
+      setRadarHint({
+        kind: 'misfire',
+        text: pickL(
           lang,
           `💨 Misfire! ${curWord.ruDisplay} = ${curWord.meaning}`,
           `💨 Осечка! ${curWord.ruDisplay} = ${curWord.meaning}`,
           `💨 哑火！${curWord.ruDisplay} = ${curWord.meaning}`
-        )
-      );
-      setTargetCell(null);
-      setWordIdx((w) => w + 1);
+        ),
+      });
+      if (shotTimerRef.current !== null) window.clearTimeout(shotTimerRef.current);
+      shotTimerRef.current = window.setTimeout(() => {
+        setShotFeedback(null);
+        setTargetCell(null);
+        setWordIdx((w) => w + 1);
+      }, 850);
     }
   };
 
@@ -1774,7 +1843,7 @@ export const WordBattleshipGame: React.FC<Part2GameProps> = ({
                   onClick={() => pickCell(key)}
                   className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl font-bold text-sm flex items-center justify-center transition cursor-pointer ${
                     shot === 'hit'
-                      ? 'bg-rose-500 text-white border-2 border-amber-300 shadow-xs'
+                      ? 'bg-emerald-600 text-white border-2 border-emerald-300 shadow-xs'
                       : shot === 'miss'
                       ? 'bg-[#193F63] text-[#7DA8CF] opacity-65 cursor-default'
                       : isTarget
@@ -1792,9 +1861,17 @@ export const WordBattleshipGame: React.FC<Part2GameProps> = ({
         {/* Cannon Fire Console */}
         <div className="sm:col-span-6 space-y-2.5">
           {radarHint && (
-            <div className="px-3 py-2 rounded-xl bg-[#EDF5FA] dark:bg-[#132536] border border-[#93C5FD]/40 text-xs font-semibold text-[#1E3A8A] dark:text-[#93C5FD] flex items-center gap-1.5">
+            <div
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
+                radarHint.kind === 'hit'
+                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                  : radarHint.kind === 'misfire'
+                  ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-500 text-rose-700 dark:text-rose-300'
+                  : 'bg-[#EDF5FA] dark:bg-[#132536] border-[#93C5FD]/40 text-[#1E3A8A] dark:text-[#93C5FD]'
+              }`}
+            >
               <Waves className="w-3.5 h-3.5 shrink-0" />
-              <span>{radarHint}</span>
+              <span>{radarHint.text}</span>
             </div>
           )}
 
@@ -1824,16 +1901,28 @@ export const WordBattleshipGame: React.FC<Part2GameProps> = ({
               </div>
               <div className="font-serif text-2xl font-bold text-center">{curWord.ruDisplay}</div>
               <div className="space-y-1.5">
-                {challengeOpts.map((opt, idx) => (
-                  <button
-                    key={`${idx}-${opt}`}
-                    type="button"
-                    onClick={() => fireAnswer(opt)}
-                    className="w-full p-2.5 rounded-xl border border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#1D4ED8] text-xs sm:text-sm font-semibold text-left transition cursor-pointer"
-                  >
-                    {opt}
-                  </button>
-                ))}
+                {challengeOpts.map((opt, idx) => {
+                  const isPicked = shotFeedback?.pickedOpt === opt;
+                  const isRight = shotFeedback && opt === shotFeedback.correctOpt;
+                  let optCls =
+                    'border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#1D4ED8]';
+                  if (shotFeedback) {
+                    if (isRight) optCls = 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1A4B36] dark:text-[#9BE2BC]';
+                    else if (isPicked) optCls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300';
+                    else optCls = 'border-[#E7DEC9] dark:border-[#2C3A32] opacity-55';
+                  }
+                  return (
+                    <button
+                      key={`${idx}-${opt}`}
+                      type="button"
+                      disabled={Boolean(shotFeedback)}
+                      onClick={() => fireAnswer(opt)}
+                      className={`w-full p-2.5 rounded-xl border-2 text-xs sm:text-sm font-semibold text-left transition cursor-pointer disabled:cursor-default ${optCls}`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -1965,12 +2054,12 @@ export const EmojiClueGame: React.FC<Part2GameProps> = ({
   const choose = (opt: string) => {
     if (picked) return;
     setPicked(opt);
-    const ok = opt.toLowerCase() === cur.targetWord.toLowerCase();
+    const ok = stripStress(opt).toLowerCase() === stripStress(cur.targetWord).toLowerCase();
     recordWordOutcome(cur.cardId, ok);
-    speak(opt);
 
     if (ok) {
       playCorrectSound();
+      speak(opt);
       const nextStreak = streak + 1;
       const pts = computeComboBonus(nextStreak, showMeaningHint ? 20 : 32).points;
       setStreak(nextStreak);
@@ -1989,7 +2078,7 @@ export const EmojiClueGame: React.FC<Part2GameProps> = ({
     } else if (!completedRef.current) {
       completedRef.current = true;
       onComplete({
-        score: Math.round((score || 30) * diff.xpMultiplier),
+        score: score > 0 ? Math.round(score * diff.xpMultiplier) : 0,
         correctCount,
         totalQuestions: items.length,
       });
@@ -2049,12 +2138,12 @@ export const EmojiClueGame: React.FC<Part2GameProps> = ({
       <div className="grid grid-cols-2 gap-2.5">
         {options.map((opt, idx) => {
           const isPicked = picked === opt;
-          const isRight = opt.toLowerCase() === cur.targetWord.toLowerCase();
+          const isRight = stripStress(opt).toLowerCase() === stripStress(cur.targetWord).toLowerCase();
           let cls =
             'border-[#DFD4BC] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#18211C] hover:border-[#DB2777]';
           if (picked) {
             if (isRight) cls = 'border-[#2D6A4F] bg-[#E9F5EE] dark:bg-[#142A20] text-[#1D4835] dark:text-[#7AD4A6]';
-            else if (isPicked) cls = 'border-rose-400 bg-rose-50 dark:bg-rose-950/35 text-rose-700';
+            else if (isPicked) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300';
             else cls = 'opacity-50 border-[#E7DEC9] dark:border-[#2C3A32]';
           }
           return (
@@ -2063,7 +2152,7 @@ export const EmojiClueGame: React.FC<Part2GameProps> = ({
               type="button"
               disabled={Boolean(picked)}
               onClick={() => choose(opt)}
-              className={`p-3.5 rounded-2xl border-2 font-serif text-lg sm:text-xl font-bold transition cursor-pointer ${cls}`}
+              className={`p-3.5 rounded-2xl border-2 font-serif text-lg sm:text-xl font-bold transition cursor-pointer disabled:cursor-default ${cls}`}
             >
               {addRussianStress(opt)}
             </button>
@@ -2072,20 +2161,35 @@ export const EmojiClueGame: React.FC<Part2GameProps> = ({
       </div>
 
       <div className="min-h-[76px] flex items-center justify-center">
-        {picked && (
-          <div className="w-full p-3.5 rounded-2xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#E7DEC9] dark:border-[#2C3A32] flex flex-wrap items-center justify-between gap-2 text-left">
-            <div className="text-xs font-semibold">
-              <CheckCircle2 className="w-3.5 h-3.5 inline mr-1 text-[#2D6A4F]" />
-              {cur.ruDisplay} — <span className="text-[#4F5B52] dark:text-[#B1BDB4]">{cur.meaning}</span>
+        {picked && (() => {
+          const isOk = stripStress(picked).toLowerCase() === stripStress(cur.targetWord).toLowerCase();
+          return (
+            <div
+              className={`w-full p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-left ${
+                isOk
+                  ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC]'
+                  : 'bg-rose-50 dark:bg-rose-950/35 border-rose-500 text-rose-800 dark:text-rose-200'
+              }`}
+            >
+              <div className="text-xs font-semibold flex items-center gap-1.5">
+                {isOk ? (
+                  <CheckCircle2 className="w-4 h-4 text-[#2D6A4F] shrink-0" />
+                ) : (
+                  <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                )}
+                <span>
+                  {cur.ruDisplay} — <span className="opacity-85">{cur.meaning}</span>
+                </span>
+              </div>
+              <button type="button" onClick={next} className="btn-primary text-xs py-2 px-4">
+                {roundIdx + 1 < items.length
+                  ? pickL(lang, 'Next', 'Дальше', '下一题')
+                  : pickL(lang, 'Finish', 'Завершить', '完成')}{' '}
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <button type="button" onClick={next} className="btn-primary text-xs py-2 px-4">
-              {roundIdx + 1 < items.length
-                ? pickL(lang, 'Next', 'Дальше', '下一题')
-                : pickL(lang, 'Finish', 'Завершить', '完成')}{' '}
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );
