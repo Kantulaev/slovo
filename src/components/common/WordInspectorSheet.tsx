@@ -7,6 +7,11 @@ import {
   stressWordInSentence,
   transliterateRussian,
 } from '../../utils/russianLinguistics';
+import {
+  loadRussianStressDictionary,
+  onRuntimeStressDictLoaded,
+  recordLearnedRussianStressWord,
+} from '../../utils/russianStressDict';
 import {analyzeRussianWordForm} from '../../utils/russianGrammar';
 import {
   analyzeRussianPhonetics,
@@ -50,6 +55,12 @@ export const WordInspectorSheet: React.FC<Props> = ({
   const [saved, setSaved] = useState(false);
   const [aiInsight, setAiInsight] = useState<GeminiWordInsight | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [, setStressDictRev] = useState(0);
+
+  useEffect(() => {
+    void loadRussianStressDictionary();
+    return onRuntimeStressDictLoaded(() => setStressDictRev((n) => n + 1));
+  }, []);
 
   const lang = settings.uiLang;
   const L = (en: string, ru: string, zh: string) => pickL(lang, en, ru, zh);
@@ -75,7 +86,7 @@ export const WordInspectorSheet: React.FC<Props> = ({
   const translit = transliterateRussian(token.clean);
   const grammar = analyzeRussianGrammar(token.clean);
   const morph = analyzeRussianWordForm(token.clean, verseRuText);
-  const phonetics = analyzeRussianPhonetics(token.clean);
+  const phonetics = analyzeRussianPhonetics(stressed);
   const slavonic = findSlavonicBridge(token.clean);
   const lexPairs = findSynonymsAntonyms(token.clean);
   const crossExamples = findCrossVerseExamples(
@@ -116,6 +127,10 @@ export const WordInspectorSheet: React.FC<Props> = ({
     playTapSound();
     setAiLoading(true);
     const res = await fetchGeminiWordInsight(token.clean, verseRuText, lang);
+    if (res?.lemma) {
+      recordLearnedRussianStressWord(res.lemma);
+      setStressDictRev((n) => n + 1);
+    }
     setAiInsight(res);
     setAiLoading(false);
   };

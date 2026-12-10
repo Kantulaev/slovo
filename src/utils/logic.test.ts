@@ -866,9 +866,9 @@ test('Batch multi-verse copy groups by language, formats verse range once, and m
   assert.equal(blocks.length, 2);
   assert.equal(
     blocks[0],
-    'От Иоанна 1:1–2 — В начале было Слово. Оно было в начале у Бога.'
+    'От Иоанна 1:1–2 — 1. В начале было Слово. 2. Оно было в начале у Бога.'
   );
-  assert.equal(blocks[1], '约翰福音 1:1–2 — 太初有道。这道太初与神同在。');
+  assert.equal(blocks[1], '约翰福音 1:1–2 — 1. 太初有道。2. 这道太初与神同在。');
 });
 
 test('Flashcard deck share encode/decode round-trips JSON, SLOVO1 code, and URL with Cyrillic & Hanzi', () => {
@@ -1455,3 +1455,37 @@ test('Course vocabulary has 100% Russian stress marks, no duplicates across unit
   assert.equal(placement.level, 'A1');
   assert.match(placement.titleZh, /A1/);
 });
+
+import {normalizeNjbDivineNames} from '../services/bollsApi';
+import {computeVerseRangeSelection} from './verseCopy';
+import {analyzeRussianPhonetics} from './russianPhonetics';
+
+test('NJB1985 Yahweh normalization, numeric verse range selection, and universal Russian spoken phonetics', () => {
+  // NJB1985 divine name normalization -> Yahweh without broken grammar
+  assert.equal(normalizeNjbDivineNames('In the beginning, the LORD God spoke.'), 'In the beginning, Yahweh God spoke.');
+  assert.equal(normalizeNjbDivineNames('The word of the LORD came; praise the LORD!'), 'The word of Yahweh came; praise Yahweh!');
+  assert.equal(normalizeNjbDivineNames('Thus says Lord GOD and YHWH and Jehovah.'), 'Thus says Yahweh God and Yahweh and Yahweh.');
+  assert.equal(normalizeNjbDivineNames('LORD of Hosts is with us.'), 'Yahweh of Hosts is with us.');
+
+  // Numeric verse range picker (1..15, reversed bounds, clamped to chapter verses)
+  const chapterVerses = Array.from({length: 30}, (_, idx) => idx + 1);
+  assert.deepEqual(
+    computeVerseRangeSelection('1', '15', chapterVerses),
+    Array.from({length: 15}, (_, idx) => idx + 1)
+  );
+  assert.deepEqual(computeVerseRangeSelection('15', '12', chapterVerses), [12, 13, 14, 15]);
+  assert.deepEqual(computeVerseRangeSelection('28', '999', chapterVerses), [28, 29, 30]);
+  assert.deepEqual(computeVerseRangeSelection('', '3', chapterVerses), [1, 2, 3]);
+  assert.deepEqual(computeVerseRangeSelection('', '', chapterVerses), []);
+
+  // Spoken Russian phonetics [сы́на] works across all words & keeps stress aligned through clusters
+  assert.equal(analyzeRussianPhonetics('сы́на').spoken, '[сы́на]');
+  assert.equal(analyzeRussianPhonetics('моли́ться').spoken, '[мали́ца]');
+  assert.equal(analyzeRussianPhonetics('свято́го').spoken, '[свито́ва]');
+  assert.equal(analyzeRussianPhonetics('любо́вь').spoken, '[любо́фь]');
+  assert.equal(analyzeRussianPhonetics('Бог').spoken, '[бох]');
+  assert.equal(analyzeRussianPhonetics('его').spoken, '[йиво́]');
+  assert.equal(analyzeRussianPhonetics('честне́йший').spoken, '[чисне́йший]');
+  assert.equal(analyzeRussianPhonetics('Навуходоно́сор').spoken, '[навухадано́сар]');
+});
+

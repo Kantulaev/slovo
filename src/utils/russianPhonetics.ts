@@ -69,6 +69,39 @@ const VOICED_TO_VOICELESS: Record<string, string> = {
   ж: 'ш',
   з: 'с',
 };
+const VOICELESS_TO_VOICED: Record<string, string> = {
+  п: 'б',
+  ф: 'в',
+  к: 'г',
+  т: 'д',
+  ш: 'ж',
+  с: 'з',
+};
+const VOICELESS_CONSONANTS = new Set(['п', 'ф', 'к', 'т', 'ш', 'с', 'х', 'ц', 'ч', 'щ']);
+const VOICED_OBSTRUENTS_TRIGGER = new Set(['б', 'д', 'г', 'ж', 'з']);
+const OGO_ADVERB_EXCEPTIONS = new Set([
+  'много',
+  'немного',
+  'строго',
+  'благо',
+  'иго',
+  'убого',
+  'дорого',
+  'недорого',
+  'полого',
+  'отлого',
+  'наго',
+]);
+const CHN_AS_SHN_WORDS = new Set([
+  'конечно',
+  'скучно',
+  'нарочно',
+  'яичница',
+  'скворечник',
+  'прачечная',
+  'горчичник',
+  'пустячный',
+]);
 
 const SPECIAL_SPOKEN: Record<
   string,
@@ -97,6 +130,14 @@ const SPECIAL_SPOKEN: Record<
     noteEn: '«чтобы» is pronounced with «шт» → [што́бы].',
     noteRu: 'Слово «чтобы» звучит через «шт» → [што́бы].',
     noteZh: '«чтобы» 中的 «чт» 读作 «шт» → [што́бы]。',
+  },
+  ничто: {
+    spoken: 'ништо́',
+    tag: 'Особое чтение',
+    tagZh: '特殊读法',
+    noteEn: '«чт» in «ничто́» is pronounced «шт» → [ништо́].',
+    noteRu: 'Сочетание «чт» в слове «ничто́» читается как [шт] → [ништо́].',
+    noteZh: '«ничто́» 中的 «чт» 读作 [шт] → [ништо́]。',
   },
   сердце: {
     spoken: 'се́рцэ',
@@ -162,6 +203,22 @@ const SPECIAL_SPOKEN: Record<
     noteRu: 'Окончание «-ого» звучит как [ово], а безударное «о» как [а] → [каво́].',
     noteZh: '属格词尾 «-ого» 读作 «-ово»，非重读 «о» 弱化为 «а» → [каво́]。',
   },
+  чего: {
+    spoken: 'чиво́',
+    tag: 'Окончание -его',
+    tagZh: '词尾 -его 读音',
+    noteEn: '«г» is pronounced as «в» and unstressed «е» softens toward «и» → [чиво́].',
+    noteRu: 'Буква «г» читается как [в], а безударная «е» как [и] → [чиво́].',
+    noteZh: '字母 «г» 读作 [в]，非重读 «е» 弱化为 [и] → [чиво́]。',
+  },
+  ничего: {
+    spoken: 'ничиво́',
+    tag: 'Окончание -его',
+    tagZh: '词尾 -его 读音',
+    noteEn: 'In «ничего́», «г» is pronounced as «в» → [ничиво́].',
+    noteRu: 'В слове «ничего́» буква «г» читается как [в] → [ничиво́].',
+    noteZh: '在 «ничего́» 中，字母 «г» 读作 [в] → [ничиво́]。',
+  },
   того: {
     spoken: 'таво́',
     tag: 'Окончание -ого',
@@ -177,6 +234,30 @@ const SPECIAL_SPOKEN: Record<
     noteEn: '«в» devoices before «с» → «ф», and «г» sounds like «в» → [фсиво́].',
     noteRu: '«в» оглушается перед «с» в [ф], а «г» звучит как [в] → [фсиво́].',
     noteZh: '«в» 在清辅音 «с» 前清化为 [ф]，«г» 读作 [в] → [фсиво́]。',
+  },
+  своего: {
+    spoken: 'сваиво́',
+    tag: 'Аканье + -его',
+    tagZh: '弱化元音 + 词尾 -его',
+    noteEn: 'Unstressed «о/е» reduce and «г» sounds like «в» → [сваиво́].',
+    noteRu: 'Безударные гласные редуцируются, а «г» звучит как [в] → [сваиво́].',
+    noteZh: '非重读元音弱化，词尾 «г» 读作 [в] → [сваиво́]。',
+  },
+  моего: {
+    spoken: 'маиво́',
+    tag: 'Аканье + -его',
+    tagZh: '弱化元音 + 词尾 -его',
+    noteEn: 'Unstressed «о/е» reduce and «г» sounds like «в» → [маиво́].',
+    noteRu: 'Безударные гласные редуцируются, а «г» звучит как [в] → [маиво́].',
+    noteZh: '非重读元音弱化，词尾 «г» 读作 [в] → [маиво́]。',
+  },
+  твоего: {
+    spoken: 'тваиво́',
+    tag: 'Аканье + -его',
+    tagZh: '弱化元音 + 词尾 -его',
+    noteEn: 'Unstressed «о/е» reduce and «г» sounds like «в» → [тваиво́].',
+    noteRu: 'Безударные гласные редуцируются, а «г» звучит как [в] → [тваиво́].',
+    noteZh: '非重读元音弱化，词尾 «г» 读作 [в] → [тваиво́]。',
   },
   здравствуй: {
     spoken: 'здра́ствуй',
@@ -202,16 +283,33 @@ const SPECIAL_SPOKEN: Record<
     noteRu: 'Буква «д» в сочетании «здн» не произносится → [пра́зник].',
     noteZh: '辅音丛 «здн» 中的 «д» 不发音 → [пра́зник]。',
   },
+  пожалуйста: {
+    spoken: 'пажа́луста',
+    tag: 'Живая речь',
+    tagZh: '口语连读',
+    noteEn: 'In fast spoken Russian «й» before «ст» drops smoothly → [пажа́луста].',
+    noteRu: 'В живой речи «й» выпадает, а безударная «о» звучит как [а] → [пажа́луста].',
+    noteZh: '在自然口语中，«й» 脱落且非重读 «о» 弱化为 [а] → [пажа́луста]。',
+  },
 };
 
+interface PhoneticToken {
+  ch: string;
+  stressed: boolean;
+  blockDevoice?: boolean;
+}
+
 /**
- * Computes real spoken Russian pronunciation hints:
- * vowel reduction (аканье/иканье), final consonant devoicing, silent consonant clusters, and -ого/-его → -ово/-ево.
+ * Computes real spoken Russian pronunciation hints for every word:
+ * preserves incoming stress marks, handles vowel reduction (аканье/иканье),
+ * final & soft-sign consonant devoicing, regressive voicing/devoicing,
+ * silent consonant clusters, -тся/-ться, and -ого/-его → -ово/-ево.
  */
 export function analyzeRussianPhonetics(rawWord: string): PhoneticAnalysis {
-  const clean = stripStress(rawWord).trim();
+  const trimmedRaw = rawWord.trim();
+  const clean = stripStress(trimmedRaw);
   const lower = clean.toLowerCase();
-  const stressed = addRussianStress(clean);
+  const stressed = trimmedRaw.includes('\u0301') ? trimmedRaw : addRussianStress(clean);
 
   if (!lower || !/[а-яё]/.test(lower)) {
     return {word: clean, stressed, spoken: clean, rules: []};
@@ -229,18 +327,16 @@ export function analyzeRussianPhonetics(rawWord: string): PhoneticAnalysis {
     };
   }
 
-  // Locate stressed vowel index in clean lowercase word
+  // Locate stressed vowel index in clean lowercase word (preserving any explicit \u0301 from corpus/API)
   let stressedVowelIdx = -1;
-  const yoIdx = lower.indexOf('ё');
-  if (yoIdx >= 0) {
-    stressedVowelIdx = yoIdx;
+  const acutePos = stressed.indexOf('\u0301');
+  if (acutePos > 0) {
+    stressedVowelIdx = stripStress(stressed.slice(0, acutePos)).length - 1;
   } else {
-    const acutePos = stressed.indexOf('\u0301');
-    if (acutePos > 0) {
-      // Map index back to clean lowercase string
-      stressedVowelIdx = stripStress(stressed.slice(0, acutePos)).length - 1;
+    const yoIdx = lower.indexOf('ё');
+    if (yoIdx >= 0) {
+      stressedVowelIdx = yoIdx;
     } else {
-      // Single-vowel word is stressed on its only vowel
       const vowelIdxs: number[] = [];
       for (let i = 0; i < lower.length; i++) {
         if (VOWELS.has(lower[i])) vowelIdxs.push(i);
@@ -249,83 +345,228 @@ export function analyzeRussianPhonetics(rawWord: string): PhoneticAnalysis {
     }
   }
 
-  // Handle adjective/pronoun -ого / -его ending
-  let working = lower;
-  let hasOgoRule = false;
-  if (working.length >= 4 && /(ого|его)$/.test(working) && lower !== 'много' && lower !== 'строго') {
-    working = working.slice(0, -2) + 'во';
-    hasOgoRule = true;
+  // Build indexed character tokens BEFORE cluster reductions so stress flags never shift out of sync
+  let tokens: PhoneticToken[] = Array.from(lower).map((ch, idx) => ({
+    ch,
+    stressed: idx === stressedVowelIdx,
+  }));
+
+  const replacePattern = (pattern: string[], replacement: (slice: PhoneticToken[]) => PhoneticToken[]) => {
+    for (let i = 0; i <= tokens.length - pattern.length; i++) {
+      let match = true;
+      for (let j = 0; j < pattern.length; j++) {
+        if (tokens[i + j].ch !== pattern[j]) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        const rep = replacement(tokens.slice(i, i + pattern.length));
+        tokens.splice(i, pattern.length, ...rep);
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Word-initial чт in что-* (e.g. что-либо, что-то)
+  if (tokens.length >= 3 && tokens[0].ch === 'ч' && tokens[1].ch === 'т' && lower.startsWith('что')) {
+    tokens[0].ch = 'ш';
     rules.push({
-      tag: 'Окончание -ого/-его',
-      tagZh: '词尾 -ого/-его',
-      noteEn: 'Genitive ending «-ого/-его» is pronounced with «в» ([ово]/[ево]).',
-      noteRu: 'Окончание «-ого/-его» в живой речи звучит через [в] → [-ово/-ево].',
-      noteZh: '属格词尾 «-ого/-его» 在口语中按 [в] 发音 → [-ово/-ево]。',
+      tag: 'Чтение «чт» → [шт]',
+      tagZh: '«чт» 读作 [шт]',
+      noteEn: '«чт» at the start of «что-» words sounds like «шт».',
+      noteRu: 'Сочетание «чт» в словах с корнем «что» звучит как [шт].',
+      noteZh: '在以 «что» 开头的词中，«чт» 读作 [шт]。',
     });
   }
 
-  // Silent clusters (стн, здн, рдц, лнц)
-  if (/стн/.test(working)) {
-    working = working.replace(/стн/g, 'сн');
+  // Genitive / accusative adjective & pronoun ending -ого / -его → -ово / -ево
+  if (tokens.length >= 4 && !OGO_ADVERB_EXCEPTIONS.has(lower)) {
+    const n = tokens.length;
+    const tail3 = tokens[n - 3].ch + tokens[n - 2].ch + tokens[n - 1].ch;
+    if (tail3 === 'ого' || tail3 === 'его') {
+      tokens[n - 2] = {ch: 'в', stressed: false, blockDevoice: true};
+      rules.push({
+        tag: 'Окончание -ого/-его',
+        tagZh: '词尾 -ого/-его',
+        noteEn: 'Genitive ending «-ого/-его» is pronounced with «в» ([ово]/[ево]).',
+        noteRu: 'Окончание «-ого/-его» в живой речи звучит через [в] → [-ово/-ево].',
+        noteZh: '属格词尾 «-ого/-его» 在口语中按 [в] 发音 → [-ово/-ево]。',
+      });
+    }
+  }
+
+  // Reflexive verb endings -ться / -тся → -ца
+  if (tokens.length >= 4) {
+    const n = tokens.length;
+    if (
+      n >= 5 &&
+      tokens[n - 4].ch === 'т' &&
+      tokens[n - 3].ch === 'ь' &&
+      tokens[n - 2].ch === 'с' &&
+      tokens[n - 1].ch === 'я'
+    ) {
+      tokens.splice(n - 4, 4, {ch: 'ц', stressed: false}, {ch: 'а', stressed: tokens[n - 1].stressed});
+      rules.push({
+        tag: '-ться → [ца]',
+        tagZh: '词尾 -ться → [ца]',
+        noteEn: 'Verb ending «-ться» blends smoothly into [ца].',
+        noteRu: 'Глагольное окончание «-ться» произносится слитно как [ца].',
+        noteZh: '动词词尾 «-ться» 在口语中连读为 [ца]。',
+      });
+    } else if (tokens[n - 3].ch === 'т' && tokens[n - 2].ch === 'с' && tokens[n - 1].ch === 'я') {
+      tokens.splice(n - 3, 3, {ch: 'ц', stressed: false}, {ch: 'а', stressed: tokens[n - 1].stressed});
+      rules.push({
+        tag: '-тся → [ца]',
+        tagZh: '词尾 -тся → [ца]',
+        noteEn: 'Verb ending «-тся» blends smoothly into [ца].',
+        noteRu: 'Глагольное окончание «-тся» произносится слитно как [ца].',
+        noteZh: '动词词尾 «-тся» 在口语中连读为 [ца]。',
+      });
+    }
+  }
+
+  // Silent consonant clusters (preserving all token stress flags!)
+  let silentTApplied = false;
+  while (replacePattern(['с', 'т', 'н'], (s) => [s[0], s[2]])) silentTApplied = true;
+  if (replacePattern(['с', 'т', 'л', 'и'], (s) => [s[0], s[2], s[3]])) silentTApplied = true;
+  if (silentTApplied) {
     rules.push({
       tag: 'Непроизносимая «т»',
       tagZh: '不发音字母 «т»',
-      noteEn: 'In «стн», «т» drops out smoothly → «сн».',
-      noteRu: 'В сочетании «стн» буква «т» не произносится → [сн].',
-      noteZh: '在字母组合 «стн» 中 «т» 脱落不发音 → [сн]。',
-    });
-  }
-  if (/здн/.test(working)) {
-    working = working.replace(/здн/g, 'зн');
-    rules.push({
-      tag: 'Непроизносимая «д»',
-      tagZh: '不发音字母 «д»',
-      noteEn: 'In «здн», «д» is silent → «зн».',
-      noteRu: 'В сочетании «здн» буква «д» выпадает → [зн].',
-      noteZh: '在字母组合 «здн» 中 «д» 脱落不发音 → [зн]。',
+      noteEn: 'In «стн»/«стли», «т» drops out smoothly in speech.',
+      noteRu: 'В сочетаниях «стн» и «стли» буква «т» не произносится.',
+      noteZh: '在 «стн»/«стли» 辅音丛中 «т» 脱落不发音。',
     });
   }
 
-  // Build spoken transcription char-by-char
+  let silentDApplied = false;
+  while (replacePattern(['з', 'д', 'н'], (s) => [s[0], s[2]])) silentDApplied = true;
+  while (replacePattern(['р', 'д', 'ц'], (s) => [s[0], s[2]])) silentDApplied = true;
+  if (silentDApplied) {
+    rules.push({
+      tag: 'Непроизносимая «д»',
+      tagZh: '不发音字母 «д»',
+      noteEn: 'In «здн»/«рдц», «д» is silent → [зн]/[рц].',
+      noteRu: 'В сочетаниях «здн» и «рдц» буква «д» выпадает → [зн]/[рц].',
+      noteZh: '在 «здн»/«рдц» 中 «д» 脱落不发音 → [зн]/[рц]。',
+    });
+  }
+
+  while (replacePattern(['л', 'н', 'ц'], (s) => [s[1], s[2]])) {
+    rules.push({
+      tag: 'Непроизносимая «л»',
+      tagZh: '不发音字母 «л»',
+      noteEn: 'In «лнц», «л» is silent → [нц].',
+      noteRu: 'В сочетании «лнц» буква «л» не произносится → [нц].',
+      noteZh: '在 «лнц» 中 «л» 不发音 → [нц]。',
+    });
+  }
+
+  while (replacePattern(['в', 'с', 'т', 'в'], (s) => [s[1], s[2], s[3]])) {
+    rules.push({
+      tag: 'Непроизносимая «в»',
+      tagZh: '不发音字母 «в»',
+      noteEn: 'In «вств», the first «в» drops out → [ств].',
+      noteRu: 'В сочетании «вств» первая «в» не произносится → [ств].',
+      noteZh: '在 «вств» 中第一个 «в» 脱落不发音 → [ств]。',
+    });
+  }
+
+  // Consonant assimilations: сч/зч/жч/шч → щ, гк/гч → хк/хч, lexical чн → шн
+  let shchAssimilated = false;
+  for (const first of ['с', 'з', 'ж', 'ш']) {
+    while (replacePattern([first, 'ч'], () => [{ch: 'щ', stressed: false}])) {
+      shchAssimilated = true;
+    }
+  }
+  if (shchAssimilated) {
+    rules.push({
+      tag: 'Слияние в [щ]',
+      tagZh: '音变 [щ]',
+      noteEn: 'Clusters like «сч/зч» merge smoothly into a single «щ».',
+      noteRu: 'Сочетания «сч/зч/жч» в потоке речи сливаются в звук [щ].',
+      noteZh: '辅音组 «сч/зч/жч» 在口语中连读为 [щ]。',
+    });
+  }
+
+  while (replacePattern(['г', 'к'], (s) => [{ch: 'х', stressed: false}, s[1]])) {
+    rules.push({
+      tag: 'Смягчение «гк» → [хк]',
+      tagZh: '«гк» → [хк]',
+      noteEn: '«г» softens into «х» before «к» (e.g. лёгкий → [лёхкий]).',
+      noteRu: 'Перед «к» буква «г» читается как мягкое [х] → [хк].',
+      noteZh: '«г» 在 «к» 前弱化为摩擦音 [х] → [хк]。',
+    });
+  }
+  while (replacePattern(['г', 'ч'], (s) => [{ch: 'х', stressed: false}, s[1]])) {
+    rules.push({
+      tag: '«гч» → [хч]',
+      tagZh: '«гч» → [хч]',
+      noteEn: '«г» softens into «х» before «ч» (e.g. ле́гче → [ле́хче]).',
+      noteRu: 'Перед «ч» буква «г» звучит как [х] → [хч].',
+      noteZh: '«г» 在 «ч» 前读作 [х] → [хч]。',
+    });
+  }
+  if (CHN_AS_SHN_WORDS.has(lower)) {
+    if (replacePattern(['ч', 'н'], (s) => [{ch: 'ш', stressed: false}, s[1]])) {
+      rules.push({
+        tag: '«чн» → [шн]',
+        tagZh: '«чн» 读作 [шн]',
+        noteEn: 'In this classic word, «чн» is pronounced «шн».',
+        noteRu: 'В этом слове по орфоэпической норме «чн» звучит как [шн].',
+        noteZh: '在这个常用词中，«чн» 按习惯读作 [шн]。',
+      });
+    }
+  }
+
+  // Build spoken transcription token-by-token
+  const hasKnownStress = tokens.some((t) => t.stressed);
   const out: string[] = [];
   let hadAkaniye = false;
   let hadIkaniye = false;
   let hadDevoicing = false;
+  let hadVoicing = false;
 
-  for (let i = 0; i < working.length; i++) {
-    const ch = working[i];
-    const next = working[i + 1] ?? '';
-    const isStressed = i === stressedVowelIdx;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const ch = tok.ch;
+    const next = tokens[i + 1]?.ch ?? '';
+    const isStressed = tok.stressed;
 
-    // Final consonant devoicing (e.g. хлеб → хлеп, свет, род → рот, друг → друк)
-    if (i === working.length - 1 && VOICED_TO_VOICELESS[ch]) {
+    // Final consonant devoicing, including before final 'ь' (любовь → любофь, заповедь → запавить)
+    const isFinalConsonant = i === tokens.length - 1 || (i === tokens.length - 2 && next === 'ь');
+    if (isFinalConsonant && VOICED_TO_VOICELESS[ch] && !tok.blockDevoice) {
       out.push(VOICED_TO_VOICELESS[ch]);
       hadDevoicing = true;
       continue;
     }
 
-    // Regressive devoicing before voiceless consonant (e.g. в + с/т/к/п/ш/х)
-    if (
-      VOICED_TO_VOICELESS[ch] &&
-      next &&
-      'пфктшсхцчщ'.includes(next) &&
-      !(hasOgoRule && i === working.length - 2)
-    ) {
+    // Regressive devoicing before voiceless consonant (skipping 'в' in -ого/-его)
+    if (VOICED_TO_VOICELESS[ch] && next && VOICELESS_CONSONANTS.has(next) && !tok.blockDevoice) {
       out.push(VOICED_TO_VOICELESS[ch]);
       hadDevoicing = true;
       continue;
     }
 
-    // Vowel reduction (аканье: unstressed о → а; иканье: unstressed е/я → и)
-    if (ch === 'о' && stressedVowelIdx >= 0 && !isStressed) {
+    // Regressive voicing before true voiced obstruents (б, д, г, ж, з; never before в!)
+    if (VOICELESS_TO_VOICED[ch] && next && VOICED_OBSTRUENTS_TRIGGER.has(next)) {
+      out.push(VOICELESS_TO_VOICED[ch]);
+      hadVoicing = true;
+      continue;
+    }
+
+    // Vowel reduction (аканье: unstressed о → а; иканье: unstressed е/я → и or ы/э after ж/ш/ц)
+    if (ch === 'о' && hasKnownStress && !isStressed) {
       out.push('а');
       hadAkaniye = true;
       continue;
     }
-    if ((ch === 'е' || ch === 'я') && stressedVowelIdx >= 0 && !isStressed) {
-      const prev = working[i - 1] ?? '';
+    if ((ch === 'е' || ch === 'я') && hasKnownStress && !isStressed) {
+      const prev = tokens[i - 1]?.ch ?? '';
       if (ALWAYS_HARD.has(prev)) {
-        out.push('ы');
+        out.push(i === tokens.length - 1 ? 'э' : 'ы');
       } else {
         out.push('и');
       }
@@ -375,6 +616,15 @@ export function analyzeRussianPhonetics(rawWord: string): PhoneticAnalysis {
       noteEn: 'Voiced consonants (б/в/г/д/ж/з) become voiceless (п/ф/к/т/ш/с) at word ends or before voiceless sounds.',
       noteRu: 'Звонкая согласная в конце слова или перед глухой оглушается (б→п, д→т, в→ф).',
       noteZh: '浊辅音 (б/в/г/д/ж/з) 在词尾或清辅音前清化为 (п/ф/к/т/ш/с)。',
+    });
+  }
+  if (hadVoicing) {
+    rules.push({
+      tag: 'Озвончение согласной',
+      tagZh: '辅音浊化',
+      noteEn: 'Voiceless consonants become voiced right before voiced consonants (б/д/г/ж/з).',
+      noteRu: 'Глухая согласная перед звонкой (б/д/г/ж/з) озвончается (например, с→з, т→д).',
+      noteZh: '清辅音在浊辅音 (б/д/г/ж/з) 前同化为浊辅音（如 с→з、т→д）。',
     });
   }
 

@@ -28,6 +28,7 @@ import {
   Play,
   Repeat,
   Rows2,
+  Search,
   Share2,
   SkipBack,
   SkipForward,
@@ -72,6 +73,7 @@ import {
 } from '../../utils/russianPhonetics';
 import {detectTextDirection, parseBollsVerseHtml} from '../../utils/htmlParser';
 import {
+  computeVerseRangeSelection,
   formatMultiLangVerseCopy,
   formatMultiLangVerseCopyHtml,
   formatMultipleVersesCopy,
@@ -184,6 +186,8 @@ export const ParallelBibleView: React.FC = () => {
   const [navigatorInitialStep, setNavigatorInitialStep] = useState<NavigatorStep>('book');
   const [selectMode, setSelectMode] = useState(false);
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
+  const [rangeFrom, setRangeFrom] = useState('');
+  const [rangeTo, setRangeTo] = useState('');
   const lastToggledVerseRef = useRef<number | null>(null);
 
   const [showTypography, setShowTypography] = useState(false);
@@ -491,6 +495,8 @@ export const ParallelBibleView: React.FC = () => {
     setSpeakingSlow(false);
     setLoading(true);
     setSelectedVerses([]);
+    setRangeFrom('');
+    setRangeTo('');
     setSelectMode(false);
     lastToggledVerseRef.current = null;
     setSecondaryRuMap({});
@@ -891,6 +897,16 @@ export const ParallelBibleView: React.FC = () => {
     const max = Math.max(...selectedVerses);
     const filled = verses.filter((v) => v.verse >= min && v.verse <= max).map((v) => v.verse);
     setSelectedVerses(filled);
+    setRangeFrom(String(min));
+    setRangeTo(String(max));
+  };
+
+  const handleRangeChange = (nextFrom: string, nextTo: string) => {
+    setRangeFrom(nextFrom);
+    setRangeTo(nextTo);
+    const available = verses.map((v) => v.verse);
+    const nextSel = computeVerseRangeSelection(nextFrom, nextTo, available);
+    setSelectedVerses(nextSel);
   };
 
   const handleCopyMultipleSelectedVerses = async () => {
@@ -1128,8 +1144,8 @@ export const ParallelBibleView: React.FC = () => {
       /* Reader Header & Navigation Controls */
       <section className="surface-card p-3.5 sm:p-5 space-y-3">
         <div className="space-y-2.5">
-          {/* Interactive Book · Chapter · Verse Navigator */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          {/* Interactive Book · Chapter · Verse Navigator + Top-Right Search */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -1137,7 +1153,7 @@ export const ParallelBibleView: React.FC = () => {
                 setNavigatorInitialStep('book');
                 setNavigatorOpen(true);
               }}
-              className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 px-3 h-10 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] hover:border-[#2D6A4F] text-sm font-semibold transition cursor-pointer min-w-0"
+              className="order-1 flex-1 sm:flex-initial sm:w-auto flex items-center justify-between sm:justify-start gap-2 px-3 h-10 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] hover:border-[#2D6A4F] text-sm font-semibold transition cursor-pointer min-w-0"
               aria-label={pickL(lang, 'Choose Book', 'Выбрать книгу', '选择书卷')}
             >
               <span className="inline-flex items-center gap-2 min-w-0">
@@ -1153,7 +1169,20 @@ export const ParallelBibleView: React.FC = () => {
               </span>
             </button>
 
-            <div className="flex items-center justify-between sm:justify-start gap-1.5 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                window.dispatchEvent(new CustomEvent('slovo:open-quick-jump'));
+              }}
+              title={t('nav.quickJump')}
+              aria-label={t('nav.quickJump')}
+              className="order-2 sm:order-3 sm:ml-auto w-10 h-10 shrink-0 flex items-center justify-center rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#F7F1E4] dark:bg-[#151C18] hover:border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93] transition cursor-pointer"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            <div className="order-3 sm:order-2 flex items-center justify-between sm:justify-start gap-1.5 w-full sm:w-auto">
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -1362,6 +1391,8 @@ export const ParallelBibleView: React.FC = () => {
                 if (selectMode) {
                   setSelectMode(false);
                   setSelectedVerses([]);
+                  setRangeFrom('');
+                  setRangeTo('');
                 } else {
                   setSelectMode(true);
                 }
@@ -3047,90 +3078,134 @@ export const ParallelBibleView: React.FC = () => {
       )}
 
       {/* Floating Multi-Verse Selection & Batch Copy Bar */}
-      {(selectMode || selectedVerses.length > 0) && (
-        <div
-          role="region"
-          aria-label={pickL(lang, 'Batch verse copy bar', 'Панель копирования стихов', '批量复制经文栏')}
-          className={`fixed ${
-            chapterPlayerOpen ? 'bottom-36 lg:bottom-24' : 'bottom-16 lg:bottom-5'
-          } left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-2xl rounded-2xl border border-[#2D6A4F]/50 bg-[#FFFDF8]/95 dark:bg-[#17211C]/95 backdrop-blur-md shadow-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5`}
-        >
-          <div className="min-w-0 flex items-center gap-2">
-            <span className="inline-flex items-center justify-center min-w-[26px] h-6 px-2 rounded-lg bg-[#2D6A4F] text-white text-xs font-mono font-bold tabular-nums">
-              {selectedVerses.length}
-            </span>
-            <div className="text-xs font-semibold text-[#222B24] dark:text-[#F4EFE6] truncate">
-              {selectedVerses.length === 0
-                ? pickL(lang, 'Tap verse numbers to select', 'Нажмите на номера стихов', '点击节号选择经文')
-                : (() => {
-                    const minV = Math.min(...selectedVerses);
-                    const maxV = Math.max(...selectedVerses);
-                    const bName = lang === 'zh' ? currentBook.nameZh : isRuUi ? currentBook.nameRu : currentBook.nameEn;
-                    return minV === maxV ? `${bName} ${chapter}:${minV}` : `${bName} ${chapter}:${minV}–${maxV}`;
-                  })()}
-            </div>
-          </div>
+      {(selectMode || selectedVerses.length > 0) && (() => {
+        const maxChapterVerse = verses.length > 0 ? verses[verses.length - 1].verse : 1;
+        return (
+          <div
+            role="region"
+            aria-label={pickL(lang, 'Batch verse copy bar', 'Панель копирования стихов', '批量复制经文栏')}
+            className={`fixed ${
+              chapterPlayerOpen ? 'bottom-36 lg:bottom-24' : 'bottom-16 lg:bottom-5'
+            } left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-2xl rounded-2xl border border-[#2D6A4F]/50 bg-[#FFFDF8]/95 dark:bg-[#17211C]/95 backdrop-blur-md shadow-xl px-3.5 py-3 flex flex-col gap-2.5`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex items-center gap-2">
+                <span className="inline-flex items-center justify-center min-w-[26px] h-6 px-2 rounded-lg bg-[#2D6A4F] text-white text-xs font-mono font-bold tabular-nums">
+                  {selectedVerses.length}
+                </span>
+                <div className="text-xs font-semibold text-[#222B24] dark:text-[#F4EFE6] truncate">
+                  {selectedVerses.length === 0
+                    ? pickL(lang, 'Enter range or tap verses', 'Укажите диапазон или нажмите стихи', '输入节范围或点击节号')
+                    : (() => {
+                        const minV = Math.min(...selectedVerses);
+                        const maxV = Math.max(...selectedVerses);
+                        const bName = lang === 'zh' ? currentBook.nameZh : isRuUi ? currentBook.nameRu : currentBook.nameEn;
+                        return minV === maxV ? `${bName} ${chapter}:${minV}` : `${bName} ${chapter}:${minV}–${maxV}`;
+                      })()}
+                </div>
+              </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {selectedVerses.length >= 2 &&
-              Math.max(...selectedVerses) - Math.min(...selectedVerses) + 1 > selectedVerses.length && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  setSelectedVerses([]);
+                  setRangeFrom('');
+                  setRangeTo('');
+                  setSelectMode(false);
+                }}
+                className="p-1.5 rounded-xl text-[#6B766C] hover:text-rose-600 hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer shrink-0"
+                aria-label={pickL(lang, 'Clear selection', 'Сбросить выбор', '取消选择')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Quick Numeric Range Inputs (e.g. From 1 to 15) */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-[#6B766C] dark:text-[#98A69C] shrink-0">
+                  {pickL(lang, 'Verses', 'Стихи', '节范围')}
+                </span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={maxChapterVerse}
+                  value={rangeFrom}
+                  onChange={(e) => handleRangeChange(e.target.value, rangeTo)}
+                  placeholder="1"
+                  aria-label={pickL(lang, 'From verse', 'От стиха', '起始节')}
+                  className="w-14 h-8 px-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#121815] text-xs font-mono font-bold text-center tabular-nums focus:outline-none focus:border-[#2D6A4F]"
+                />
+                <span className="text-xs text-[#6B766C] dark:text-[#98A69C] select-none">–</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={maxChapterVerse}
+                  value={rangeTo}
+                  onChange={(e) => handleRangeChange(rangeFrom, e.target.value)}
+                  placeholder={String(Math.min(15, maxChapterVerse))}
+                  aria-label={pickL(lang, 'To verse', 'До стиха', '结束节')}
+                  className="w-14 h-8 px-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#121815] text-xs font-mono font-bold text-center tabular-nums focus:outline-none focus:border-[#2D6A4F]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+                {selectedVerses.length >= 2 &&
+                  Math.max(...selectedVerses) - Math.min(...selectedVerses) + 1 > selectedVerses.length && (
+                    <button
+                      type="button"
+                      onClick={fillSelectedRange}
+                      className="btn-secondary text-xs py-1.5 px-2.5"
+                    >
+                      {pickL(
+                        lang,
+                        `${Math.min(...selectedVerses)}–${Math.max(...selectedVerses)}`,
+                        `${Math.min(...selectedVerses)}–${Math.max(...selectedVerses)}`,
+                        `${Math.min(...selectedVerses)}–${Math.max(...selectedVerses)}`
+                      )}
+                    </button>
+                  )}
+
                 <button
                   type="button"
-                  onClick={fillSelectedRange}
+                  onClick={() => {
+                    playTapSound();
+                    const all = verses.map((v) => v.verse);
+                    setSelectedVerses(all);
+                    if (all.length > 0) {
+                      setRangeFrom(String(all[0]));
+                      setRangeTo(String(all[all.length - 1]));
+                    }
+                  }}
                   className="btn-secondary text-xs py-1.5 px-2.5"
                 >
-                  {pickL(
-                    lang,
-                    `Range ${Math.min(...selectedVerses)}–${Math.max(...selectedVerses)}`,
-                    `Диапазон ${Math.min(...selectedVerses)}–${Math.max(...selectedVerses)}`,
-                    `连选 ${Math.min(...selectedVerses)}–${Math.max(...selectedVerses)}`
-                  )}
+                  {pickL(lang, 'All', 'Все', '全选')}
                 </button>
-              )}
 
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setSelectedVerses(verses.map((v) => v.verse));
-              }}
-              className="btn-secondary text-xs py-1.5 px-2.5"
-            >
-              {pickL(lang, 'All', 'Все', '全选')}
-            </button>
-
-            <button
-              type="button"
-              disabled={selectedVerses.length === 0}
-              onClick={handleCopyMultipleSelectedVerses}
-              className="btn-primary text-xs py-1.5 px-3.5 disabled:opacity-45"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>
-                {pickL(
-                  lang,
-                  `Copy (${selectedVerses.length})`,
-                  `Копировать (${selectedVerses.length})`,
-                  `复制 (${selectedVerses.length})`
-                )}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTapSound();
-                setSelectedVerses([]);
-                setSelectMode(false);
-              }}
-              className="p-1.5 rounded-xl text-[#6B766C] hover:text-rose-600 hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] cursor-pointer"
-              aria-label={pickL(lang, 'Clear selection', 'Сбросить выбор', '取消选择')}
-            >
-              <X className="w-4 h-4" />
-            </button>
+                <button
+                  type="button"
+                  disabled={selectedVerses.length === 0}
+                  onClick={handleCopyMultipleSelectedVerses}
+                  className="btn-primary text-xs py-1.5 px-3.5 disabled:opacity-45"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>
+                    {pickL(
+                      lang,
+                      `Copy (${selectedVerses.length})`,
+                      `Копировать (${selectedVerses.length})`,
+                      `复制 (${selectedVerses.length})`
+                    )}
+                  </span>
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       <BibleNavigatorModal
         open={navigatorOpen}

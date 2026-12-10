@@ -168,6 +168,37 @@ export function formatVerseNumberRanges(nums: number[]): string {
   return ranges.join(', ');
 }
 
+/**
+ * Computes sorted verse numbers matching user-typed numeric range inputs [from..to]
+ * clamped to the available verses in the current chapter.
+ */
+export function computeVerseRangeSelection(
+  fromInput: string | number,
+  toInput: string | number,
+  availableVerses: number[]
+): number[] {
+  if (availableVerses.length === 0) return [];
+  const rawFrom = String(fromInput ?? '').trim();
+  const rawTo = String(toInput ?? '').trim();
+  const parsedFrom = rawFrom ? parseInt(rawFrom, 10) : NaN;
+  const parsedTo = rawTo ? parseInt(rawTo, 10) : NaN;
+  const hasFrom = Number.isFinite(parsedFrom) && parsedFrom > 0;
+  const hasTo = Number.isFinite(parsedTo) && parsedTo > 0;
+
+  if (!hasFrom && !hasTo) return [];
+
+  const minAvail = availableVerses[0];
+  const maxAvail = availableVerses[availableVerses.length - 1];
+  const clamp = (n: number) => Math.max(minAvail, Math.min(maxAvail, n));
+
+  const startRaw = hasFrom ? clamp(parsedFrom) : minAvail;
+  const endRaw = hasTo ? clamp(parsedTo) : startRaw;
+  const lo = Math.min(startRaw, endRaw);
+  const hi = Math.max(startRaw, endRaw);
+
+  return availableVerses.filter((v) => v >= lo && v <= hi);
+}
+
 function formatChapterVerseRangeRef(
   book: number,
   chapter: number,
@@ -249,7 +280,7 @@ export function formatMultipleVersesCopy(params: {
         chapterGroups.push(group);
       }
       group.verseNums.push(v.verse);
-      group.texts.push(clean);
+      group.texts.push(`${v.verse}. ${clean}`);
 
       if (includeChinesePinyin && isZh) {
         const pyStr = getVersePinyinString(code, v.book, v.chapter, v.verse);
@@ -331,16 +362,18 @@ export function formatMultipleVersesCopyHtml(params: {
 
       if (includeChinesePinyin && isZh) {
         const pyStr = getVersePinyinString(code, v.book, v.chapter, v.verse);
-        group.htmlSegments.push(pyStr ? buildChineseRubyHtml(clean, pyStr) : esc(clean));
+        group.htmlSegments.push(
+          `<strong>${v.verse}.</strong> ${pyStr ? buildChineseRubyHtml(clean, pyStr) : esc(clean)}`
+        );
       } else {
-        group.htmlSegments.push(esc(clean));
+        group.htmlSegments.push(`<strong>${v.verse}.</strong> ${esc(clean)}`);
       }
     }
 
     const groupHtml = chapterGroups
       .map((g) => {
         const ref = formatChapterVerseRangeRef(g.book, g.chapter, g.verseNums, langKey);
-        return `<p><strong>${esc(ref)}</strong> — ${g.htmlSegments.join(isZh ? '' : ' ')}</p>`;
+        return `<p><strong>${esc(ref)}</strong> — ${g.htmlSegments.join(' ')}</p>`;
       })
       .join('');
     if (groupHtml) blocks.push(groupHtml);

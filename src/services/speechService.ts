@@ -18,8 +18,6 @@ export function setAudioPlayedListener(fn: (() => void) | null): void {
 export type SpeechIssueReason = 'muted' | 'no-voice' | 'playback-blocked';
 let speechIssueListener: ((reason: SpeechIssueReason) => void) | null = null;
 let lastIssueNotifiedAt = 0;
-let lastSpokenClean = '';
-let lastSpokenAt = 0;
 
 export function setSpeechIssueListener(fn: ((reason: SpeechIssueReason) => void) | null): void {
   speechIssueListener = fn;
@@ -37,15 +35,21 @@ const isMobileTouchDevice = (): boolean => {
   if (typeof window === 'undefined') return false;
   return Boolean(
     window.matchMedia?.('(pointer: coarse)')?.matches ||
-      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+      /iPhone|iPad|iPod|Android|HarmonyOS|HMSCore|HUAWEI|HONOR|ArkWeb/i.test(navigator.userAgent)
   );
+};
+
+// Huawei / Honor / HarmonyOS / China-ROM Android devices frequently lack Google TTS Russian voices
+const isHuaweiOrHarmonyOS = (): boolean => {
+  if (typeof navigator === 'undefined') return false;
+  return /huawei|honor|harmonyos|hmscore|arkweb|hmos|ohos|hisilicon/i.test(navigator.userAgent);
 };
 
 // Safari / WebKit detection for speechSynthesis & MediaRecorder quirks
 const isWebKitSafari = (): boolean => {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent;
-  return /AppleWebKit/i.test(ua) && !/Chrome|CriOS|Android|Edg/i.test(ua);
+  return /AppleWebKit/i.test(ua) && !/Chrome|CriOS|Android|Edg|HarmonyOS/i.test(ua);
 };
 
 // Module reference prevents Safari/WebKit GC bug from dropping onend callbacks
@@ -54,9 +58,22 @@ let activeFallbackTimer: number | null = null;
 let activeWatchdogTimer: number | null = null;
 let activeStartProbeTimer: number | null = null;
 let activeSpeakToken = 0;
+let sharedAudioEl: HTMLAudioElement | null = null;
+let preferServerTts = false;
+let voicesHavePopulated = false;
 // Self-calibrating ms/char pace (default 76ms matches natural Russian TTS cadence without outrunning audio)
 let adaptiveMsPerChar = 76;
 const SPEECH_ONSET_LATENCY_MS = 105;
+
+function getSharedAudioEl(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!sharedAudioEl) {
+    sharedAudioEl = new Audio();
+    sharedAudioEl.preload = 'auto';
+    (sharedAudioEl as HTMLAudioElement & {playsInline?: boolean}).playsInline = true;
+  }
+  return sharedAudioEl;
+}
 
 function clearPlaybackTimers() {
   if (activeFallbackTimer !== null) {
@@ -76,6 +93,17 @@ function clearPlaybackTimers() {
 export function stopSpeech() {
   activeSpeakToken += 1;
   clearPlaybackTimers();
+  if (sharedAudioEl) {
+    sharedAudioEl.onplaying = null;
+    sharedAudioEl.onended = null;
+    sharedAudioEl.onerror = null;
+    try {
+      if (!sharedAudioEl.paused) sharedAudioEl.pause();
+      sharedAudioEl.currentTime = 0;
+    } catch {
+      // Ignore audio reset error
+    }
+  }
   if (activeUtterance) {
     activeUtterance.onstart = null;
     activeUtterance.onboundary = null;
@@ -95,7 +123,10 @@ let cachedVoices: SpeechSynthesisVoice[] = [];
 function refreshCachedVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
   const all = window.speechSynthesis.getVoices();
-  if (all.length > 0) cachedVoices = all;
+  if (all.length > 0) {
+    cachedVoices = all;
+    voicesHavePopulated = true;
+  }
   return cachedVoices.length > 0 ? cachedVoices : all;
 }
 
@@ -108,11 +139,103 @@ export function getRussianVoices(): SpeechSynthesisVoice[] {
   return refreshCachedVoices().filter((v) => v.lang.toLowerCase().startsWith('ru'));
 }
 
-function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, token: number) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+function shouldPreferServerTts(opts?: TtsSpeakOptions): boolean {
+  if (typeof window === 'undefined') return true;
+  if (!('speechSynthesis' in window)) return true;
+  if (preferServerTts) return true;
+  const ruVoices = getRussianVoices();
+  if (opts?.voiceName && cachedVoices.some((v) => v.name === opts.voiceName)) {
+    return false;
+  }
+  // Huawei HarmonyOS / Honor devices without explicit Russian voice need MP3 TTS immediately
+  if (isHuaweiOrHarmonyOS() && ruVoices.length === 0) {
+    return true;
+  }
+  // Once device voice list is known and contains zero Russian voices, use MP3 TTS directly
+  if (voicesHavePopulated && ruVoices.length === 0) {
+    return true;
+  }
+  return false;
+}
+
+function speakWithServerTts(clean: string, opts: TtsSpeakOptions | undefined, token: number): boolean {
+  const audio = getSharedAudioEl();
+  if (!audio) {
     emitSpeechIssue('playback-blocked');
     opts?.onWordIndex?.(-1);
     opts?.onEnd?.();
+    return false;
+  }
+
+  const words = clean.split(/\s+/).filter(Boolean);
+  const endFractions = computeKaraokeWordEndFractions(words);
+  const rate = opts?.slow ? 0.72 : Math.max(0.6, Math.min(1.5, opts?.rate ?? 0.96));
+  const src = `/api/tts?q=${encodeURIComponent(clean)}`;
+
+  let started = false;
+  let finished = false;
+
+  const finish = (errored = false) => {
+    if (finished || token !== activeSpeakToken) return;
+    finished = true;
+    clearPlaybackTimers();
+    audio.onplaying = null;
+    audio.onended = null;
+    audio.onerror = null;
+    if (errored) emitSpeechIssue('playback-blocked');
+    opts?.onWordIndex?.(-1);
+    opts?.onEnd?.();
+  };
+
+  audio.src = src;
+  audio.playbackRate = rate;
+  if ('preservesPitch' in audio) {
+    (audio as HTMLAudioElement & {preservesPitch: boolean}).preservesPitch = true;
+  }
+
+  audio.onplaying = () => {
+    if (token !== activeSpeakToken) return;
+    if (!started) {
+      started = true;
+      opts?.onStart?.();
+      if (words.length > 0) opts?.onWordIndex?.(0);
+    }
+    if (opts?.onWordIndex && words.length > 1) {
+      let lastIdx = 0;
+      const lettersLen = Math.max(3, clean.replace(/[^а-яА-ЯёЁa-zA-Z0-9]/g, '').length);
+      const fallbackEstSec = Math.max(0.75, (lettersLen * adaptiveMsPerChar) / (1000 * rate));
+      if (activeFallbackTimer !== null) window.clearInterval(activeFallbackTimer);
+      activeFallbackTimer = window.setInterval(() => {
+        if (token !== activeSpeakToken || audio.paused) return;
+        const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : fallbackEstSec;
+        const progress = Math.min(0.995, Math.max(0, audio.currentTime / dur));
+        const idx = getActiveKaraokeWordIndex(progress, endFractions);
+        if (idx !== lastIdx) {
+          lastIdx = idx;
+          opts.onWordIndex?.(idx);
+        }
+      }, 40);
+    }
+  };
+
+  audio.onended = () => finish(false);
+  audio.onerror = () => finish(true);
+
+  const estMaxMs = Math.max(6000, Math.round((clean.length * 140) / rate) + 6000);
+  activeWatchdogTimer = window.setTimeout(() => finish(false), estMaxMs);
+
+  const playPromise = audio.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch(() => {
+      finish(true);
+    });
+  }
+  return true;
+}
+
+function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, token: number) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    speakWithServerTts(stripStress(text).trim(), opts, token);
     return;
   }
 
@@ -120,7 +243,7 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
   const wasSpeaking = synth.speaking || synth.pending;
   if (wasSpeaking) synth.cancel();
 
-  const clean = stripStress(text);
+  const clean = stripStress(text).trim();
   const words = clean.split(/\s+/).filter(Boolean);
   const wordStarts: number[] = [];
   const regex = /\S+/g;
@@ -138,7 +261,7 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
     const rate = opts?.slow ? 0.68 : (opts?.rate ?? 0.92);
     utterance.rate = Math.max(0.5, Math.min(1.5, rate));
 
-    const voices = synth.getVoices();
+    const voices = refreshCachedVoices();
     const preferred =
       (opts?.voiceName && voices.find((v) => v.name === opts.voiceName)) ||
       voices.find((v) => v.lang.toLowerCase().startsWith('ru') && /google/i.test(v.name)) ||
@@ -146,30 +269,41 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
       voices.find((v) => v.lang.toLowerCase().startsWith('ru'));
     if (preferred) {
       utterance.voice = preferred;
-    } else if (voices.length > 0 && isMobileTouchDevice()) {
-      emitSpeechIssue('no-voice');
     }
 
     activeUtterance = utterance;
 
     let sawBoundary = false;
     let startedAt = 0;
+    let finished = false;
+
+    const triggerServerFallback = () => {
+      if (finished || token !== activeSpeakToken) return;
+      finished = true;
+      preferServerTts = true;
+      clearPlaybackTimers();
+      activeUtterance = null;
+      try {
+        if (synth.speaking || synth.pending) synth.cancel();
+      } catch {
+        // Ignore cancel error
+      }
+      speakWithServerTts(clean, opts, token);
+    };
 
     const lettersLen = Math.max(3, clean.replace(/[^а-яА-ЯёЁa-zA-Z0-9]/g, '').length);
     const commasCount = (clean.match(/[,;:—–]/g) || []).length;
     const stopsCount = (clean.match(/[.!?]/g) || []).length;
     const pauseMs = (commasCount * 160 + stopsCount * 260) / rate;
 
-    // Detect mobile/WebKit stalled speech (e.g. silent mode / blocked engine)
+    // Detect Huawei/Android/WebKit engines that stall or ignore ru-RU silently -> seamlessly switch to MP3 audio
     activeStartProbeTimer = window.setTimeout(() => {
-      if (token !== activeSpeakToken || startedAt > 0) return;
-      if (!synth.speaking && !synth.pending) {
-        emitSpeechIssue('playback-blocked');
-      }
-    }, 1150);
+      if (token !== activeSpeakToken || startedAt > 0 || finished) return;
+      triggerServerFallback();
+    }, 650);
 
     utterance.onstart = () => {
-      if (token !== activeSpeakToken) return;
+      if (token !== activeSpeakToken || finished) return;
       if (activeStartProbeTimer !== null) {
         window.clearTimeout(activeStartProbeTimer);
         activeStartProbeTimer = null;
@@ -183,7 +317,7 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
         const estDurationMs = Math.max(750, (lettersLen * adaptiveMsPerChar) / rate + pauseMs);
         let lastIdx = 0;
         activeFallbackTimer = window.setInterval(() => {
-          if (token !== activeSpeakToken || sawBoundary) {
+          if (token !== activeSpeakToken || sawBoundary || finished) {
             if (activeFallbackTimer !== null) {
               window.clearInterval(activeFallbackTimer);
               activeFallbackTimer = null;
@@ -202,7 +336,7 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
     };
 
     utterance.onboundary = (event) => {
-      if (token !== activeSpeakToken || !opts?.onWordIndex || typeof event.charIndex !== 'number') return;
+      if (token !== activeSpeakToken || finished || !opts?.onWordIndex || typeof event.charIndex !== 'number') return;
       sawBoundary = true;
       let idx = 0;
       for (let i = 0; i < wordStarts.length; i++) {
@@ -212,17 +346,23 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
       opts.onWordIndex(idx);
     };
 
-    let finished = false;
     const finish = (errored = false, errorCode = '') => {
       if (finished || token !== activeSpeakToken) return;
+      if (errored && (errorCode === 'canceled' || errorCode === 'interrupted')) {
+        finished = true;
+        clearPlaybackTimers();
+        activeUtterance = null;
+        return;
+      }
+      const actualMs = startedAt > 0 ? performance.now() - startedAt : 0;
+      // Silent immediate completion (<140ms) or synthesis error -> automatic MP3 fallback
+      if (errored || (startedAt > 0 && !sawBoundary && actualMs < 140 && clean.length >= 4) || (startedAt === 0 && clean.length >= 2)) {
+        triggerServerFallback();
+        return;
+      }
+
       finished = true;
-      if (errored && errorCode !== 'canceled' && errorCode !== 'interrupted') {
-        emitSpeechIssue('playback-blocked');
-      } else if (startedAt > 0 && !sawBoundary) {
-        const actualMs = performance.now() - startedAt;
-        if (actualMs < 150 && clean.length >= 6) {
-          emitSpeechIssue('muted');
-        }
+      if (startedAt > 0 && !sawBoundary) {
         const netSpeechMs = actualMs - SPEECH_ONSET_LATENCY_MS - pauseMs;
         if (netSpeechMs > 550 && lettersLen >= 8) {
           const measured = (netSpeechMs * rate) / lettersLen;
@@ -230,8 +370,6 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
             adaptiveMsPerChar = Math.round(adaptiveMsPerChar * 0.55 + measured * 0.45);
           }
         }
-      } else if (startedAt === 0 && !errored && clean.length >= 3 && isMobileTouchDevice()) {
-        emitSpeechIssue('muted');
       }
       clearPlaybackTimers();
       activeUtterance = null;
@@ -242,7 +380,7 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
     utterance.onend = () => finish(false);
     utterance.onerror = (ev) => finish(true, (ev as SpeechSynthesisErrorEvent)?.error ?? '');
 
-    // iOS Safari safety watchdog: guarantees UI never stays stuck on "Speaking..." if WebKit drops onend
+    // Safety watchdog: guarantees UI never stays stuck on "Speaking..." if WebKit/Android drops onend
     const estMaxMs = Math.max(4500, Math.round((clean.length * 115) / rate) + 4500);
     activeWatchdogTimer = window.setTimeout(() => finish(false), estMaxMs);
 
@@ -253,22 +391,27 @@ function speakWithWebSpeech(text: string, opts: TtsSpeakOptions | undefined, tok
         // Ignore resume failure
       }
     }
-    synth.speak(utterance);
+    try {
+      synth.speak(utterance);
+    } catch {
+      triggerServerFallback();
+    }
   };
 
-  // Safari/WebKit drops speak() if called synchronously in the same tick right after cancel()
-  if (wasSpeaking && isWebKitSafari()) {
-    window.setTimeout(launch, 25);
+  // WebKit / Android / HarmonyOS WebView can drop speak() if called synchronously right after cancel()
+  if (wasSpeaking && (isWebKitSafari() || isMobileTouchDevice())) {
+    window.setTimeout(launch, 40);
   } else {
     launch();
   }
 }
 
 /**
- * Primary Russian TTS speaker using built-in Google — Russian Web Speech synthesis
- * with word-by-word karaoke highlighting and Safari/WebKit stability guards.
+ * Primary Russian TTS speaker using native Russian Web Speech where supported,
+ * with automatic seamless fallback to /api/tts MP3 audio for Huawei HarmonyOS,
+ * China-ROM Android, missing system voices, or stalled speech engines.
  */
-export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promise<'web-speech'> {
+export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promise<'web-speech' | 'server-tts'> {
   stopSpeech();
   const token = activeSpeakToken;
 
@@ -278,16 +421,15 @@ export async function speakRussian(text: string, opts?: TtsSpeakOptions): Promis
     return 'web-speech';
   }
 
-  // On mobile phones, if the user taps Listen on the same word/verse twice rapidly (e.g. silent mode / volume 0),
-  // surface a helpful silent-mode reminder banner gently.
-  const now = Date.now();
-  if (isMobileTouchDevice() && clean === lastSpokenClean && now - lastSpokenAt > 250 && now - lastSpokenAt < 3500) {
-    emitSpeechIssue('muted');
-  }
-  lastSpokenClean = clean;
-  lastSpokenAt = now;
-
   audioPlayedListener?.();
+
+  if (shouldPreferServerTts(opts)) {
+    speakWithServerTts(clean, opts, token);
+    return 'server-tts';
+  }
+
+  // Prime/retain single HTMLAudioElement reference inside user gesture so fallback play() remains allowed
+  getSharedAudioEl();
   speakWithWebSpeech(clean, opts, token);
   return 'web-speech';
 }

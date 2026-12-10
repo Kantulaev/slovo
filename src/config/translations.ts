@@ -1,4 +1,4 @@
-export type CoreTranslationCode = 'BTI' | 'SYNOD' | 'NRT' | 'BSB' | 'NIV' | 'ESV' | 'CUV' | 'CNV';
+export type CoreTranslationCode = 'BTI' | 'SYNOD' | 'NRT' | 'BSB' | 'NIV' | 'ESV' | 'NJB1985' | 'CUV' | 'CNV';
 export type OriginalTextCode = 'WLCa' | 'SBLGNT';
 export type BundledTranslationCode = CoreTranslationCode | OriginalTextCode;
 
@@ -10,6 +10,7 @@ export interface TranslationRegistryEntry {
   rtl: boolean;
   assetPath: string;
   userSelectable: boolean;
+  bundled?: boolean;
 }
 
 export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
@@ -21,6 +22,7 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     rtl: false,
     assetPath: '/data/bibles/BTI.json.gz',
     userSelectable: true,
+    bundled: true,
   },
   {
     code: 'SYNOD',
@@ -30,6 +32,7 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     rtl: false,
     assetPath: '/data/bibles/SYNOD.json.gz',
     userSelectable: true,
+    bundled: true,
   },
   {
     code: 'NRT',
@@ -39,6 +42,7 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     rtl: false,
     assetPath: '/data/bibles/NRT.json.gz',
     userSelectable: true,
+    bundled: true,
   },
   {
     code: 'BSB',
@@ -48,6 +52,7 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     rtl: false,
     assetPath: '/data/bibles/BSB.json.gz',
     userSelectable: true,
+    bundled: true,
   },
   {
     code: 'NIV',
@@ -57,6 +62,7 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     rtl: false,
     assetPath: '/data/bibles/NIV.json.gz',
     userSelectable: true,
+    bundled: true,
   },
   {
     code: 'ESV',
@@ -66,6 +72,17 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     rtl: false,
     assetPath: '/data/bibles/ESV.json.gz',
     userSelectable: true,
+    bundled: true,
+  },
+  {
+    code: 'NJB1985',
+    language: 'en',
+    label: 'New Jerusalem Bible (NJB1985)',
+    shortLabel: 'NJB1985',
+    rtl: false,
+    assetPath: '',
+    userSelectable: true,
+    bundled: false,
   },
   {
     code: 'CUV',
@@ -75,6 +92,7 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     rtl: false,
     assetPath: '/data/bibles/CUV.json.gz',
     userSelectable: true,
+    bundled: true,
   },
   {
     code: 'CNV',
@@ -84,6 +102,7 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     rtl: false,
     assetPath: '/data/bibles/CNV.json.gz',
     userSelectable: true,
+    bundled: true,
   },
   {
     code: 'WLCa',
@@ -93,6 +112,7 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     rtl: true,
     assetPath: '/data/bibles/WLCa.json.gz',
     userSelectable: false,
+    bundled: true,
   },
   {
     code: 'SBLGNT',
@@ -102,11 +122,12 @@ export const TRANSLATION_REGISTRY: TranslationRegistryEntry[] = [
     rtl: false,
     assetPath: '/data/bibles/SBLGNT.json.gz',
     userSelectable: false,
+    bundled: true,
   },
 ];
 
-export const CORE_ALLOWED_CODES = new Set<string>(['BTI', 'SYNOD', 'NRT', 'BSB', 'NIV', 'ESV', 'CUV', 'CNV']);
+export const CORE_ALLOWED_CODES = new Set<string>(['BTI', 'SYNOD', 'NRT', 'BSB', 'NIV', 'ESV', 'NJB1985', 'CUV', 'CNV']);
 export const CORE_RU_CODES = new Set<string>(['BTI', 'SYNOD', 'NRT']);
 export const BUNDLED_TRANSLATION_CODES = new Set<string>(
-  TRANSLATION_REGISTRY.map((entry) => entry.code)
+  TRANSLATION_REGISTRY.filter((entry) => entry.bundled !== false).map((entry) => entry.code)
 );

@@ -13,7 +13,7 @@ import {ALLOWED_BIBLE_CODES, ALLOWED_RU_CODES, FALLBACK_TRANSLATIONS} from './bo
 
 test('Offline compressed Bibles (BTI/SYNOD/NRT), neural contextual stress across 66 books, Strongs index & <10ms search', () => {
   assert.deepEqual(Array.from(ALLOWED_RU_CODES), ['BTI', 'SYNOD', 'NRT']);
-  assert.deepEqual(Array.from(ALLOWED_BIBLE_CODES), ['BTI', 'SYNOD', 'NRT', 'BSB', 'NIV', 'ESV', 'CUV', 'CNV']);
+  assert.deepEqual(Array.from(ALLOWED_BIBLE_CODES), ['BTI', 'SYNOD', 'NRT', 'BSB', 'NIV', 'ESV', 'NJB1985', 'CUV', 'CNV']);
   assert.equal(
     FALLBACK_TRANSLATIONS.find((x) => x.short_name === 'BSB')?.full_name,
     'Berean Standard Bible (BSB)'

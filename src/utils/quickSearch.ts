@@ -173,7 +173,7 @@ export function pickSearchTranslationOrder(
 ): string[] {
   const clean = query.trim();
   const activeEn =
-    ['BSB', 'NIV', 'ESV'].find(
+    ['BSB', 'NIV', 'ESV', 'NJB1985'].find(
       (c) => c === parallelTranslation || c === thirdTranslation
     ) ?? 'BSB';
   const activeZh =

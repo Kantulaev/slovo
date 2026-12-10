@@ -46,7 +46,7 @@ interface RawBollsVerse {
 export const ALLOWED_RU_CODES = CORE_RU_CODES;
 export const ALLOWED_BIBLE_CODES = CORE_ALLOWED_CODES;
 
-// Curated Bible catalog: 3 Russian + 3 English (BSB, NIV, ESV) + 和合本 / 新译本 (ZH)
+// Curated Bible catalog: 3 Russian + 4 English (BSB, NIV, ESV, NJB1985) + 和合本 / 新译本 (ZH)
 export const FALLBACK_TRANSLATIONS: BollsTranslationMeta[] = [
   {short_name: 'BTI', full_name: 'Библия под редакцией Кулакова (БТИ)', language: 'Russian', updated: 0, dir: 'ltr'},
   {short_name: 'SYNOD', full_name: 'Синодальный перевод', language: 'Russian', updated: 0, dir: 'ltr'},
@@ -54,17 +54,40 @@ export const FALLBACK_TRANSLATIONS: BollsTranslationMeta[] = [
   {short_name: 'BSB', full_name: 'Berean Standard Bible (BSB)', language: 'English', updated: 0, dir: 'ltr'},
   {short_name: 'NIV', full_name: 'New International Version (NIV)', language: 'English', updated: 0, dir: 'ltr'},
   {short_name: 'ESV', full_name: 'English Standard Version (ESV)', language: 'English', updated: 0, dir: 'ltr'},
+  {short_name: 'NJB1985', full_name: 'New Jerusalem Bible (NJB1985)', language: 'English', updated: 0, dir: 'ltr'},
   {short_name: 'CUV', full_name: '和合本', language: 'Chinese', updated: 0, dir: 'ltr'},
   {short_name: 'CNV', full_name: '新译本', language: 'Chinese', updated: 0, dir: 'ltr'},
 ];
 
+export function normalizeNjbDivineNames(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(/\b(?:YHWH|JHWH|Jehovah)\b/g, 'Yahweh')
+    .replace(/\b(?:the\s+)?LORD\s+(?:GOD|God)\b/g, 'Yahweh God')
+    .replace(/\b(?:the\s+)?Lord\s+(?:GOD|God)\b/g, 'Yahweh God')
+    .replace(/\b(?:the\s+)?(?:LORD|Lord)\s+(your|our|my|his|her|their)\s+God\b/gi, 'Yahweh $1 God')
+    .replace(/\b(?:the\s+)?(?:LORD|Lord)\s+of\s+(?:Hosts|hosts|Sabaoth|sabaoth|Armies|armies)\b/g, 'Yahweh of Hosts')
+    .replace(/\b(?:the\s+)?(?:LORD|Lord)\s+Almighty\b/g, 'Yahweh Almighty')
+    .replace(/\b(?:O|Oh),?\s+(?:the\s+)?(?:LORD|Lord)\b/g, 'O Yahweh')
+    .replace(/\b(angel|Spirit|spirit|word|words|name|day|house|temple|hand|hands|eyes|voice|fear|glory|law|covenant|ark|altar|servant|servants|prophet|prophets|people|mountain|city|anger|wrath|mercy|grace|blessing|ways?|will|presence|throne|command|commandments?|work|works)\s+of\s+(?:the\s+)?(?:LORD|Lord)\b/g, '$1 of Yahweh')
+    .replace(/\b(to|for|from|by|before|with|against|upon|about|concerning|unto|in)\s+the\s+(?:LORD|Lord)\b/g, '$1 Yahweh')
+    .replace(/\b[Tt]he\s+(?:LORD|Lord)\b/g, 'Yahweh')
+    .replace(/\bLORD\b/g, 'Yahweh')
+    .replace(/\bthe\s+Yahweh\b/gi, 'Yahweh')
+    .replace(/\bYahweh\s+Yahweh\b/g, 'Yahweh');
+}
+
+function normalizeTranslationVerseText(translation: string, text: string): string {
+  return translation === 'NJB1985' ? normalizeNjbDivineNames(text) : text;
+}
+
 let cachedLanguages: BollsTranslationMeta[] | null = null;
 
-/** Returns curated 8 Bible translations (BTI, SYNOD, NRT, BSB, NIV, ESV, CUV 和合本, CNV 新译本) */
+/** Returns curated Bible translations (BTI, SYNOD, NRT, BSB, NIV, ESV, NJB1985, CUV 和合本, CNV 新译本) */
 export async function fetchBollsTranslations(): Promise<BollsTranslationMeta[]> {
   if (cachedLanguages) return cachedLanguages;
   cachedLanguages = FALLBACK_TRANSLATIONS;
-  db.kv.put({key: 'bolls_languages_v4', value: FALLBACK_TRANSLATIONS}).catch(() => {});
+  db.kv.put({key: 'bolls_languages_v5', value: FALLBACK_TRANSLATIONS}).catch(() => {});
   return FALLBACK_TRANSLATIONS;
 }
 
@@ -108,7 +131,12 @@ export async function fetchChapterRaw(
     if (offlineRows.length > 0) {
       const sorted = offlineRows
         .sort((a, b) => a.verse - b.verse)
-        .map((r) => ({book: r.book, chapter: r.chapter, verse: r.verse, text: r.text}));
+        .map((r) => ({
+          book: r.book,
+          chapter: r.chapter,
+          verse: r.verse,
+          text: normalizeTranslationVerseText(translation, r.text ?? ''),
+        }));
       if (memoryChapterCache.size >= MAX_MEM_CHAPTERS) {
         const oldest = memoryChapterCache.keys().next().value;
         if (oldest) memoryChapterCache.delete(oldest);
@@ -119,7 +147,11 @@ export async function fetchChapterRaw(
 
     const res = await fetchWithTimeout(`${BOLLS_BASE}/get-text/${encodeURIComponent(translation)}/${book}/${chapter}/`, {}, 9000);
     if (!res.ok) throw new Error(`Bolls chapter error ${res.status}`);
-    const rows: RawBollsVerse[] = await res.json();
+    const rawRows: RawBollsVerse[] = await res.json();
+    const rows =
+      translation === 'NJB1985'
+        ? rawRows.map((v) => ({...v, text: normalizeNjbDivineNames(v.text ?? '')}))
+        : rawRows;
     if (memoryChapterCache.size >= MAX_MEM_CHAPTERS) {
       const oldest = memoryChapterCache.keys().next().value;
       if (oldest) memoryChapterCache.delete(oldest);
@@ -299,8 +331,9 @@ export async function fetchBatchVerses(
           if (!req || !Array.isArray(groupVerses)) return;
           for (const v of groupVerses) {
             const k = `${req.book}:${req.chapter}:${v.verse}`;
-            if (req.translation === ruTranslation) ruMap.set(k, v.text);
-            if (req.translation === parallelTranslation) parMap.set(k, v.text);
+            const normalizedText = normalizeTranslationVerseText(req.translation, v.text ?? '');
+            if (req.translation === ruTranslation) ruMap.set(k, normalizedText);
+            if (req.translation === parallelTranslation) parMap.set(k, normalizedText);
           }
         });
       }
@@ -411,7 +444,7 @@ export async function searchBollsText(
       .equals(translation)
       .each((row) => {
         if (matches.length >= limit) return;
-        const plain = parseBollsVerseHtml(row.text).plainText;
+        const plain = normalizeTranslationVerseText(translation, parseBollsVerseHtml(row.text).plainText);
         if (plain.replace(/\u0301/g, '').toLowerCase().includes(low)) {
           matches.push({book: row.book, chapter: row.chapter, verse: row.verse, text: plain});
         }
@@ -435,7 +468,7 @@ export async function searchBollsText(
           book: r.book ?? 1,
           chapter: r.chapter ?? 1,
           verse: r.verse,
-          text: parseBollsVerseHtml(r.text).plainText,
+          text: normalizeTranslationVerseText(translation, parseBollsVerseHtml(r.text).plainText),
         }));
       }
     }
@@ -684,7 +717,7 @@ export async function downloadTranslationOffline(
       book: v.book ?? 1,
       chapter: v.chapter ?? 1,
       verse: v.verse,
-      text: v.text ?? '',
+      text: normalizeTranslationVerseText(shortName, v.text ?? ''),
     }));
     await db.offlineVerses.bulkPut(slice);
     const pct = 55 + Math.round(((i + slice.length) / verses.length) * 43);

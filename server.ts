@@ -53,6 +53,28 @@ const flashcardEnrichCache = new Map<
   {front: string; back: string; thirdLang?: string; note?: string}
 >();
 const MAX_FLASHCARD_CACHE = 1000;
+const ttsAudioCache = new Map<string, Buffer>();
+const MAX_TTS_CACHE = 300;
+
+function splitTtsChunks(text: string, maxLen = 180): string[] {
+  const clean = text.replace(/\u0301/g, '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+  const chunks: string[] = [];
+  let remaining = clean;
+  while (remaining.length > maxLen) {
+    const slice = remaining.slice(0, maxLen);
+    let breakAt = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '));
+    if (breakAt < 40) breakAt = Math.max(slice.lastIndexOf(', '), slice.lastIndexOf('; '), slice.lastIndexOf(': '));
+    if (breakAt < 30) breakAt = slice.lastIndexOf(' ');
+    if (breakAt < 20) breakAt = maxLen;
+    else breakAt += 1;
+    chunks.push(remaining.slice(0, breakAt).trim());
+    remaining = remaining.slice(breakAt).trim();
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks.filter(Boolean);
+}
 
 function lruGet<T>(cache: Map<string, T>, key: string): T | undefined {
   const val = cache.get(key);
@@ -135,6 +157,64 @@ async function createServer() {
       ok: true,
       geminiAvailable: Boolean(getAiClient()),
     });
+  });
+
+  // Cross-device Russian TTS MP3 proxy (essential for HarmonyOS / Huawei / Android devices lacking native Russian voices)
+  app.get('/api/tts', async (req, res) => {
+    try {
+      const rawQ = typeof req.query.q === 'string' ? req.query.q : '';
+      const clean = rawQ.replace(/\u0301/g, '').replace(/\s+/g, ' ').trim();
+      if (!clean || clean.length > 700) {
+        return res.status(400).json({error: 'Invalid TTS text.'});
+      }
+
+      const slow = req.query.slow === '1' || req.query.slow === 'true';
+      const cacheKey = `${slow ? 's' : 'n'}:${clean.toLowerCase()}`;
+      const cachedBuf = lruGet(ttsAudioCache, cacheKey);
+      if (cachedBuf) {
+        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        return res.send(cachedBuf);
+      }
+
+      if (isRateLimited(`tts:${getClientIp(req)}`, 120, 60_000)) {
+        return res.status(429).json({error: 'Too many audio requests.'});
+      }
+
+      const chunks = splitTtsChunks(clean, 180);
+      if (chunks.length === 0) {
+        return res.status(400).json({error: 'Empty TTS text.'});
+      }
+
+      const partBuffers: Buffer[] = [];
+      for (const chunk of chunks) {
+        const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ru&ttsspeed=${slow ? '0.6' : '1'}&q=${encodeURIComponent(chunk)}`;
+        const upstream = await fetch(url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+            Referer: 'https://translate.google.com/',
+          },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!upstream.ok) {
+          return res.status(502).json({error: 'TTS upstream unavailable.'});
+        }
+        const ab = await upstream.arrayBuffer();
+        partBuffers.push(Buffer.from(ab));
+      }
+
+      const combined = Buffer.concat(partBuffers);
+      if (combined.byteLength === 0) {
+        return res.status(502).json({error: 'Empty TTS audio response.'});
+      }
+
+      lruSet(ttsAudioCache, cacheKey, combined, MAX_TTS_CACHE);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.send(combined);
+    } catch {
+      return res.status(502).json({error: 'TTS service unavailable.'});
+    }
   });
 
   // Validated server-side proxy for Bolls Bible API batch verses

@@ -32,6 +32,7 @@ import {setAudioPlayedListener, setSpeechIssueListener} from '../services/speech
 import {I18nKey, pickL, translate} from '../utils/i18n';
 import {fireLessonConfetti} from '../utils/celebrationFx';
 import {stripStress} from '../utils/russianLinguistics';
+import {loadRussianStressDictionary} from '../utils/russianStressDict';
 import {
   DEFAULT_SETTINGS,
   pickNewerSettings,
@@ -462,6 +463,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   }, []);
 
   useEffect(() => {
+    void loadRussianStressDictionary();
     (async () => {
       try {
         const [p, s, m, cards, customCards, stats, fr, annRows, circleRows] = await Promise.all([
