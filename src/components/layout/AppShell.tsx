@@ -202,6 +202,29 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
                 </button>
               );
             })}
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                setShowQuickJump(true);
+              }}
+              title={`${t('nav.quickJump')} (⌘K)`}
+              aria-label={t('nav.quickJump')}
+              className={`w-full flex items-center ${
+                sidebarMode === 'rail' ? 'justify-center px-2 py-2.5' : 'justify-between gap-2 px-3.5 py-2.5'
+              } rounded-2xl font-semibold text-sm whitespace-nowrap text-[#4F5B52] dark:text-[#B1BDB4] hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] transition-colors cursor-pointer`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Search className="w-5 h-5 shrink-0 text-[#2D6A4F] dark:text-[#66BA93]" />
+                {sidebarMode === 'expanded' && <span className="truncate">{t('nav.quickJump')}</span>}
+              </span>
+              {sidebarMode === 'expanded' && (
+                <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F3ECD9] dark:bg-[#222C26] text-[#6B766C] dark:text-[#98A69C] shrink-0">
+                  ⌘K
+                </kbd>
+              )}
+            </button>
           </nav>
 
           {/* PWA Install Action in Sidebar */}
@@ -290,12 +313,55 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
         </aside>
       )}
 
+      {/* Desktop Floating Dock when Left Sidebar is Hidden */}
+      {sidebarMode === 'hidden' && (
+        <div className="hidden lg:flex fixed top-3 left-3 z-40 items-center gap-1 p-1.5 rounded-2xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8]/85 dark:bg-[#171E1A]/85 backdrop-blur-md shadow-md">
+          <button
+            type="button"
+            onClick={() => updateSidebarMode('rail')}
+            className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+            title={pickL(settings.uiLang, 'Show sidebar', 'Показать левую панель', '显示侧栏')}
+            aria-label="Show sidebar"
+          >
+            <PanelLeftOpen className="w-4 h-4" />
+          </button>
+          {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => switchTab(id)}
+              title={t(labelKey)}
+              aria-label={t(labelKey)}
+              className={`p-2 rounded-xl transition cursor-pointer ${
+                activeTab === id
+                  ? 'bg-[#2D6A4F] text-white'
+                  : 'hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#5C665E] dark:text-[#A4B2A8]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound();
+              setShowQuickJump(true);
+            }}
+            className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
+            aria-label={t('nav.quickJump')}
+            title={`${t('nav.quickJump')} (⌘K)`}
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 pb-[calc(2.65rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
-        {/* Compact Minimal Top Bar */}
-        <header className="sticky top-0 z-30 bg-[#FCF9F2]/95 dark:bg-[#121614]/95 safari-glass safe-top border-b border-[#E7DEC9] dark:border-[#27332C] px-2.5 sm:px-5 lg:px-8 min-h-10 sm:min-h-11">
+        {/* Compact Minimal Top Bar (Phones & Tablets only, semi-transparent) */}
+        <header className="lg:hidden sticky top-0 z-30 bg-[#FCF9F2]/75 dark:bg-[#121614]/75 backdrop-blur-md safari-glass safe-top border-b border-[#E7DEC9]/80 dark:border-[#27332C]/80 px-2.5 sm:px-5 min-h-10 sm:min-h-11">
           <div className="h-10 sm:h-11 flex items-center justify-between gap-2 w-full">
-            <div className="flex items-center gap-1.5 lg:hidden min-w-0 shrink-0">
+            <div className="flex items-center gap-1.5 min-w-0 shrink-0">
               <button
                 type="button"
                 onClick={() => switchTab('reader')}
@@ -309,45 +375,13 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
               </button>
             </div>
 
-            <div className="hidden lg:flex items-center gap-2">
-              {sidebarMode === 'hidden' && (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => updateSidebarMode('rail')}
-                    className="p-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-[#2D6A4F] dark:text-[#66BA93] cursor-pointer"
-                    title={pickL(settings.uiLang, 'Show sidebar', 'Показать левую панель', '显示侧栏')}
-                    aria-label="Show sidebar"
-                  >
-                    <PanelLeftOpen className="w-4 h-4" />
-                  </button>
-                  {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => switchTab(id)}
-                      title={t(labelKey)}
-                      aria-label={t(labelKey)}
-                      className={`p-1.5 rounded-xl transition cursor-pointer ${
-                        activeTab === id
-                          ? 'bg-[#2D6A4F] text-white'
-                          : 'hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#5C665E] dark:text-[#A4B2A8]'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
             <button
               type="button"
               onClick={() => {
                 playTapSound();
                 setShowQuickJump(true);
               }}
-              className="inline-flex items-center justify-center sm:gap-2 p-2 sm:px-3 sm:py-1.5 rounded-xl border border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FFFDF8] dark:bg-[#171E1A] hover:border-[#2D6A4F] text-xs font-semibold text-[#5C665E] dark:text-[#A4B2A8] transition cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center sm:gap-2 p-2 sm:px-3 sm:py-1.5 rounded-xl border border-[#E7DEC9]/80 dark:border-[#2C3A32]/80 bg-[#FFFDF8]/80 dark:bg-[#171E1A]/80 hover:border-[#2D6A4F] text-xs font-semibold text-[#5C665E] dark:text-[#A4B2A8] transition cursor-pointer shrink-0"
               aria-label={t('nav.quickJump')}
               title={t('nav.quickJump')}
             >
@@ -393,10 +427,10 @@ export const AppShell: React.FC<{children: React.ReactNode}> = ({children}) => {
         <main className="flex-1 w-full max-w-6xl mx-auto px-2.5 sm:px-4 lg:px-8 py-2.5 sm:py-5">{children}</main>
       </div>
 
-      {/* Mobile Bottom Navigation (Compact Icons + Smooth Scale + Scroll-to-Top Morph) */}
+      {/* Mobile Bottom Navigation (Semi-transparent frosted dock + Scroll-to-Top Morph) */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF8]/95 dark:bg-[#171E1A]/95 safari-glass safe-bottom border-t border-[#E7DEC9] dark:border-[#27332C] px-1.5"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF8]/75 dark:bg-[#171E1A]/75 backdrop-blur-md safari-glass safe-bottom border-t border-[#E7DEC9]/80 dark:border-[#27332C]/80 px-1.5"
       >
         <div className="h-10 flex items-center justify-around gap-0.5">
           {NAV_ITEMS.map(({id, labelKey, icon: Icon}) => {

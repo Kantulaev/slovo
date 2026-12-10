@@ -9,6 +9,7 @@ import {applyStressToSentence, transliterateRussian} from '../../utils/russianLi
 import {speakRussian} from '../../services/speechService';
 import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
 import {VerseCardModal} from '../common/VerseCardModal';
+import {pickL} from '../../utils/i18n';
 
 interface JourneysModalProps {
   onClose: () => void;
@@ -16,6 +17,7 @@ interface JourneysModalProps {
 
 export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
   const {profile, settings, completeJourneyDay} = useApp();
+  const lang = settings.uiLang;
   const [activeJourney, setActiveJourney] = useState<DevotionalJourney>(DEVOTIONAL_JOURNEYS[0]);
   const [selectedDay, setSelectedDay] = useState<number>(1);
   const [verses, setVerses] = useState<BibleVerseItem[]>([]);
@@ -62,17 +64,22 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
               <BookOpen className="w-5 h-5 text-[var(--slovo-primary)]" />
               <div>
                 <h3 className="font-serif text-2xl font-bold text-[var(--slovo-ink)]">
-                  7-Day Reading Journeys
+                  {pickL(lang, '7-Day Reading Journeys', '7-дневные чтения', '7日圣经阅读计划')}
                 </h3>
                 <p className="text-xs text-[var(--slovo-muted)]">
-                  Short, peaceful bilingual readings in Russian ({settings.ruTranslation}) & English ({settings.parallelTranslation})
+                  {pickL(
+                    lang,
+                    `Short, peaceful bilingual readings in Russian (${settings.ruTranslation}) & ${settings.parallelTranslation}`,
+                    `Спокойное двуязычное чтение: русский (${settings.ruTranslation}) и ${settings.parallelTranslation}`,
+                    `安静的俄语（${settings.ruTranslation}）与对照（${settings.parallelTranslation}）双语灵修阅读`
+                  )}
                 </p>
               </div>
             </div>
             <button
               onClick={onClose}
               className="p-2 rounded-full hover:bg-[var(--slovo-surface)] text-[var(--slovo-muted)]"
-              aria-label="Close Reading Journeys"
+              aria-label={pickL(lang, 'Close Reading Journeys', 'Закрыть чтения', '关闭阅读计划')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -103,11 +110,11 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
                       style={{backgroundColor: j.accent}}
                     />
                     <span className="text-[11px] font-semibold text-[var(--slovo-muted)]">
-                      {count}/7 days
+                      {pickL(lang, `${count}/7 days`, `${count}/7 дн.`, `${count}/7 天`)}
                     </span>
                   </div>
                   <div className="font-serif text-sm font-bold text-[var(--slovo-ink)] leading-snug">
-                    {j.titleEn}
+                    {pickL(lang, j.titleEn, j.titleRu || j.titleEn, j.titleZh || j.titleEn)}
                   </div>
                 </button>
               );
@@ -132,7 +139,7 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
                   }`}
                 >
                   {done && <CheckCircle2 className="w-3.5 h-3.5" />}
-                  Day {d.day}
+                  {pickL(lang, `Day ${d.day}`, `День ${d.day}`, `第 ${d.day} 天`)}
                 </button>
               );
             })}
@@ -143,28 +150,35 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-[var(--slovo-accent)]">
-                  Day {dayObj.day} · Focus Word: {dayObj.focusWordRu}
+                  {pickL(lang, `Day ${dayObj.day}`, `День ${dayObj.day}`, `第 ${dayObj.day} 天`)} ·{' '}
+                  {pickL(lang, 'Focus Word:', 'Слово дня:', '核心词：')} {dayObj.focusWordRu}
                 </div>
                 <h4 className="font-serif text-xl font-bold text-[var(--slovo-ink)]">
-                  {dayObj.titleEn}
+                  {pickL(lang, dayObj.titleEn, dayObj.titleRu || dayObj.titleEn, dayObj.titleZh || dayObj.titleEn)}
                 </h4>
               </div>
               {isJourneyComplete && (
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--slovo-accent)]">
                   <Award className="w-4 h-4" />
-                  Badge Earned: {activeJourney.badgeTitleEn}
+                  {pickL(lang, 'Badge Earned:', 'Значок получен:', '已获徽章：')}{' '}
+                  {pickL(
+                    lang,
+                    activeJourney.badgeTitleEn,
+                    activeJourney.badgeTitleRu || activeJourney.badgeTitleEn,
+                    activeJourney.badgeTitleZh || activeJourney.badgeTitleEn
+                  )}
                 </div>
               )}
             </div>
 
             {loading ? (
               <div className="py-8 text-center text-sm text-[var(--slovo-muted)]">
-                Opening Scripture scroll...
+                {pickL(lang, 'Opening Scripture scroll...', 'Открываем свиток Писания...', '正在打开经文卷轴...')}
               </div>
             ) : (
               <div className="space-y-3 mb-5">
                 {verses.map((v) => {
-                  const refLabel = formatVerseRef(v.book, v.chapter, v.verse, 'en');
+                  const refLabel = formatVerseRef(v.book, v.chapter, v.verse, lang);
                   return (
                     <div
                       key={`${v.book}:${v.chapter}:${v.verse}`}
@@ -182,21 +196,21 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
                               })
                             }
                             className="p-1.5 rounded-lg border border-[var(--slovo-border)] text-[var(--slovo-primary)] hover:bg-[var(--slovo-surface)]"
-                            title="Listen"
+                            title={pickL(lang, 'Listen', 'Слушать', '朗读')}
                           >
                             <Volume2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => setShadowVerse(v)}
                             className="p-1.5 rounded-lg border border-[var(--slovo-border)] text-[var(--slovo-ink)] hover:bg-[var(--slovo-surface)]"
-                            title="Shadowing Studio"
+                            title={pickL(lang, 'Shadowing Studio', 'Студия тени', '跟读练习室')}
                           >
                             <Mic className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => setCardVerse(v)}
                             className="p-1.5 rounded-lg border border-[var(--slovo-border)] text-[var(--slovo-accent)] hover:bg-[var(--slovo-surface)]"
-                            title="Verse Card"
+                            title={pickL(lang, 'Verse Card', 'Открытка', '经文卡')}
                           >
                             <Share2 className="w-3.5 h-3.5" />
                           </button>
@@ -221,19 +235,34 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--slovo-border)]">
               <div className="text-xs text-[var(--slovo-muted)]">
-                {activeJourney.subtitleEn}
+                {pickL(
+                  lang,
+                  activeJourney.subtitleEn,
+                  activeJourney.subtitleRu || activeJourney.subtitleEn,
+                  activeJourney.subtitleZh || activeJourney.subtitleEn
+                )}
               </div>
               {isDayDone ? (
                 <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--slovo-primary)]">
                   <CheckCircle2 className="w-4 h-4" />
-                  Day {dayObj.day} Completed
+                  {pickL(
+                    lang,
+                    `Day ${dayObj.day} Completed`,
+                    `День ${dayObj.day} завершён`,
+                    `第 ${dayObj.day} 天已完成`
+                  )}
                 </div>
               ) : (
                 <button
                   onClick={() => completeJourneyDay(activeJourney.id, dayObj.day, 20)}
                   className="px-5 py-2.5 rounded-xl bg-[var(--slovo-primary)] text-white text-sm font-semibold hover:opacity-95 transition"
                 >
-                  Complete Day {dayObj.day} (+20 XP)
+                  {pickL(
+                    lang,
+                    `Complete Day ${dayObj.day} (+20 XP)`,
+                    `Завершить день ${dayObj.day} (+20 XP)`,
+                    `完成第 ${dayObj.day} 天 (+20 XP)`
+                  )}
                 </button>
               )}
             </div>
@@ -245,7 +274,7 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
         <ShadowingStudioModal
           ruText={shadowVerse.ruText}
           enText={shadowVerse.parallelText}
-          refLabel={formatVerseRef(shadowVerse.book, shadowVerse.chapter, shadowVerse.verse, 'en')}
+          refLabel={formatVerseRef(shadowVerse.book, shadowVerse.chapter, shadowVerse.verse, lang)}
           onClose={() => setShadowVerse(null)}
         />
       )}
@@ -254,7 +283,7 @@ export const JourneysModal: React.FC<JourneysModalProps> = ({onClose}) => {
         <VerseCardModal
           ruText={cardVerse.ruText}
           enText={cardVerse.parallelText}
-          refLabel={formatVerseRef(cardVerse.book, cardVerse.chapter, cardVerse.verse, 'en')}
+          refLabel={formatVerseRef(cardVerse.book, cardVerse.chapter, cardVerse.verse, lang)}
           verseCoord={{book: cardVerse.book, chapter: cardVerse.chapter, verse: cardVerse.verse}}
           onClose={() => setCardVerse(null)}
         />

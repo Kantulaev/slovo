@@ -5,6 +5,9 @@ import {
   AVATAR_CATALOG,
   AVATAR_STYLES,
   DEFAULT_AVATAR,
+  getAvatarItemName,
+  getAvatarStyleName,
+  getHeroTitleName,
   HERO_TITLES,
 } from '../../data/progression';
 import {BiblicalAvatar} from './BiblicalAvatar';
@@ -128,7 +131,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
               style={{backgroundColor: activeTitle.color}}
             >
               <Sparkles className="w-3 h-3" />
-              <span>{lang === 'ru' ? activeTitle.titleRu : activeTitle.titleEn}</span>
+              <span>{getHeroTitleName(activeTitle, lang)}</span>
             </div>
             <div className="text-xs text-[#6B766C] dark:text-[#98A69C] tabular-nums pt-0.5">
               {L('Unlocked', 'Открыто', '已解锁')}: <strong>{unlockedIds.length}</strong> / {AVATAR_CATALOG.length}
@@ -191,7 +194,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
                         : 'border-[#E7DEC9] dark:border-[#2C3A32] bg-[#FCF9F2] dark:bg-[#141A17] hover:border-[#2D6A4F]'
                     }`}
                   >
-                    <span>{lang === 'ru' ? st.nameRu : st.nameEn}</span>
+                    <span>{getAvatarStyleName(st, lang)}</span>
                     <span
                       className={`text-[9px] px-1.5 py-0.2 rounded-full ${
                         selected ? 'bg-white/20 text-white' : 'bg-[#EFE7D4] dark:bg-[#222C26] text-[#6B766C]'
@@ -336,7 +339,7 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
                   >
                     <div>
                       <div className="text-sm font-bold" style={{color: title.color}}>
-                        {lang === 'ru' ? title.titleRu : title.titleEn}
+                        {getHeroTitleName(title, lang)}
                       </div>
                       <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C]">
                         {lang === 'ru' ? title.titleEn : title.titleRu}
@@ -390,13 +393,19 @@ export const AvatarCustomizer: React.FC<Props> = ({avatar, unlockedIds, onChange
                           }}
                         />
                         <span className="text-xs sm:text-sm font-semibold truncate">
-                          {lang === 'ru' ? item.nameRu : item.nameEn}
+                          {getAvatarItemName(item, lang)}
                         </span>
                       </div>
                       <span
                         className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-full ${RARITY_STYLES[rarity]}`}
                       >
-                        {rarity}
+                        {rarity === 'common'
+                          ? L('common', 'обычн.', '普通')
+                          : rarity === 'rare'
+                            ? L('rare', 'редк.', '稀有')
+                            : rarity === 'epic'
+                              ? L('epic', 'эпич.', '史诗')
+                              : L('mythic', 'мифич.', '传说')}
                       </span>
                     </div>
 

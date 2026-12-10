@@ -5,6 +5,7 @@ import {useApp} from '../../store/AppContext';
 import {BiblicalAvatar} from '../avatar/BiblicalAvatar';
 import {playTapSound} from '../../utils/soundEffects';
 import {pickL} from '../../utils/i18n';
+import {getAvatarItemName, getRankTitle, RANKS} from '../../data/progression';
 
 export const LevelUpModal: React.FC = () => {
   const {levelUpEvent, dismissLevelUpEvent, profile, settings, setActiveTab} = useApp();
@@ -64,7 +65,14 @@ export const LevelUpModal: React.FC = () => {
                 </h2>
                 <div className="text-sm font-bold" style={{color: levelUpEvent.rankColor}}>
                   {L('Rank', 'Ранг', '称号')}:{' '}
-                  {lang === 'ru' ? levelUpEvent.rankTitleRu : levelUpEvent.rankTitleEn}
+                  {(() => {
+                    const matchedRank = RANKS.find((r) => r.titleEn === levelUpEvent.rankTitleEn);
+                    return matchedRank
+                      ? getRankTitle(matchedRank, lang)
+                      : lang === 'ru'
+                        ? levelUpEvent.rankTitleRu
+                        : levelUpEvent.rankTitleEn;
+                  })()}
                 </div>
               </div>
             </div>
@@ -93,7 +101,7 @@ export const LevelUpModal: React.FC = () => {
                         className="w-2.5 h-2.5 rounded-full"
                         style={{backgroundColor: item.colorPrimary}}
                       />
-                      {lang === 'ru' ? item.nameRu : item.nameEn}
+                      {getAvatarItemName(item, lang)}
                     </span>
                   ))}
                 </div>

@@ -58,25 +58,27 @@ export interface RuMorphLookup {
   posCode: string;
   posEn: string;
   posRu: string;
+  posZh: string;
   feats: string;
   featLabelEn: string;
   featLabelRu: string;
+  featLabelZh: string;
   stressed: string;
 }
 
-const POS_LABELS: Record<string, {en: string; ru: string}> = {
-  N: {en: 'Noun', ru: 'Существительное'},
-  V: {en: 'Verb', ru: 'Глагол'},
-  A: {en: 'Adjective', ru: 'Прилагательное'},
-  P: {en: 'Participle / Gerund', ru: 'Причастие / Деепричастие'},
-  D: {en: 'Adverb', ru: 'Наречие'},
-  R: {en: 'Pronoun', ru: 'Местоимение'},
-  I: {en: 'Preposition', ru: 'Предлог'},
-  C: {en: 'Conjunction', ru: 'Союз'},
-  L: {en: 'Particle', ru: 'Частица'},
-  M: {en: 'Numeral', ru: 'Числительное'},
-  X: {en: 'Interjection', ru: 'Междометие'},
-  O: {en: 'Word', ru: 'Слово'},
+const POS_LABELS: Record<string, {en: string; ru: string; zh: string}> = {
+  N: {en: 'Noun', ru: 'Существительное', zh: '名词'},
+  V: {en: 'Verb', ru: 'Глагол', zh: '动词'},
+  A: {en: 'Adjective', ru: 'Прилагательное', zh: '形容词'},
+  P: {en: 'Participle / Gerund', ru: 'Причастие / Деепричастие', zh: '分词 / 副动词'},
+  D: {en: 'Adverb', ru: 'Наречие', zh: '副词'},
+  R: {en: 'Pronoun', ru: 'Местоимение', zh: '代词'},
+  I: {en: 'Preposition', ru: 'Предлог', zh: '介词'},
+  C: {en: 'Conjunction', ru: 'Союз', zh: '连词'},
+  L: {en: 'Particle', ru: 'Частица', zh: '语气词'},
+  M: {en: 'Numeral', ru: 'Числительное', zh: '数词'},
+  X: {en: 'Interjection', ru: 'Междометие', zh: '感叹词'},
+  O: {en: 'Word', ru: 'Слово', zh: '词'},
 };
 
 const FEAT_EN: Record<string, string> = {
@@ -125,6 +127,30 @@ const FEAT_RU: Record<string, string> = {
   '1per': '1-е лицо',
   '2per': '2-е лицо',
   '3per': '3-е лицо',
+};
+
+const FEAT_ZH: Record<string, string> = {
+  pf: '完成体',
+  ipf: '未完成体',
+  past: '过去时',
+  pres: '现在时',
+  fut: '将来时',
+  imp: '命令式',
+  nom: '主格',
+  gen: '属格',
+  dat: '与格',
+  acc: '宾格',
+  ins: '工具格',
+  loc: '前置格',
+  voc: '呼格',
+  sg: '单数',
+  pl: '复数',
+  m: '阳性',
+  f: '阴性',
+  n: '中性',
+  '1per': '第一人称',
+  '2per': '第二人称',
+  '3per': '第三人称',
 };
 
 export interface CorpusHomographRaw {
@@ -316,9 +342,11 @@ export function getRuMorph(word: string): RuMorphLookup | null {
     posCode,
     posEn: posMeta.en,
     posRu: posMeta.ru,
+    posZh: posMeta.zh,
     feats,
     featLabelEn: formatFeats(feats, FEAT_EN),
     featLabelRu: formatFeats(feats, FEAT_RU),
+    featLabelZh: formatFeats(feats, FEAT_ZH),
     stressed,
   };
 }

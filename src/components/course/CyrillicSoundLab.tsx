@@ -4,13 +4,15 @@ import {CONFUSABLE_LETTER_DRILLS, CYRILLIC_ALPHABET, CyrillicLetterItem} from '.
 import {useApp} from '../../store/AppContext';
 import {speakRussian} from '../../services/speechService';
 import {playCorrectSound, playGentleWrongSound} from '../../utils/soundEffects';
+import {pickL} from '../../utils/i18n';
 
 interface CyrillicSoundLabProps {
   onClose: () => void;
 }
 
 export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => {
-  const {awardXp} = useApp();
+  const {settings, awardXp} = useApp();
+  const lang = settings.uiLang;
   const [mode, setMode] = useState<'alphabet' | 'trainer'>('alphabet');
   const [filter, setFilter] = useState<'all' | 'vowel' | 'consonant' | 'sign'>('all');
   const [selected, setSelected] = useState<CyrillicLetterItem>(CYRILLIC_ALPHABET[0]);
@@ -50,8 +52,15 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
       setPicked(null);
     } else {
       setTrainerDone(true);
-      awardXp(20, 'Look-Alike Letter Trainer complete');
+      awardXp(20, pickL(lang, 'Look-Alike Letter Trainer complete', 'Тренажёр похожих букв пройден', '易混字母听辨练习完成'));
     }
+  };
+
+  const filterLabel = (cat: 'all' | 'vowel' | 'consonant' | 'sign') => {
+    if (cat === 'all') return pickL(lang, 'All 33 Letters', 'Все 33 буквы', '全部33个字母');
+    if (cat === 'vowel') return pickL(lang, 'Vowels', 'Гласные', '元音');
+    if (cat === 'consonant') return pickL(lang, 'Consonants', 'Согласные', '辅音');
+    return pickL(lang, 'Signs', 'Знаки', '符号');
   };
 
   return (
@@ -66,10 +75,10 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-[var(--slovo-primary)]">
-              33 Russian Letters · Audio Studio
+              {pickL(lang, '33 Russian Letters · Audio Studio', '33 буквы алфавита · Аудиостудия', '33个俄语字母 · 语音实验室')}
             </div>
             <h3 className="font-serif text-2xl font-bold text-[var(--slovo-ink)]">
-              Cyrillic Sound Lab
+              {pickL(lang, 'Cyrillic Sound Lab', 'Звуковая лаборатория кириллицы', '西里尔字母发音实验室')}
             </h3>
           </div>
           <div className="flex items-center gap-2">
@@ -82,7 +91,7 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
                     : 'text-[var(--slovo-muted)] hover:text-[var(--slovo-ink)]'
                 }`}
               >
-                33-Letter Grid
+                {pickL(lang, '33-Letter Grid', '33 буквы', '33字母表')}
               </button>
               <button
                 onClick={() => setMode('trainer')}
@@ -92,13 +101,13 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
                     : 'text-[var(--slovo-muted)] hover:text-[var(--slovo-ink)]'
                 }`}
               >
-                Look-Alike Trainer
+                {pickL(lang, 'Look-Alike Trainer', 'Похожие буквы', '易混字母练习')}
               </button>
             </div>
             <button
               onClick={onClose}
               className="p-2 rounded-full hover:bg-[var(--slovo-surface)] text-[var(--slovo-muted)]"
-              aria-label="Close Cyrillic Sound Lab"
+              aria-label={pickL(lang, 'Close Cyrillic Sound Lab', 'Закрыть лабораторию', '关闭实验室')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -115,12 +124,13 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-[var(--slovo-ink)]">
-                    Sound: {selected.soundEn}
+                    {pickL(lang, 'Sound:', 'Звук:', '发音：')}{' '}
+                    {pickL(lang, selected.soundEn, selected.soundRu || selected.soundEn, selected.soundZh || selected.soundEn)}
                   </div>
                   <div className="font-serif text-lg font-semibold text-[var(--slovo-primary)]">
                     {selected.exampleRu}{' '}
                     <span className="font-sans text-sm font-normal text-[var(--slovo-muted)]">
-                      — {selected.exampleEn}
+                      — {pickL(lang, selected.exampleEn, selected.exampleRuGloss || selected.exampleEn, selected.exampleZh || selected.exampleEn)}
                     </span>
                   </div>
                 </div>
@@ -130,7 +140,7 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--slovo-primary)] text-white text-sm font-semibold hover:opacity-95 transition"
               >
                 <Volume2 className="w-4 h-4" />
-                Hear Example
+                {pickL(lang, 'Hear Example', 'Слушать пример', '听例词')}
               </button>
             </div>
 
@@ -140,13 +150,13 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
                 <button
                   key={cat}
                   onClick={() => setFilter(cat)}
-                  className={`px-3 py-1.5 rounded-lg border font-medium capitalize transition ${
+                  className={`px-3 py-1.5 rounded-lg border font-medium transition ${
                     filter === cat
                       ? 'border-[var(--slovo-primary)] bg-[var(--slovo-primary)]/10 text-[var(--slovo-primary)]'
                       : 'border-[var(--slovo-border)] text-[var(--slovo-muted)] hover:text-[var(--slovo-ink)]'
                   }`}
                 >
-                  {cat === 'all' ? 'All 33 Letters' : `${cat}s`}
+                  {filterLabel(cat)}
                 </button>
               ))}
             </div>
@@ -169,7 +179,7 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
                       {item.upper}{item.lower}
                     </div>
                     <div className={`text-[10px] truncate mt-0.5 ${isSel ? 'text-white/85' : 'text-[var(--slovo-muted)]'}`}>
-                      {item.exampleEn}
+                      {pickL(lang, item.exampleEn, item.exampleRuGloss || item.exampleEn, item.exampleZh || item.exampleEn)}
                     </div>
                   </button>
                 );
@@ -180,10 +190,20 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
           <div className="text-center py-8 space-y-4">
             <CheckCircle2 className="w-12 h-12 mx-auto text-[var(--slovo-primary)]" />
             <h4 className="font-serif text-2xl font-bold text-[var(--slovo-ink)]">
-              Sharp Ears! {score} / {CONFUSABLE_LETTER_DRILLS.length} Correct
+              {pickL(
+                lang,
+                `Sharp Ears! ${score} / ${CONFUSABLE_LETTER_DRILLS.length} Correct`,
+                `Отличный слух! ${score} из ${CONFUSABLE_LETTER_DRILLS.length}`,
+                `听力很棒！答对 ${score} / ${CONFUSABLE_LETTER_DRILLS.length} 题`
+              )}
             </h4>
             <p className="text-sm text-[var(--slovo-muted)]">
-              You practiced the trickiest Russian letter pairs (Ш/Щ, И/Й, В/Б, Е/Ё, П/Н, Ц/Ч).
+              {pickL(
+                lang,
+                'You practiced the trickiest Russian letter pairs (Ш/Щ, И/Й, В/Б, Е/Ё, П/Н, Ц/Ч).',
+                'Вы отработали самые коварные пары букв русского алфавита (Ш/Щ, И/Й, В/Б, Е/Ё, П/Н, Ц/Ч).',
+                '你已练习了最易混淆的俄语字母对（Ш/Щ、И/Й、В/Б、Е/Ё、П/Н、Ц/Ч）。'
+              )}
             </p>
             <button
               onClick={() => {
@@ -194,19 +214,31 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
               }}
               className="px-5 py-2.5 rounded-xl bg-[var(--slovo-primary)] text-white text-sm font-semibold"
             >
-              Practice Again
+              {pickL(lang, 'Practice Again', 'Повторить', '再练一次')}
             </button>
           </div>
         ) : (
           <div className="space-y-4">
             <div className="flex items-center justify-between text-xs text-[var(--slovo-muted)]">
-              <span>Round {drillIdx + 1} of {CONFUSABLE_LETTER_DRILLS.length}</span>
+              <span>
+                {pickL(
+                  lang,
+                  `Round ${drillIdx + 1} of ${CONFUSABLE_LETTER_DRILLS.length}`,
+                  `Раунд ${drillIdx + 1} из ${CONFUSABLE_LETTER_DRILLS.length}`,
+                  `第 ${drillIdx + 1} / ${CONFUSABLE_LETTER_DRILLS.length} 轮`
+                )}
+              </span>
               <span className="font-semibold text-[var(--slovo-accent)]">{drill.pairLabel}</span>
             </div>
 
             <div className="rounded-2xl border border-[var(--slovo-border)] bg-[var(--slovo-surface)] p-6 text-center space-y-3">
               <div className="text-sm text-[var(--slovo-muted)]">
-                Listen to the Biblical word and pick the letter you hear:
+                {pickL(
+                  lang,
+                  'Listen to the Biblical word and pick the letter you hear:',
+                  'Послушайте библейское слово и выберите нужную букву:',
+                  '聆听圣经单词，选出听到的字母：'
+                )}
               </div>
               <button
                 onClick={() =>
@@ -217,7 +249,7 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[var(--slovo-primary)] text-white font-semibold hover:opacity-95"
               >
                 <Volume2 className="w-5 h-5" />
-                Play Word Aloud
+                {pickL(lang, 'Play Word Aloud', 'Прослушать слово', '朗读单词')}
               </button>
               {picked && (
                 <div className="font-serif text-2xl font-bold text-[var(--slovo-ink)] pt-1">
@@ -252,13 +284,15 @@ export const CyrillicSoundLab: React.FC<CyrillicSoundLabProps> = ({onClose}) => 
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-surface)] p-3.5">
                 <div className="flex items-center gap-2 text-sm text-[var(--slovo-ink)]">
                   <Sparkles className="w-4 h-4 text-[var(--slovo-accent)] shrink-0" />
-                  {drill.hintEn}
+                  {pickL(lang, drill.hintEn, drill.hintRu || drill.hintEn, drill.hintZh || drill.hintEn)}
                 </div>
                 <button
                   onClick={handleNextDrill}
                   className="px-4 py-2 rounded-xl bg-[var(--slovo-primary)] text-white text-sm font-semibold"
                 >
-                  {drillIdx + 1 < CONFUSABLE_LETTER_DRILLS.length ? 'Next Pair' : 'Finish (+20 XP)'}
+                  {drillIdx + 1 < CONFUSABLE_LETTER_DRILLS.length
+                    ? pickL(lang, 'Next Pair', 'Следующая пара', '下一组')
+                    : pickL(lang, 'Finish (+20 XP)', 'Завершить (+20 XP)', '完成 (+20 XP)')}
                 </button>
               </div>
             )}

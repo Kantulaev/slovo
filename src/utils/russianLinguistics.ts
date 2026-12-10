@@ -713,8 +713,10 @@ export function transliterateRussian(text: string): string {
 export interface GrammarHint {
   posRu: string;
   posEn: string;
+  posZh: string;
   accentText: string;
   noteRu: string;
+  noteZh: string;
 }
 
 const PRONOUNS = new Set(['я','ты','он','она','оно','мы','вы','они','меня','тебя','его','её','ее','нас','вас','их','мне','тебе','ему','ей','нам','вам','им','мой','твой','наш','ваш','свой','кто','что','тот','сей','все','всё','всякий','нем','нём','эта','этот']);
@@ -723,21 +725,63 @@ const CONJ_PREP = new Set(['и','а','но','или','да','чтобы','ибо
 export function analyzeRussianGrammar(rawWord: string): GrammarHint {
   const w = stripStress(rawWord).toLowerCase();
   if (PRONOUNS.has(w)) {
-    return {posRu: 'Местоимение', posEn: 'Pronoun', accentText: 'text-sky-700 dark:text-sky-300', noteRu: 'Указывает на лицо или предмет в речи.'};
+    return {
+      posRu: 'Местоимение',
+      posEn: 'Pronoun',
+      posZh: '代词',
+      accentText: 'text-sky-700 dark:text-sky-300',
+      noteRu: 'Указывает на лицо или предмет в речи.',
+      noteZh: '指代句中的人或事物。',
+    };
   }
   if (CONJ_PREP.has(w)) {
-    return {posRu: 'Служебное слово', posEn: 'Preposition / Conjunction', accentText: 'text-stone-600 dark:text-stone-400', noteRu: 'Связывает слова и задаёт падеж или логику фразы.'};
+    return {
+      posRu: 'Служебное слово',
+      posEn: 'Preposition / Conjunction',
+      posZh: '介词 / 连词',
+      accentText: 'text-stone-600 dark:text-stone-400',
+      noteRu: 'Связывает слова и задаёт падеж или логику фразы.',
+      noteZh: '连接词句并决定名词的格或逻辑关系。',
+    };
   }
   if (/(ть|ться|ешь|ишь|ет|ит|ут|ют|ат|ят|ите|айте|яйте|ил|ила|ило|или|ал|ала|али|ся)$/.test(w) && w.length > 3) {
-    return {posRu: 'Глагол', posEn: 'Verb', accentText: 'text-[#145F57] dark:text-[#34B3A0]', noteRu: 'Обозначает действие, состояние или повеление.'};
+    return {
+      posRu: 'Глагол',
+      posEn: 'Verb',
+      posZh: '动词',
+      accentText: 'text-[#145F57] dark:text-[#34B3A0]',
+      noteRu: 'Обозначает действие, состояние или повеление.',
+      noteZh: '表示动作、状态或命令。',
+    };
   }
   if (/(ый|ий|ой|ая|яя|ое|ее|ые|ие|ого|его|ому|ему|ым|им)$/.test(w) && w.length > 4) {
-    return {posRu: 'Прилагательное / Причастие', posEn: 'Adjective / Participle', accentText: 'text-[#B87A24] dark:text-[#E3AD54]', noteRu: 'Описывает признак и согласуется в роде, числе и падеже.'};
+    return {
+      posRu: 'Прилагательное / Причастие',
+      posEn: 'Adjective / Participle',
+      posZh: '形容词 / 分词',
+      accentText: 'text-[#B87A24] dark:text-[#E3AD54]',
+      noteRu: 'Описывает признак и согласуется в роде, числе и падеже.',
+      noteZh: '修饰特征，并在性、数、格上与名词一致。',
+    };
   }
   if (/(всегда|непрестанно|истинно|вечно|сильно|тихо|добро)$/.test(w)) {
-    return {posRu: 'Наречие', posEn: 'Adverb', accentText: 'text-violet-700 dark:text-violet-300', noteRu: 'Неизменяемое слово, уточняющее образ действия.'};
+    return {
+      posRu: 'Наречие',
+      posEn: 'Adverb',
+      posZh: '副词',
+      accentText: 'text-violet-700 dark:text-violet-300',
+      noteRu: 'Неизменяемое слово, уточняющее образ действия.',
+      noteZh: '不变词形，说明动作的方式或程度。',
+    };
   }
-  return {posRu: 'Существительное', posEn: 'Noun', accentText: 'text-teal-700 dark:text-teal-300', noteRu: 'Ключевое смысловое понятие (изменяется по 6 падежам).'};
+  return {
+    posRu: 'Существительное',
+    posEn: 'Noun',
+    posZh: '名词',
+    accentText: 'text-teal-700 dark:text-teal-300',
+    noteRu: 'Ключевое смысловое понятие (изменяется по 6 падежам).',
+    noteZh: '核心实词概念（按俄语六格变化）。',
+  };
 }
 
 export function normalizeRussianForCompare(s: string): string {

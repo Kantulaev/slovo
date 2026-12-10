@@ -61,7 +61,9 @@ export function summarizeWordMasteryTiers(cards: SrsCard[]): Record<WordMasteryT
  */
 export const MasterScroll66Modal: React.FC<{onClose: () => void}> = ({onClose}) => {
   const {profile, annotations, srsCards, settings, jumpToBibleChapter} = useApp();
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
+  const isRu = lang === 'ru';
+  const L = (en: string, ru: string, zh: string) => pickL(lang, en, ru, zh);
   const [testament, setTestament] = useState<'all' | 'OT' | 'NT'>('all');
 
   const sealedBookIds = useMemo(() => {
@@ -93,7 +95,7 @@ export const MasterScroll66Modal: React.FC<{onClose: () => void}> = ({onClose}) 
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Master Scroll 66 Books"
+      aria-label={L('Master Scroll 66 Books', 'Свиток Мастера · 66 книг Библии', '圣经66卷经卷总览')}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -104,22 +106,24 @@ export const MasterScroll66Modal: React.FC<{onClose: () => void}> = ({onClose}) 
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#C7791C] dark:text-[#E7AD56]">
               <ScrollText className="w-3.5 h-3.5" />
               <span className="tabular-nums">
-                {sealedBookIds.size} / 66 {isRu ? 'печатей открыто' : 'Seals Unlocked'}
+                {sealedBookIds.size} / 66 {L('Seals Unlocked', 'печатей открыто', '枚印章已点亮')}
               </span>
             </div>
             <h2 className="font-serif text-xl sm:text-2xl font-bold mt-0.5 text-[#222B24] dark:text-[#F4EFE6]">
-              {isRu ? 'Свиток Мастера · 66 книг Библии' : 'Master’s Scroll · 66 Bible Books'}
+              {L('Master’s Scroll · 66 Bible Books', 'Свиток Мастера · 66 книг Библии', '大师古卷 · 圣经66卷')}
             </h2>
             <p className="text-xs text-[#6B766C] dark:text-[#98A69C] mt-0.5">
-              {isRu
-                ? 'Читайте главы, делайте заметки и проходите уроки, чтобы зажечь золотую печать каждой книги.'
-                : 'Read chapters, highlight verses, and complete lessons to illuminate the wax seal of every book.'}
+              {L(
+                'Read chapters, highlight verses, and complete lessons to illuminate the wax seal of every book.',
+                'Читайте главы, делайте заметки и проходите уроки, чтобы зажечь золотую печать каждой книги.',
+                '阅读章节、添加经文笔记并完成课程，点亮每卷圣经的金印。'
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={L('Close', 'Закрыть', '关闭')}
             className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#556157] dark:text-[#A4B2A8] cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -137,9 +141,9 @@ export const MasterScroll66Modal: React.FC<{onClose: () => void}> = ({onClose}) 
           </div>
           <div className="flex gap-1.5 flex-wrap">
             {([
-              {id: 'all', en: 'All 66', ru: 'Все 66'},
-              {id: 'OT', en: 'Old Testament (39)', ru: 'Ветхий (39)'},
-              {id: 'NT', en: 'New Testament (27)', ru: 'Новый (27)'},
+              {id: 'all', en: 'All 66', ru: 'Все 66', zh: '全部 66 卷'},
+              {id: 'OT', en: 'Old Testament (39)', ru: 'Ветхий (39)', zh: '旧约 (39)'},
+              {id: 'NT', en: 'New Testament (27)', ru: 'Новый (27)', zh: '新约 (27)'},
             ] as const).map((tab) => (
               <button
                 key={tab.id}
@@ -154,7 +158,7 @@ export const MasterScroll66Modal: React.FC<{onClose: () => void}> = ({onClose}) 
                     : 'bg-[#FFFDF8] dark:bg-[#1C2620] text-[#556157] dark:text-[#A4B2A8] border border-[#E7DEC9] dark:border-[#2C3A32]'
                 }`}
               >
-                {isRu ? tab.ru : tab.en}
+                {L(tab.en, tab.ru, tab.zh)}
               </button>
             ))}
           </div>
@@ -180,10 +184,10 @@ export const MasterScroll66Modal: React.FC<{onClose: () => void}> = ({onClose}) 
               >
                 <div className="min-w-0">
                   <div className="text-xs font-bold truncate text-[#222B24] dark:text-[#F4EFE6]">
-                    {isRu ? book.nameRu : book.nameEn}
+                    {lang === 'zh' ? book.nameZh : isRu ? book.nameRu : book.nameEn}
                   </div>
                   <div className="text-[10px] text-[#6B766C] dark:text-[#98A69C] tabular-nums">
-                    {book.chapters} {isRu ? 'гл.' : 'ch.'}
+                    {book.chapters} {L('ch.', 'гл.', '章')}
                   </div>
                 </div>
                 <div
@@ -208,14 +212,14 @@ export const MasterScroll66Modal: React.FC<{onClose: () => void}> = ({onClose}) 
 
 type ThemeKey = 'all' | 'god' | 'grace' | 'word' | 'spirit' | 'covenant' | 'heart';
 
-const THEME_FILTERS: Array<{id: ThemeKey; ru: string; en: string}> = [
-  {id: 'all', ru: 'Все темы', en: 'All Themes'},
-  {id: 'god', ru: 'Бог и Слава', en: 'God & Glory'},
-  {id: 'grace', ru: 'Благодать и Мир', en: 'Grace & Peace'},
-  {id: 'word', ru: 'Слово и Истина', en: 'Word & Truth'},
-  {id: 'spirit', ru: 'Дух и Жизнь', en: 'Spirit & Life'},
-  {id: 'covenant', ru: 'Завет и Путь', en: 'Covenant & Way'},
-  {id: 'heart', ru: 'Сердце и Молитва', en: 'Heart & Prayer'},
+const THEME_FILTERS: Array<{id: ThemeKey; ru: string; en: string; zh: string}> = [
+  {id: 'all', ru: 'Все темы', en: 'All Themes', zh: '全部主题'},
+  {id: 'god', ru: 'Бог и Слава', en: 'God & Glory', zh: '神与荣耀'},
+  {id: 'grace', ru: 'Благодать и Мир', en: 'Grace & Peace', zh: '恩典与平安'},
+  {id: 'word', ru: 'Слово и Истина', en: 'Word & Truth', zh: '圣言与真理'},
+  {id: 'spirit', ru: 'Дух и Жизнь', en: 'Spirit & Life', zh: '圣灵与生命'},
+  {id: 'covenant', ru: 'Завет и Путь', en: 'Covenant & Way', zh: '圣约与道路'},
+  {id: 'heart', ru: 'Сердце и Молитва', en: 'Heart & Prayer', zh: '内心与祷告'},
 ];
 
 const FALLBACK_ATLAS_ROOTS: StrongsAtlasRoot[] = STRONGS_ROOT_QUIZ_ITEMS.map((item) => {
@@ -253,7 +257,9 @@ const FALLBACK_ATLAS_ROOTS: StrongsAtlasRoot[] = STRONGS_ROOT_QUIZ_ITEMS.map((it
  */
 export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) => {
   const {srsCards, toughWords, settings, addOrUpdateSrsCard, jumpToBibleChapter, notify} = useApp();
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
+  const isRu = lang === 'ru';
+  const L = (en: string, ru: string, zh: string) => pickL(lang, en, ru, zh);
 
   const [atlasRoots, setAtlasRoots] = useState<StrongsAtlasRoot[]>(() => {
     const cached = getStrongsAtlasRoots();
@@ -397,9 +403,11 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
       strongs: item.strongs.toUpperCase(),
     });
     notify(
-      isRu
-        ? `Корень ${item.strongs} добавлен в SRS — звезда стала ярче!`
-        : `${item.strongs} saved to SRS — its star now shines brighter!`,
+      L(
+        `${item.strongs} saved to SRS — its star now shines brighter!`,
+        `Корень ${item.strongs} добавлен в SRS — звезда стала ярче!`,
+        `词根 ${item.strongs} 已加入复习库 — 这颗星更加明亮了！`
+      ),
       'success'
     );
   };
@@ -418,7 +426,7 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Strong's Biblical Root Atlas"
+      aria-label={L("Strong's Biblical Root Atlas", 'Карта библейских корней', '斯特朗圣经词根星图')}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -429,28 +437,32 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#66BA93]">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>Strong’s Atlas</span>
+              <span>{L('Strong’s Atlas', 'Атлас Стронга', '斯特朗原文星图')}</span>
               <span>·</span>
               <span className="tabular-nums">
                 {counts.illuminated} / {counts.total}{' '}
-                {isRu ? 'звёзд зажжено' : 'Stars Lit'}
+                {L('Stars Lit', 'звёзд зажжено', '颗星已点亮')}
               </span>
             </div>
             <h2 className="font-serif text-lg sm:text-2xl font-bold mt-0.5 text-[#222B24] dark:text-[#F4EFE6]">
-              {isRu
-                ? 'Карта библейских корней (Иврит и Греческий)'
-                : 'Biblical Root Star Atlas (Hebrew & Greek)'}
+              {L(
+                'Biblical Root Star Atlas (Hebrew & Greek)',
+                'Карта библейских корней (Иврит и Греческий)',
+                '圣经原文词根星图（希伯来语 · 希腊语）'
+              )}
             </h2>
             <p className="text-xs text-[#6B766C] dark:text-[#98A69C] mt-0.5">
-              {isRu
-                ? 'Нажмите на любую звезду или ссылку стиха, чтобы перейти прямо в нужный стих Библии и зажечь корень в SRS.'
-                : 'Tap any star or verse chip to jump straight to the exact Scripture verse and kindle its root in SRS.'}
+              {L(
+                'Tap any star or verse chip to jump straight to the exact Scripture verse and kindle its root in SRS.',
+                'Нажмите на любую звезду или ссылку стиха, чтобы перейти прямо в нужный стих Библии и зажечь корень в SRS.',
+                '点击星辰或经文标签可直接跳转阅读相应经文，并将该原文词根收入间隔复习库。'
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={L('Close', 'Закрыть', '关闭')}
             className="p-2 rounded-xl hover:bg-[#F3ECD9] dark:hover:bg-[#222C26] text-[#556157] dark:text-[#A4B2A8] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
@@ -463,7 +475,7 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
           <div className="px-4 sm:px-6 pt-3 pb-2 bg-[#FCF9F2] dark:bg-[#111815] border-b border-[#EFE7D4] dark:border-[#243029]">
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#556157] dark:text-[#A9B7AE]">
-                <span>{isRu ? 'Небесная карта корней' : 'Celestial Root Sky'}</span>
+                <span>{L('Celestial Root Sky', 'Небесная карта корней', '天穹词根星图')}</span>
                 {hoveredRoot && (
                   <span className="text-[#C7791C] dark:text-[#F2C16B] font-mono text-[11px] truncate max-w-[200px] sm:max-w-none">
                     · {hoveredRoot.strongs} · {hoveredRoot.original} ({hoveredRoot.correctRu})
@@ -475,7 +487,11 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                 onClick={() => setShowSkyMap((v) => !v)}
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer"
               >
-                <span>{showSkyMap ? (isRu ? 'Свернуть небо' : 'Hide Sky') : (isRu ? 'Показать небо' : 'Show Sky')}</span>
+                <span>
+                  {showSkyMap
+                    ? L('Hide Sky', 'Свернуть небо', '收起星图')
+                    : L('Show Sky', 'Показать небо', '展开星图')}
+                </span>
                 {showSkyMap ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
             </div>
@@ -487,7 +503,7 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                     viewBox="0 0 800 216"
                     className="w-full h-auto max-h-[210px] block select-none"
                     role="img"
-                    aria-label={isRu ? 'Созвездия библейских корней' : 'Biblical Root Constellations'}
+                    aria-label={L('Biblical Root Constellations', 'Созвездия библейских корней', '圣经词根星座')}
                   >
                     <defs>
                       <radialGradient id="starGlowGold" cx="50%" cy="50%" r="50%">
@@ -511,10 +527,10 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
 
                     {/* Constellation Labels */}
                     <text x="20" y="22" fill="#E7AD56" fontSize="10" fontWeight="700" letterSpacing="1.4" opacity="0.85">
-                      {isRu ? 'ИВРИТ · ВЕТХИЙ ЗАВЕТ' : 'HEBREW · OLD TESTAMENT'}
+                      {L('HEBREW · OLD TESTAMENT', 'ИВРИТ · ВЕТХИЙ ЗАВЕТ', '希伯来语 · 旧约')}
                     </text>
                     <text x="780" y="22" textAnchor="end" fill="#66BA93" fontSize="10" fontWeight="700" letterSpacing="1.4" opacity="0.85">
-                      {isRu ? 'ГРЕЧЕСКИЙ · НОВЫЙ ЗАВЕТ' : 'GREEK · NEW TESTAMENT'}
+                      {L('GREEK · NEW TESTAMENT', 'ГРЕЧЕСКИЙ · НОВЫЙ ЗАВЕТ', '希腊语 · 新约')}
                     </text>
 
                     {/* Faint Constellation Filaments between adjacent illuminated stars */}
@@ -617,7 +633,7 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                           {activeRoot.strongs}
                         </span>
                         <span className="text-xs text-[#6B766C] dark:text-[#98A69C]">
-                          · {activeRoot.language === 'Hebrew' ? (isRu ? 'Иврит' : 'Hebrew') : (isRu ? 'Греческий' : 'Greek')} ·{' '}
+                          · {activeRoot.language === 'Hebrew' ? L('Hebrew', 'Иврит', '希伯来语') : L('Greek', 'Греческий', '希腊语')} ·{' '}
                           <span className="tabular-nums">{activeRoot.totalUses}×</span>
                         </span>
                         <span
@@ -643,7 +659,7 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                           onClick={() => handleJumpVerse(b, c, v)}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#E9F5EE] dark:bg-[#142A20] text-[#2D6A4F] dark:text-[#66BA93] hover:bg-[#D5ECE0] dark:hover:bg-[#1B3A2C] text-xs font-semibold cursor-pointer transition"
                         >
-                          <span>{formatVerseRef(b, c, v, isRu ? 'ru' : 'en')}</span>
+                          <span>{formatVerseRef(b, c, v, lang === 'zh' ? 'zh' : isRu ? 'ru' : 'en')}</span>
                           <ArrowUpRight className="w-3 h-3" />
                         </button>
                       ))}
@@ -656,12 +672,12 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                         {savedCardIds.has(`strongs:${activeRoot.strongs.toUpperCase()}`) ? (
                           <>
                             <Check className="w-3.5 h-3.5 text-[#2D6A4F]" />
-                            <span>{isRu ? 'В SRS' : 'In SRS'}</span>
+                            <span>{L('In SRS', 'В SRS', '已在复习库')}</span>
                           </>
                         ) : (
                           <>
                             <BookmarkPlus className="w-3.5 h-3.5 text-[#D98A2B]" />
-                            <span>{isRu ? '+ В SRS' : '+ SRS'}</span>
+                            <span>{L('+ SRS', '+ В SRS', '+ 加入复习')}</span>
                           </>
                         )}
                       </button>
@@ -681,18 +697,18 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={
-                    isRu
-                      ? 'Поиск по корню: G3056, шалом, милость, λóγος, любовь, Пс 23...'
-                      : 'Search root: G3056, shalom, grace, logos, αγαπη, Ps 23...'
-                  }
+                  placeholder={L(
+                    'Search root: G3056, shalom, grace, logos, αγαπη, Ps 23...',
+                    'Поиск по корню: G3056, шалом, милость, λóγος, любовь, Пс 23...',
+                    '搜索词根：G3056, shalom, grace, logos, 诗篇 23...'
+                  )}
                   className="w-full pl-8 pr-8 py-1.5 rounded-xl border border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#1A231E] text-xs text-[#222B24] dark:text-[#F4EFE6]"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
+                    aria-label={L('Clear search', 'Очистить', '清空搜索')}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#7A857C] hover:text-[#222B24] dark:hover:text-white cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -702,10 +718,10 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
 
               <div className="flex flex-wrap gap-1.5">
                 {([
-                  {id: 'all', label: isRu ? `Все (${counts.total})` : `All (${counts.total})`},
-                  {id: 'Hebrew', label: isRu ? `Иврит (${counts.hebrew})` : `Hebrew (${counts.hebrew})`},
-                  {id: 'Greek', label: isRu ? `Греч. (${counts.greek})` : `Greek (${counts.greek})`},
-                  {id: 'illuminated', label: isRu ? `★ Зажжённые (${counts.illuminated})` : `★ Lit (${counts.illuminated})`},
+                  {id: 'all', label: L(`All (${counts.total})`, `Все (${counts.total})`, `全部 (${counts.total})`)},
+                  {id: 'Hebrew', label: L(`Hebrew (${counts.hebrew})`, `Иврит (${counts.hebrew})`, `希伯来语 (${counts.hebrew})`)},
+                  {id: 'Greek', label: L(`Greek (${counts.greek})`, `Греч. (${counts.greek})`, `希腊语 (${counts.greek})`)},
+                  {id: 'illuminated', label: L(`★ Lit (${counts.illuminated})`, `★ Зажжённые (${counts.illuminated})`, `★ 已点亮 (${counts.illuminated})`)},
                 ] as const).map((t) => (
                   <button
                     key={t.id}
@@ -742,7 +758,7 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                       : 'bg-[#FFFDF8] dark:bg-[#1A231E] text-[#6B766C] dark:text-[#9AA89E] border border-[#E7DEC9] dark:border-[#2B3830] hover:border-[#D98A2B]'
                   }`}
                 >
-                  {isRu ? th.ru : th.en}
+                  {L(th.en, th.ru, th.zh)}
                 </button>
               ))}
             </div>
@@ -753,9 +769,11 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
             {filteredRoots.length === 0 ? (
               <div className="py-10 text-center space-y-2 text-sm text-[#6B766C] dark:text-[#98A69C]">
                 <p>
-                  {isRu
-                    ? 'По вашему запросу корни не найдены.'
-                    : 'No biblical roots match your current filters.'}
+                  {L(
+                    'No biblical roots match your current filters.',
+                    'По вашему запросу корни не найдены.',
+                    '没有找到符合当前筛选条件的词根。'
+                  )}
                 </p>
                 <button
                   type="button"
@@ -766,7 +784,7 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                   }}
                   className="text-xs font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:underline cursor-pointer"
                 >
-                  {isRu ? 'Сбросить фильтры' : 'Reset filters'}
+                  {L('Reset filters', 'Сбросить фильтры', '重置筛选')}
                 </button>
               </div>
             ) : (
@@ -801,12 +819,8 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                                 <span>·</span>
                                 <span>
                                   {item.language === 'Hebrew'
-                                    ? isRu
-                                      ? 'Иврит'
-                                      : 'Hebrew'
-                                    : isRu
-                                      ? 'Греч.'
-                                      : 'Greek'}
+                                    ? L('Hebrew', 'Иврит', '希伯来语')
+                                    : L('Greek', 'Греч.', '希腊语')}
                                 </span>
                                 <span>·</span>
                                 <span>{item.totalUses}×</span>
@@ -847,7 +861,11 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                                     : 'hover:bg-[#EFE7D4] dark:hover:bg-[#232E27] text-[#8A6D3B] dark:text-[#E7AD56]'
                                 }`}
                                 aria-label={isSaved ? 'Saved in SRS' : 'Add root to SRS'}
-                                title={isSaved ? (isRu ? 'В SRS' : 'In SRS') : (isRu ? 'Добавить в SRS' : 'Add to SRS')}
+                                title={
+                                  isSaved
+                                    ? L('In SRS', 'В SRS', '已在复习库')
+                                    : L('Add to SRS', 'Добавить в SRS', '加入复习库')
+                                }
                               >
                                 {isSaved ? <Check className="w-4 h-4" /> : <BookmarkPlus className="w-4 h-4" />}
                               </button>
@@ -875,7 +893,7 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                                 onClick={() => handleJumpVerse(b, c, v)}
                                 className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg bg-[#E9F5EE]/85 dark:bg-[#142A20] text-[11px] font-semibold text-[#2D6A4F] dark:text-[#66BA93] hover:bg-[#D5ECE0] dark:hover:bg-[#1C3B2D] cursor-pointer transition"
                               >
-                                <span>{formatVerseRef(b, c, v, isRu ? 'ru' : 'en')}</span>
+                                <span>{formatVerseRef(b, c, v, lang === 'zh' ? 'zh' : isRu ? 'ru' : 'en')}</span>
                                 <ArrowUpRight className="w-3 h-3" />
                               </button>
                             ))
@@ -895,9 +913,11 @@ export const StrongsAtlasModal: React.FC<{onClose: () => void}> = ({onClose}) =>
                       onClick={() => setVisibleLimit((n) => n + 48)}
                       className="btn-secondary text-xs py-2 px-5"
                     >
-                      {isRu
-                        ? `Показать ещё (${filteredRoots.length - visibleLimit} осталось)`
-                        : `Show more (${filteredRoots.length - visibleLimit} remaining)`}
+                      {L(
+                        `Show more (${filteredRoots.length - visibleLimit} remaining)`,
+                        `Показать ещё (${filteredRoots.length - visibleLimit} осталось)`,
+                        `展开更多（还剩 ${filteredRoots.length - visibleLimit} 条）`
+                      )}
                     </button>
                   </div>
                 )}
@@ -920,6 +940,8 @@ const SECRET_RIDDLES = [
     ref: 'Psalm 119:105',
     maskedRu: 'Слово Твоё — ____ ноге моей и свет стезе моей.',
     enHint: 'Your word is a LAMP to my feet and a light to my path.',
+    ruHint: 'Слово Твоё — СВЕТИЛЬНИК ноге моей (Пс. 119:105).',
+    zhHint: '你的话是我脚前的“灯”（свети́льник），是我路上的光。',
     answer: 'свети́льник',
     options: ['свети́льник', 'исто́чник', 'храни́тель'],
   },
@@ -927,6 +949,8 @@ const SECRET_RIDDLES = [
     ref: 'Proverbs 15:1',
     maskedRu: 'Кроткий ____ отвращает гнев, а оскорбительное слово возбуждает ярость.',
     enHint: 'A gentle ANSWER turns away wrath.',
+    ruHint: 'Кроткий ОТВЕТ отвращает гнев (Притч. 15:1).',
+    zhHint: '柔和的“回答”（отве́т）使怒消退。',
     answer: 'отве́т',
     options: ['отве́т', 'ве́тер', 'голос'],
   },
@@ -934,6 +958,8 @@ const SECRET_RIDDLES = [
     ref: 'Matthew 5:14',
     maskedRu: 'Вы — ____ мира. Не может укрыться город, стоящий на верху горы.',
     enHint: 'You are the LIGHT of the world.',
+    ruHint: 'Вы — СВЕТ мира (Мф. 5:14).',
+    zhHint: '你们是世上的“光”（свет）。',
     answer: 'свет',
     options: ['свет', 'дом', 'хлеб'],
   },
@@ -941,6 +967,8 @@ const SECRET_RIDDLES = [
     ref: 'John 14:27',
     maskedRu: '____ оставляю вам, мир Мой даю вам.',
     enHint: 'PEACE I leave with you; my peace I give you.',
+    ruHint: 'МИР оставляю вам (Ин. 14:27).',
+    zhHint: '我留下“平安”（Мир）给你们。',
     answer: 'Мир',
     options: ['Мир', 'Сон', 'Путь'],
   },
@@ -948,6 +976,8 @@ const SECRET_RIDDLES = [
     ref: '1 Corinthians 13:13',
     maskedRu: 'А теперь пребывают сии три: вера, надежда, ____; но она из них больше.',
     enHint: 'Faith, hope, and LOVE—and the greatest of these is love.',
+    ruHint: 'Вера, надежда, ЛЮБОВЬ (1 Кор. 13:13).',
+    zhHint: '如今常存的有信，有望，有“爱”（любо́вь），这三样，其中最大的是爱。',
     answer: 'любо́вь',
     options: ['любо́вь', 'сла́ва', 'си́ла'],
   },
@@ -955,6 +985,8 @@ const SECRET_RIDDLES = [
     ref: 'Psalm 23:1',
     maskedRu: 'Господь — ____ мой; я ни в чём не буду нуждаться.',
     enHint: 'The Lord is my SHEPHERD; I shall not want.',
+    ruHint: 'Господь — ПАСТЫРЬ мой (Пс. 23:1).',
+    zhHint: '耶和华是我的“牧者”（Па́стырь），我必不致缺乏。',
     answer: 'Па́стырь',
     options: ['Па́стырь', 'Учи́тель', 'Стра́ж'],
   },
@@ -962,6 +994,8 @@ const SECRET_RIDDLES = [
     ref: 'John 1:1',
     maskedRu: 'В начале было ____, и оно было у Бога.',
     enHint: 'In the beginning was the WORD.',
+    ruHint: 'В начале было СЛОВО (Ин. 1:1).',
+    zhHint: '太初有“道”（Сло́во），道与神同在。',
     answer: 'Сло́во',
     options: ['Сло́во', 'Не́бо', 'У́тро'],
   },
@@ -1047,7 +1081,9 @@ export const SecretVerseRiddleCard: React.FC = () => {
         )}
       </p>
 
-      <p className="text-xs text-[#6B766C] dark:text-[#98A69C] italic">{riddle.enHint}</p>
+      <p className="text-xs text-[#6B766C] dark:text-[#98A69C] italic">
+        {L(riddle.enHint, riddle.ruHint, riddle.zhHint)}
+      </p>
 
       {!solved && (
         <div className="flex flex-wrap gap-2 pt-1">
@@ -1076,7 +1112,8 @@ export const SecretVerseRiddleCard: React.FC = () => {
  */
 export const WeeklyReportModal: React.FC<{onClose: () => void}> = ({onClose}) => {
   const {profile, srsCards, gameStats, toughWords, settings, notify} = useApp();
-  const isRu = settings.uiLang === 'ru';
+  const lang = settings.uiLang;
+  const L = (en: string, ru: string, zh: string) => pickL(lang, en, ru, zh);
   const [copied, setCopied] = useState(false);
 
   const tiers = useMemo(() => summarizeWordMasteryTiers(srsCards), [srsCards]);
@@ -1096,16 +1133,20 @@ export const WeeklyReportModal: React.FC<{onClose: () => void}> = ({onClose}) =>
   const blitzBest = gameStats['blitz-60']?.bestScore ?? 0;
   const survivalBest = gameStats['survival-3']?.bestScore ?? 0;
 
+  const topBookName = L(topBook.nameEn, topBook.nameRu, topBook.nameZh ?? topBook.nameEn);
+
   const handleCopyReport = async () => {
-    const text = isRu
-      ? `Отчёт недели SLOVO · ${profile.displayName}\n🔥 Серия: ${profile.streak} дн. | ✨ Опыт: ${profile.xp} XP\n📖 Главная книга: ${topBook.nameRu} (${topBook.masteryPct}%)\n🏆 Освоено слов: ${srsCards.length} | Игр сыграно: ${totalPlays}`
-      : `SLOVO Weekly Report · ${profile.displayName}\n🔥 Streak: ${profile.streak}d | ✨ Total XP: ${profile.xp}\n📖 Top Book: ${topBook.nameEn} (${topBook.masteryPct}%)\n🏆 Words in Deck: ${srsCards.length} | Brain Gym Plays: ${totalPlays}`;
+    const text = L(
+      `SLOVO Weekly Report · ${profile.displayName}\n🔥 Streak: ${profile.streak}d | ✨ Total XP: ${profile.xp}\n📖 Top Book: ${topBook.nameEn} (${topBook.masteryPct}%)\n🏆 Words in Deck: ${srsCards.length} | Brain Gym Plays: ${totalPlays}`,
+      `Отчёт недели SLOVO · ${profile.displayName}\n🔥 Серия: ${profile.streak} дн. | ✨ Опыт: ${profile.xp} XP\n📖 Главная книга: ${topBook.nameRu} (${topBook.masteryPct}%)\n🏆 Освоено слов: ${srsCards.length} | Игр сыграно: ${totalPlays}`,
+      `SLOVO 每周学习报告 · ${profile.displayName}\n🔥 连续学习: ${profile.streak} 天 | ✨ 总经验: ${profile.xp} XP\n📖 掌握最佳书卷: ${topBookName} (${topBook.masteryPct}%)\n🏆 词库卡片: ${srsCards.length} 张 | 小游戏局数: ${totalPlays}`
+    );
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      notify(isRu ? 'Отчёт скопирован!' : 'Weekly report copied!', 'success');
+      notify(L('Weekly report copied!', 'Отчёт скопирован!', '每周学习报告已复制！'), 'success');
     } catch {
-      notify(isRu ? 'Не удалось скопировать' : 'Copy unavailable', 'info');
+      notify(L('Copy unavailable', 'Не удалось скопировать', '无法复制'), 'info');
     }
   };
 
@@ -1115,7 +1156,7 @@ export const WeeklyReportModal: React.FC<{onClose: () => void}> = ({onClose}) =>
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Personal Weekly Report"
+      aria-label={L('Personal Weekly Report', 'Отчёт недели', '个人周报')}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -1125,17 +1166,21 @@ export const WeeklyReportModal: React.FC<{onClose: () => void}> = ({onClose}) =>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={L('Close', 'Закрыть', '关闭')}
             className="absolute top-4 right-4 p-1.5 rounded-xl bg-white/15 hover:bg-white/25 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
           <div className="text-[11px] font-bold uppercase tracking-widest text-[#F6D58E]">
-            SLOVO · {isRu ? 'Персональный отчёт недели' : 'Personal Weekly Digest'}
+            SLOVO · {L('Personal Weekly Digest', 'Персональный отчёт недели', '个人每周摘要')}
           </div>
           <h2 className="font-serif text-2xl font-bold mt-1">{profile.displayName}</h2>
           <p className="text-xs text-white/80 mt-0.5">
-            {isRu ? 'Ваш ритм изучения русского через Писание' : 'Your Russian through Scripture momentum'}
+            {L(
+              'Your Russian through Scripture momentum',
+              'Ваш ритм изучения русского через Писание',
+              '你通过圣经学习俄语的每周成长节奏'
+            )}
           </p>
         </div>
 
@@ -1144,15 +1189,17 @@ export const WeeklyReportModal: React.FC<{onClose: () => void}> = ({onClose}) =>
             <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32]">
               <div className="flex items-center gap-1.5 text-xs text-[#6B766C] dark:text-[#98A69C]">
                 <Flame className="w-3.5 h-3.5 text-[#D98A2B]" />
-                <span>{isRu ? 'Серия дней' : 'Active Streak'}</span>
+                <span>{L('Active Streak', 'Серия дней', '连续学习')}</span>
               </div>
-              <div className="font-serif text-2xl font-bold mt-1 tabular-nums">{profile.streak} {isRu ? 'дн.' : 'days'}</div>
+              <div className="font-serif text-2xl font-bold mt-1 tabular-nums">
+                {profile.streak} {L('days', 'дн.', '天')}
+              </div>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32]">
               <div className="flex items-center gap-1.5 text-xs text-[#6B766C] dark:text-[#98A69C]">
                 <Trophy className="w-3.5 h-3.5 text-[#2D6A4F]" />
-                <span>{isRu ? 'Рекорд комбо' : 'Best Combo'}</span>
+                <span>{L('Best Combo', 'Рекорд комбо', '最高连击')}</span>
               </div>
               <div className="font-serif text-2xl font-bold mt-1 tabular-nums">
                 ×{Math.max(profile.stats?.maxCombo ?? 1, 1)}
@@ -1162,20 +1209,20 @@ export const WeeklyReportModal: React.FC<{onClose: () => void}> = ({onClose}) =>
             <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32]">
               <div className="flex items-center gap-1.5 text-xs text-[#6B766C] dark:text-[#98A69C]">
                 <BookOpen className="w-3.5 h-3.5 text-[#3B82A6]" />
-                <span>{isRu ? 'Главная книга' : 'Top Book'}</span>
+                <span>{L('Top Book', 'Главная книга', '掌握最佳书卷')}</span>
               </div>
               <div className="font-serif text-base font-bold mt-1 truncate">
-                {isRu ? topBook.nameRu : topBook.nameEn}
+                {topBookName}
               </div>
               <div className="text-[11px] text-[#2D6A4F] dark:text-[#66BA93] font-semibold tabular-nums">
-                {topBook.masteryPct}% {isRu ? 'освоено' : 'mastered'}
+                {topBook.masteryPct}% {L('mastered', 'освоено', '已掌握')}
               </div>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32]">
               <div className="flex items-center gap-1.5 text-xs text-[#6B766C] dark:text-[#98A69C]">
                 <Sparkles className="w-3.5 h-3.5 text-[#9A5E14]" />
-                <span>{isRu ? 'Слова в памяти' : 'Words Tracked'}</span>
+                <span>{L('Words Tracked', 'Слова в памяти', '累计词汇卡')}</span>
               </div>
               <div className="font-serif text-2xl font-bold mt-1 tabular-nums">
                 {srsCards.length + toughWords.length}
@@ -1185,14 +1232,14 @@ export const WeeklyReportModal: React.FC<{onClose: () => void}> = ({onClose}) =>
 
           <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#E7DEC9] dark:border-[#2C3A32] space-y-2">
             <div className="text-xs font-bold text-[#556157] dark:text-[#A4B2A8]">
-              {isRu ? 'Уровни мастерства слов (SRS)' : 'Word Mastery Tiers (SRS)'}
+              {L('Word Mastery Tiers (SRS)', 'Уровни мастерства слов (SRS)', '词汇掌握等级分布 (SRS)')}
             </div>
             <div className="grid grid-cols-4 gap-2 text-center">
               {([
-                {key: 'bronze', label: isRu ? 'Бронза' : 'Bronze', color: '#B07046'},
-                {key: 'silver', label: isRu ? 'Серебро' : 'Silver', color: '#7D8B94'},
-                {key: 'gold', label: isRu ? 'Золото' : 'Gold', color: '#D98A2B'},
-                {key: 'master', label: isRu ? 'Мастер' : 'Master', color: '#2D6A4F'},
+                {key: 'bronze', label: L('Bronze', 'Бронза', '青铜'), color: '#B07046'},
+                {key: 'silver', label: L('Silver', 'Серебро', '白银'), color: '#7D8B94'},
+                {key: 'gold', label: L('Gold', 'Золото', '黄金'), color: '#D98A2B'},
+                {key: 'master', label: L('Master', 'Мастер', '大师'), color: '#2D6A4F'},
               ] as const).map((tier) => (
                 <div key={tier.key} className="p-2 rounded-xl bg-[#FFFDF8] dark:bg-[#1B241F]">
                   <div className="font-serif text-lg font-bold tabular-nums" style={{color: tier.color}}>
@@ -1206,18 +1253,26 @@ export const WeeklyReportModal: React.FC<{onClose: () => void}> = ({onClose}) =>
 
           {(blitzBest > 0 || survivalBest > 0) && (
             <div className="text-xs text-[#6B766C] dark:text-[#98A69C] flex items-center justify-between px-1 tabular-nums">
-              <span>{isRu ? 'Рекорд Блиц 60с:' : '60s Blitz Best:'} <strong>{blitzBest}</strong></span>
-              <span>{isRu ? 'Выживание (3 жизни):' : 'Survival Best:'} <strong>{survivalBest}</strong></span>
+              <span>
+                {L('60s Blitz Best:', 'Рекорд Блиц 60с:', '60秒闪电战最高：')} <strong>{blitzBest}</strong>
+              </span>
+              <span>
+                {L('Survival Best:', 'Выживание (3 жизни):', '三命生存最高：')} <strong>{survivalBest}</strong>
+              </span>
             </div>
           )}
 
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={handleCopyReport} className="btn-secondary text-xs py-2 px-4">
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? (isRu ? 'Скопировано' : 'Copied') : (isRu ? 'Поделиться итогом' : 'Copy Summary')}</span>
+              <span>
+                {copied
+                  ? L('Copied', 'Скопировано', '已复制')
+                  : L('Copy Summary', 'Поделиться итогом', '分享总结')}
+              </span>
             </button>
             <button type="button" onClick={onClose} className="btn-primary text-xs py-2 px-5">
-              {isRu ? 'Закрыть' : 'Close'}
+              {L('Close', 'Закрыть', '关闭')}
             </button>
           </div>
         </div>

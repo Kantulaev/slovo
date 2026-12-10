@@ -522,7 +522,7 @@ export const ProfileView: React.FC = () => {
                         {lang === 'zh' ? BOOK_MAP.get(b.bookId)?.nameZh ?? b.nameEn : isRu ? b.nameRu : b.nameEn}
                       </div>
                       <div className="text-[11px] text-[#6B766C] dark:text-[#98A69C] truncate">
-                        {isRu ? b.subtitleRu : b.subtitleEn}
+                        {pickL(lang, b.subtitleEn, b.subtitleRu, b.subtitleZh ?? b.subtitleEn)}
                       </div>
                     </div>
                     <span className="text-sm font-bold tabular-nums" style={{color: b.accent}}>

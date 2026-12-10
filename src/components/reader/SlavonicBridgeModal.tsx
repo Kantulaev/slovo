@@ -161,7 +161,7 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
               </div>
 
               <div className="text-xs font-semibold text-[#3F4A41] dark:text-[#D1DACF] flex items-center gap-1.5 flex-wrap">
-                <span>{item.enMeaning}</span>
+                <span>{lang === 'zh' ? item.zhMeaning || item.enMeaning : item.enMeaning}</span>
                 <span>·</span>
                 {(() => {
                   const coord = parseVerseRefToCoord(item.verseRef);
@@ -185,10 +185,17 @@ export const SlavonicBridgeModal: React.FC<Props> = ({onClose}) => {
                 })()}
               </div>
 
-              {item.isFalseFriend && (item.trapNoteEn || item.trapNoteRu) && (
+              {item.isFalseFriend && (item.trapNoteEn || item.trapNoteRu || item.trapNoteZh) && (
                 <div className="flex items-start gap-1.5 text-[11px] text-[#9A5E14] dark:text-[#F2C16B] bg-[#FCE8B2]/45 dark:bg-[#3A2C14] rounded-xl px-2.5 py-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>{isRu ? item.trapNoteRu : item.trapNoteEn}</span>
+                  <span>
+                    {pickL(
+                      lang,
+                      item.trapNoteEn || '',
+                      item.trapNoteRu || item.trapNoteEn || '',
+                      item.trapNoteZh || item.trapNoteEn || ''
+                    )}
+                  </span>
                 </div>
               )}
 

@@ -1296,5 +1296,162 @@ test('Flashcard game adapter prioritizes weak/due cards, resolves Russian target
   assert.ok(stubs[0].ruTokens.length > 0);
 });
 
+import {COURSE_SECTIONS, getLocalizedNodeTitle, getUnitStepKinds} from '../data/curriculum365';
+import {COURSE_UNIT_VOCAB, getUnitVocab} from '../data/courseVocabulary';
+import {getRadioForNode, getStoryForNode} from '../data/courseStoriesRadio';
+import {getLocalizedBreakthrough} from '../data/russianBreakthroughsI18n';
+import {buildStructuredLessonSteps, isTypedRussianAnswerCorrect} from './structuredLessonBuilder';
 
+test('Duolingo course hierarchy: 5 Sections, all 29 Units localized (EN/ZH/RU) with Story, Radio, Practice & Review steps', () => {
+  assert.equal(COURSE_SECTIONS.length, 5);
+  const coveredCefr = COURSE_SECTIONS.flatMap((s) => s.cefr);
+  assert.deepEqual(coveredCefr, ['A0', 'A1', 'A2', 'B1', 'B2', 'C1']);
 
+  for (const node of COURSE_NODES) {
+    const vocab = COURSE_UNIT_VOCAB[node.id];
+    assert.ok(vocab && vocab.length >= 5, `Unit ${node.id} must have >=5 curated vocab items`);
+    for (const item of vocab) {
+      assert.ok(item.ru.length > 0 && item.en.length > 0 && item.zh.length > 0, `Incomplete trilingual vocab in ${node.id}`);
+    }
+
+    const stepKinds = getUnitStepKinds(node);
+    assert.equal(stepKinds.length, node.lessonsCount);
+    assert.equal(stepKinds[0], 'lesson');
+    assert.equal(stepKinds[stepKinds.length - 1], 'review');
+    assert.ok(stepKinds.includes('story'), `Unit ${node.id} should include a Story step`);
+
+    const enTitle = getLocalizedNodeTitle(node, 'en');
+    const zhTitle = getLocalizedNodeTitle(node, 'zh');
+    const ruTitle = getLocalizedNodeTitle(node, 'ru');
+    assert.ok(enTitle.length > 0 && zhTitle.length > 0 && ruTitle.length > 0);
+    assert.notEqual(zhTitle, enTitle, `Unit ${node.id} should have dedicated Chinese title`);
+
+    const story = getStoryForNode(node.id);
+    assert.ok(story.lines.length >= 3 && story.questions.length >= 1);
+    const radio = getRadioForNode(node.id);
+    assert.ok(radio.audioTextRu.length > 10 && radio.questions.length >= 1);
+
+    const btZh = getLocalizedBreakthrough(node.id, node.level, 'zh');
+    assert.ok(btZh.title.length > 0 && btZh.rule.length > 0);
+  }
+});
+
+test('Structured 10-step lesson flows progressively (Recognition -> Comprehension -> Listening -> Production -> Speaking) across EN & ZH with attempt variation', () => {
+  const node = COURSE_NODES[0]; // a0-0
+  const sampleVerses = [
+    {
+      book: 43,
+      chapter: 1,
+      verse: 1,
+      ruText: 'В начале было Слово, и Слово было с Богом.',
+      ruTokens: [],
+      parallelText: 'In the beginning was the Word, and the Word was with God.',
+    },
+    {
+      book: 62,
+      chapter: 1,
+      verse: 5,
+      ruText: 'Бог есть свет, и нет в Нем никакой тьмы.',
+      ruTokens: [],
+      parallelText: 'God is light, and in Him is no darkness at all.',
+    },
+  ];
+
+  for (const lang of ['en', 'zh', 'ru'] as const) {
+    const steps = buildStructuredLessonSteps({
+      node,
+      roundIndex: 0,
+      stepKind: 'lesson',
+      verses: sampleVerses,
+      lang,
+      attemptSeed: 101,
+    });
+    assert.equal(steps.length, 10);
+    assert.deepEqual(
+      steps.map((s) => s.phase),
+      [
+        'recognition',
+        'recognition',
+        'recognition',
+        'comprehension',
+        'comprehension',
+        'comprehension',
+        'listening',
+        'listening',
+        'production',
+        'speaking',
+      ]
+    );
+
+    const unitWords = getUnitVocab(node.id).map((v) => v.ru);
+    const visStep = steps.find((s) => s.kind === 'vocab-visual');
+    assert.ok(visStep && visStep.kind === 'vocab-visual');
+    assert.ok(unitWords.includes(visStep.item.ru));
+    if (lang === 'zh') {
+      assert.ok(visStep.item.zh.length > 0);
+    }
+  }
+
+  // Different attempt seeds vary lesson exercises and include inline unit mini-games
+  const seedVariants = [1, 2, 3, 4, 5, 6].map((attemptSeed) =>
+    buildStructuredLessonSteps({
+      node: COURSE_NODES[2], // a0-2 has polysyllabic words for stress-drill
+      roundIndex: 0,
+      stepKind: 'lesson',
+      verses: sampleVerses,
+      lang: 'zh',
+      attemptSeed,
+    })
+  );
+  const allKinds = new Set(seedVariants.flat().map((s) => s.kind));
+  assert.ok(
+    allKinds.has('stress-drill') || allKinds.has('blitz-tf') || allKinds.has('word-scramble'),
+    'Structured lessons must inject inline unit-specific mini-games'
+  );
+  const signatures = new Set(seedVariants.map((s) => s.map((x) => x.kind).join(',')));
+  assert.ok(signatures.size >= 2, 'Attempt seed should vary step layouts');
+
+  // Typing grading ignores stress marks and accepts ё/е cleanly
+  assert.equal(isTypedRussianAnswerCorrect('Сло́во', 'Слово'), true);
+  assert.equal(isTypedRussianAnswerCorrect('  пошел ', 'пошёл'), true);
+  assert.equal(isTypedRussianAnswerCorrect('хлеб', 'свет'), false);
+});
+
+test('Course vocabulary has 100% Russian stress marks, no duplicates across units, smooth A0->C1 difficulty curve, and full ZH parity', async () => {
+  const vowelsRe = /[аеёиоуыэюяАЕЁИОУЫЭЮЯ]/g;
+  const seenPrimaryWords = new Set<string>();
+
+  for (const [unitId, items] of Object.entries(COURSE_UNIT_VOCAB)) {
+    for (const item of items) {
+      const cleanKey = item.ru.replace(/\u0301/g, '').toLowerCase();
+      assert.ok(!seenPrimaryWords.has(cleanKey), `Duplicate unit word "${cleanKey}" found in ${unitId}`);
+      seenPrimaryWords.add(cleanKey);
+
+      // Easy -> Hard check: A0 introductory words should stay concise (<= 4 vowel syllables)
+      if (unitId.startsWith('a0-')) {
+        const syl = (cleanKey.match(vowelsRe) || []).length;
+        assert.ok(syl <= 4, `A0 word "${cleanKey}" in ${unitId} is too complex (${syl} syllables)`);
+      }
+
+      // Check every polysyllabic non-ё Cyrillic token in ru, clauseRu, ruNote has explicit stress \u0301
+      for (const text of [item.ru, item.clauseRu, item.ruNote]) {
+        if (!text) continue;
+        const tokens = text.match(/[а-яА-ЯёЁ\u0301-]+/g) || [];
+        for (const tok of tokens) {
+          const cleanTok = tok.replace(/\u0301/g, '');
+          const vCount = (cleanTok.match(vowelsRe) || []).length;
+          if (vCount >= 2 && !/[ёЁ]/.test(cleanTok)) {
+            assert.ok(tok.includes('\u0301'), `Missing stress mark on "${tok}" in ${unitId} (${text})`);
+          }
+        }
+      }
+    }
+  }
+
+  // Verify Chinese output parity on grammar, placement & linguistics utilities
+  const morphZh = analyzeRussianWordForm('Богом', 'Слово было с Богом.');
+  assert.match(morphZh.caseOrTenseZh, /工具格/);
+  const placement = evaluatePlacementLevel(2);
+  assert.equal(placement.level, 'A1');
+  assert.match(placement.titleZh, /A1/);
+});

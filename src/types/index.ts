@@ -122,14 +122,52 @@ export interface AvatarItem {
   colorSecondary: string;
 }
 
+export type CourseSectionId = 'sec-1' | 'sec-2' | 'sec-3' | 'sec-4' | 'sec-5';
+
+export type PathStepKind = 'lesson' | 'story' | 'radio' | 'practice' | 'review';
+
+export interface CourseVocabItem {
+  ru: string;
+  en: string;
+  zh: string;
+  ruNote?: string;
+  icon: string;
+  pos: 'noun' | 'verb' | 'adj' | 'phrase' | 'adv';
+  phonetic?: string;
+  clauseRu?: string;
+  clauseEn?: string;
+  clauseZh?: string;
+}
+
+export interface CourseSectionDef {
+  id: CourseSectionId;
+  order: number;
+  cefr: CEFRLevel[];
+  titleEn: string;
+  titleRu: string;
+  titleZh: string;
+  goalEn: string;
+  goalRu: string;
+  goalZh: string;
+  accent: string;
+}
+
 export interface CourseNodeDef {
   id: string;
+  sectionId?: CourseSectionId;
   level: CEFRLevel;
   titleRu: string;
   titleEn: string;
+  titleZh?: string;
   subtitleEn: string;
+  subtitleRu?: string;
+  subtitleZh?: string;
+  goalEn?: string;
+  goalRu?: string;
+  goalZh?: string;
   keyWordsRu: string[];
   lessonsCount: 3 | 4 | 5;
+  stepKinds?: PathStepKind[];
   themeIcon: string;
   rewardType: 'grace_shield' | 'avatar_accessory' | 'avatar_frame' | 'avatar_robe' | 'avatar_char';
   rewardId: string;

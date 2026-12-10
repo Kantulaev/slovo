@@ -1,57 +1,91 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {motion, AnimatePresence} from 'framer-motion';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {AnimatePresence, motion} from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
   BookmarkCheck,
   BookmarkPlus,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Delete,
+  Eye,
+  EyeOff,
+  Headphones,
   Lightbulb,
   Loader2,
   Mic,
   Music,
+  Radio,
+  RotateCcw,
   Share2,
   Sparkles,
+  Square,
+  Turtle,
   Volume2,
+  XCircle,
 } from 'lucide-react';
 import {
   AmbientSoundType,
   BibleVerseItem,
   CompanionMood,
   CourseNodeDef,
-  MiniGameId,
   ParsedWordToken,
+  PathStepKind,
+  UILanguage,
 } from '../../types';
-import {CEFR_META, getNodeRoundMiniGames, getNodeRounds, LESSON_STEPS_COUNT} from '../../data/curriculum365';
+import {
+  CEFR_META,
+  getLocalizedNodeTitle,
+  getNodeRounds,
+  getUnitStepKinds,
+} from '../../data/curriculum365';
 import {getBreakthroughForNode} from '../../data/russianBreakthroughs';
+import {getLocalizedBreakthrough} from '../../data/russianBreakthroughsI18n';
+import {
+  getRadioForNode,
+  getStepKindLabel,
+  getStoryForNode,
+} from '../../data/courseStoriesRadio';
 import {formatVerseRef} from '../../data/books';
 import {fetchBatchVerses} from '../../services/bollsApi';
 import {speakRussian, stopSpeech} from '../../services/speechService';
-import {stressSentenceTokens, stripStress, transliterateRussian} from '../../utils/russianLinguistics';
+import {
+  evaluatePronunciation,
+  stressSentenceTokens,
+  stripStress,
+  transliterateRussian,
+} from '../../utils/russianLinguistics';
 import {splitRussianSyllables} from '../../utils/russianGrammar';
-import {playCorrectSound, playGentleWrongSound, playStepSound, playTapSound} from '../../utils/soundEffects';
+import {
+  playCorrectSound,
+  playGentleWrongSound,
+  playStepSound,
+  playTapSound,
+} from '../../utils/soundEffects';
 import {fireBreakthroughSpark, fireLessonConfetti} from '../../utils/celebrationFx';
+import {
+  buildStructuredLessonSteps,
+  deterministicShuffle,
+  isTypedRussianAnswerCorrect,
+  LessonPhase,
+} from '../../utils/structuredLessonBuilder';
+import {pickL} from '../../utils/i18n';
 import {useApp} from '../../store/AppContext';
 import {AnimatedMascot, MascotMood} from '../avatar/AnimatedMascot';
 import {COMPANIONS_3D} from '../../data/companionsCatalog';
 import {WordInspectorSheet} from '../common/WordInspectorSheet';
-import {PronunciationModal} from '../common/PronunciationModal';
-import {ShadowingStudioModal} from '../common/ShadowingStudioModal';
 import {VerseCardModal} from '../common/VerseCardModal';
-import {MiniGameEngine, MiniGameOutcome} from '../games/MiniGameEngine';
 
 interface Props {
   node: CourseNodeDef;
   roundIndex: number;
   refreshMode?: boolean;
+  stepKind?: PathStepKind;
+  onNextLesson?: () => void;
   onExit: () => void;
 }
-
-type LessonStep =
-  | {kind: 'verse'; verseIdx: number; contextNote: string}
-  | {kind: 'game'; gameId: MiniGameId; gameNum: number; verseSliceStart: number};
 
 const CONFETTI_SPOTS = [
   {x: -110, y: -55, color: '#2D6A4F', delay: 0.02},
@@ -63,45 +97,154 @@ const CONFETTI_SPOTS = [
   {x: 92, y: 14, color: '#2D6A4F', delay: 0.12},
 ];
 
-const AMBIENT_MODES: Array<{id: AmbientSoundType; label: string}> = [
-  {id: 'off', label: 'Quiet'},
-  {id: 'harp', label: 'Harp'},
-  {id: 'rain', label: 'Rain'},
-  {id: 'sanctuary', label: 'Sanctuary'},
+const AMBIENT_MODES: Array<{id: AmbientSoundType; en: string; ru: string; zh: string}> = [
+  {id: 'off', en: 'Quiet', ru: 'Тихо', zh: '静音'},
+  {id: 'harp', en: 'Harp', ru: 'Арфа', zh: '竖琴'},
+  {id: 'rain', en: 'Rain', ru: 'Дождь', zh: '雨声'},
+  {id: 'sanctuary', en: 'Sanctuary', ru: 'Храм', zh: '圣所'},
 ];
+
+function getPhaseLabel(phase: LessonPhase, lang: UILanguage): string {
+  switch (phase) {
+    case 'recognition':
+      return pickL(lang, 'Phase 1 · Word Discovery', 'Этап 1 · Узнавание слов', '阶段 1 · 词汇初识');
+    case 'comprehension':
+      return pickL(lang, 'Phase 2 · Meaning & Context', 'Этап 2 · Понимание в стихе', '阶段 2 · 语境理解');
+    case 'listening':
+      return pickL(lang, 'Phase 3 · Listening Ear', 'Этап 3 · Аудирование', '阶段 3 · 听力辨音');
+    case 'production':
+      return pickL(lang, 'Phase 4 · Active Writing', 'Этап 4 · Активное письмо', '阶段 4 · 主动拼写');
+    case 'speaking':
+      return pickL(lang, 'Phase 5 · Speak Aloud', 'Этап 5 · Произношение вслух', '阶段 5 · 开口朗读');
+  }
+}
 
 export const LessonPlayer: React.FC<Props> = ({
   node,
   roundIndex,
   refreshMode = false,
+  stepKind: explicitStepKind,
+  onNextLesson,
   onExit,
 }) => {
-  const {settings, updateSettings, srsCards, addOrUpdateSrsCard, completeCourseRound, recordPerfectLesson} = useApp();
+  const {
+    settings,
+    updateSettings,
+    srsCards,
+    mistakes,
+    addOrUpdateSrsCard,
+    completeCourseRound,
+    recordPerfectLesson,
+  } = useApp();
+  const lang = settings.uiLang;
+
+  const unitStepKinds = useMemo(() => getUnitStepKinds(node), [node]);
+  const effectiveStepKind: PathStepKind = refreshMode
+    ? 'practice'
+    : explicitStepKind ?? unitStepKinds[roundIndex] ?? 'lesson';
+
+  // Ensure Chinese learners see Chinese parallel Bible text (CUV/CNV) & English learners see English (BSB/NIV/ESV)
+  const effectiveParallelCode = useMemo(() => {
+    if (lang === 'zh') {
+      if (settings.parallelTranslation === 'CUV' || settings.parallelTranslation === 'CNV') {
+        return settings.parallelTranslation;
+      }
+      if (settings.thirdTranslation === 'CUV' || settings.thirdTranslation === 'CNV') {
+        return settings.thirdTranslation;
+      }
+      return 'CUV';
+    }
+    if (lang === 'en') {
+      if (['BSB', 'NIV', 'ESV'].includes(settings.parallelTranslation)) {
+        return settings.parallelTranslation;
+      }
+      return 'BSB';
+    }
+    return settings.parallelTranslation !== 'NONE' ? settings.parallelTranslation : 'BSB';
+  }, [lang, settings.parallelTranslation, settings.thirdTranslation]);
+
   const [verses, setVerses] = useState<BibleVerseItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [attemptSeed, setAttemptSeed] = useState<number>(() => Date.now());
 
   const [stepIdx, setStepIdx] = useState(0);
-  const [gameScores, setGameScores] = useState<number[]>([]);
+  const [stepScores, setStepScores] = useState<number[]>([]);
   const [inspected, setInspected] = useState<{token: ParsedWordToken; verse: BibleVerseItem} | null>(null);
-  const [pronounceVerse, setPronounceVerse] = useState<BibleVerseItem | null>(null);
-  const [shadowVerse, setShadowVerse] = useState<BibleVerseItem | null>(null);
   const [cardVerse, setCardVerse] = useState<BibleVerseItem | null>(null);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const [activeWordIdx, setActiveWordIdx] = useState<number>(-1);
   const [completedSaved, setCompletedSaved] = useState(false);
   const [companionMood, setCompanionMood] = useState<CompanionMood>('idle');
-  const [companionMessage, setCompanionMessage] = useState<string>(
-    'Take a peaceful breath — tap any Russian word to discover its root.'
+  const [companionMessage, setCompanionMessage] = useState<string>(() =>
+    pickL(
+      lang,
+      'Step by step — focus on listening first, then meaning, then speaking!',
+      'Шаг за шагом: сначала слушаем, затем понимаем смысл и говорим вслух!',
+      '循序渐进：先听辨发音，再理解经文，最后大声开口说出来！'
+    )
   );
-  const [cleanStreak, setCleanStreak] = useState(0);
-  const [needsExtraSupport, setNeedsExtraSupport] = useState(false);
-  const [revealPhoneticsOverride, setRevealPhoneticsOverride] = useState(false);
-  const [showBreakthrough, setShowBreakthrough] = useState(!refreshMode && roundIndex === 0);
+  const [showBreakthrough, setShowBreakthrough] = useState(false);
   const [checkPickedIdx, setCheckPickedIdx] = useState<number | null>(null);
+
+  // Per-step interactive state (reset cleanly when stepIdx changes)
+  const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
+  const [typedInput, setTypedInput] = useState('');
+  const [selectedBankIndices, setSelectedBankIndices] = useState<number[]>([]);
+  const [stepOutcome, setStepOutcome] = useState<'idle' | 'correct' | 'wrong'>('idle');
+  const [stepFeedbackMsg, setStepFeedbackMsg] = useState<string>('');
+
+  // Match Pairs step state
+  const [matchedPairIds, setMatchedPairIds] = useState<string[]>([]);
+  const [pickedLeftId, setPickedLeftId] = useState<string | null>(null);
+  const [wrongPairFlash, setWrongPairFlash] = useState<{left: string; right: string} | null>(null);
+  const [pairMistakesCount, setPairMistakesCount] = useState(0);
+
+  // Speaking step inline state
+  const [micListening, setMicListening] = useState(false);
+  const [micHeard, setMicHeard] = useState('');
+  const [micScore, setMicScore] = useState<number | null>(null);
+  const recognitionRef = useRef<any>(null);
+
+  // Story player state
+  const storyDef = useMemo(() => getStoryForNode(node.id), [node.id]);
+  const [storyLineCount, setStoryLineCount] = useState(1);
+  const [storyShowTrans, setStoryShowTrans] = useState(true);
+  const [storyPickedIdx, setStoryPickedIdx] = useState<number | null>(null);
+  const [storyAnswerState, setStoryAnswerState] = useState<'idle' | 'correct' | 'wrong'>('idle');
+  const [storyAnsweredQIds, setStoryAnsweredQIds] = useState<string[]>([]);
+
+  // Radio player state
+  const radioDef = useMemo(() => getRadioForNode(node.id), [node.id]);
+  const [radioTranscriptOpen, setRadioTranscriptOpen] = useState(false);
+  const [radioQIdx, setRadioQIdx] = useState(0);
+  const [radioPickedIdx, setRadioPickedIdx] = useState<number | null>(null);
+  const [radioAnswerState, setRadioAnswerState] = useState<'idle' | 'correct' | 'wrong'>('idle');
+
+  const timerIdsRef = useRef<number[]>([]);
+  const registerTimer = useCallback((id: number) => {
+    timerIdsRef.current.push(id);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+      timerIdsRef.current.forEach((id) => window.clearTimeout(id));
+      timerIdsRef.current = [];
+      try {
+        recognitionRef.current?.abort?.();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
 
   const breakthrough = useMemo(
     () => getBreakthroughForNode(node.id, node.level),
     [node.id, node.level]
+  );
+  const locBreakthrough = useMemo(
+    () => getLocalizedBreakthrough(node.id, node.level, lang),
+    [node.id, node.level, lang]
   );
 
   const activeCompanion = useMemo(
@@ -112,759 +255,2445 @@ export const LessonPlayer: React.FC<Props> = ({
 
   const rounds = useMemo(() => getNodeRounds(node), [node]);
   const roundCoords = rounds[roundIndex] ?? rounds[0];
-  const fiveGames = useMemo(() => getNodeRoundMiniGames(node.id, roundIndex), [node.id, roundIndex]);
-
-  const steps: LessonStep[] = useMemo(() => {
-    const vCount = Math.max(1, verses.length);
-    const vIdx = (i: number) => i % vCount;
-    if (refreshMode) {
-      return [
-        {kind: 'verse', verseIdx: vIdx(0), contextNote: 'Gentle Refresh: reconnect with this anchor verse.'},
-        {kind: 'game', gameId: fiveGames[0], gameNum: 1, verseSliceStart: 0},
-        {kind: 'verse', verseIdx: vIdx(1), contextNote: 'Listen with karaoke highlighting to cement rhythm.'},
-        {kind: 'game', gameId: fiveGames[1], gameNum: 2, verseSliceStart: 1},
-        {kind: 'game', gameId: fiveGames[2], gameNum: 3, verseSliceStart: 0},
-      ];
-    }
-    return [
-      {kind: 'verse', verseIdx: vIdx(0), contextNote: 'Discover the opening verse and tap any Russian word.'},
-      {kind: 'verse', verseIdx: vIdx(1), contextNote: 'See how familiar Russian words shine in a fresh context.'},
-      {kind: 'game', gameId: fiveGames[0], gameNum: 1, verseSliceStart: 0},
-      {kind: 'verse', verseIdx: vIdx(2), contextNote: 'Listen aloud and follow the glowing karaoke words.'},
-      {kind: 'game', gameId: fiveGames[1], gameNum: 2, verseSliceStart: 1},
-      {kind: 'verse', verseIdx: vIdx(3), contextNote: 'Compare the Russian BTI phrasing with your parallel BSB text.'},
-      {kind: 'game', gameId: fiveGames[2], gameNum: 3, verseSliceStart: 2},
-      {kind: 'verse', verseIdx: vIdx(4), contextNote: 'Try Shadowing Studio to echo this verse aloud slowly.'},
-      {kind: 'game', gameId: fiveGames[3], gameNum: 4, verseSliceStart: 3},
-      {kind: 'game', gameId: fiveGames[4], gameNum: 5, verseSliceStart: 0},
-    ];
-  }, [verses.length, fiveGames, refreshMode]);
-
-  const totalSteps = refreshMode ? 5 : LESSON_STEPS_COUNT;
-  const totalGamesInLesson = refreshMode ? 3 : 5;
 
   useEffect(() => {
-    let alive = true;
+    let cancelled = false;
+    setVerses([]);
     setLoading(true);
+    setAttemptSeed(Date.now());
     setStepIdx(0);
-    setGameScores([]);
+    setStepScores([]);
     setCompletedSaved(false);
-    setActiveWordIdx(-1);
-    fetchBatchVerses(roundCoords, settings.ruTranslation, settings.parallelTranslation)
+    setStoryLineCount(1);
+    setStoryAnsweredQIds([]);
+    setStoryPickedIdx(null);
+    setStoryAnswerState('idle');
+    setRadioQIdx(0);
+    setRadioPickedIdx(null);
+    setRadioAnswerState('idle');
+    setRadioTranscriptOpen(false);
+
+    fetchBatchVerses(roundCoords, settings.ruTranslation, effectiveParallelCode)
       .then((loaded) => {
-        if (!alive) return;
-        setVerses(loaded);
-        setLoading(false);
+        if (!cancelled) {
+          setVerses(loaded);
+          setLoading(false);
+        }
       })
       .catch(() => {
-        if (alive) setLoading(false);
+        if (!cancelled) {
+          setVerses([]);
+          setLoading(false);
+        }
       });
-    return () => {
-      alive = false;
-      stopSpeech();
-    };
-  }, [roundCoords, settings.ruTranslation, settings.parallelTranslation]);
 
-  const isComplete = stepIdx >= totalSteps;
-  const activeStep = !isComplete ? steps[stepIdx] : null;
-  const progressPct = Math.min(100, Math.round((stepIdx / totalSteps) * 100));
+    return () => {
+      cancelled = true;
+    };
+  }, [roundCoords, settings.ruTranslation, effectiveParallelCode]);
+
+  const structuredSteps = useMemo(
+    () =>
+      buildStructuredLessonSteps({
+        node,
+        roundIndex,
+        stepKind: effectiveStepKind,
+        verses,
+        lang,
+        refreshMode,
+        srsCards,
+        mistakes,
+        attemptSeed,
+      }),
+    [node, roundIndex, effectiveStepKind, verses, lang, refreshMode, srsCards, mistakes, attemptSeed]
+  );
+
+  // Determine total progress steps cleanly across Story / Radio / Standard Lesson
+  const isStoryMode = !refreshMode && effectiveStepKind === 'story';
+  const isRadioMode = !refreshMode && effectiveStepKind === 'radio';
+
+  const storyTotalUnits = storyDef.lines.length + storyDef.questions.length;
+  const radioTotalUnits = radioDef.questions.length;
+
+  const totalSteps = isStoryMode
+    ? storyTotalUnits
+    : isRadioMode
+    ? radioTotalUnits
+    : structuredSteps.length;
+
+  const isCompleted = isStoryMode
+    ? stepIdx >= 1
+    : isRadioMode
+    ? radioQIdx >= radioTotalUnits
+    : stepIdx >= structuredSteps.length;
+
+  const currentStructuredStep = !isStoryMode && !isRadioMode ? structuredSteps[stepIdx] : undefined;
+
+  // Reset per-step interaction state whenever stepIdx changes
+  useEffect(() => {
+    stopSpeech();
+    setSelectedChoiceId(null);
+    setTypedInput('');
+    setSelectedBankIndices([]);
+    setStepOutcome('idle');
+    setStepFeedbackMsg('');
+    setMatchedPairIds([]);
+    setPickedLeftId(null);
+    setWrongPairFlash(null);
+    setPairMistakesCount(0);
+    setMicListening(false);
+    setMicHeard('');
+    setMicScore(null);
+    setActiveWordIdx(-1);
+
+    // Auto-play listening or vocab discovery prompt nicely after a tiny settle delay
+    if (
+      !isStoryMode &&
+      !isRadioMode &&
+      currentStructuredStep &&
+      (currentStructuredStep.kind === 'vocab-visual' ||
+        currentStructuredStep.kind === 'listen-pick' ||
+        currentStructuredStep.kind === 'listen-build')
+    ) {
+      const textToPlay =
+        currentStructuredStep.kind === 'vocab-visual'
+          ? currentStructuredStep.item.ru
+          : currentStructuredStep.audioTextRu;
+      const tid = window.setTimeout(() => {
+        speakRussian(textToPlay, {
+          rate: settings.ttsRate,
+          voiceName: settings.ttsVoiceName,
+        });
+      }, 220);
+      registerTimer(tid);
+      return () => window.clearTimeout(tid);
+    }
+  }, [stepIdx, isStoryMode, isRadioMode, currentStructuredStep, settings.ttsRate, settings.ttsVoiceName, registerTimer]);
+
+  const shuffledRightPairs = useMemo(() => {
+    if (currentStructuredStep?.kind !== 'match-pairs') return [];
+    const leftList = currentStructuredStep.pairs;
+    const list = deterministicShuffle(leftList, `mp:${attemptSeed}:${roundIndex}:${stepIdx}`);
+    // Enforce derangement so no right-column card begins aligned on the exact same row as its left pair
+    if (list.length > 1) {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].id === leftList[i].id) {
+          const swapIdx = (i + 1) % list.length;
+          [list[i], list[swapIdx]] = [list[swapIdx], list[i]];
+        }
+      }
+      if (list[list.length - 1].id === leftList[list.length - 1].id) {
+        [list[0], list[list.length - 1]] = [list[list.length - 1], list[0]];
+      }
+    }
+    return list;
+  }, [currentStructuredStep, stepIdx, roundIndex, attemptSeed]);
+
+  const progressCurrent = isStoryMode
+    ? Math.min(storyTotalUnits, storyLineCount + storyAnsweredQIds.length)
+    : isRadioMode
+    ? Math.min(radioTotalUnits, radioQIdx)
+    : Math.min(structuredSteps.length, stepIdx);
+
+  const progressPct = totalSteps > 0 ? Math.min(100, Math.round((progressCurrent / totalSteps) * 100)) : 0;
+
+  const avgAccuracy = useMemo(() => {
+    if (stepScores.length === 0) return 100;
+    return Math.round(stepScores.reduce((a, b) => a + b, 0) / stepScores.length);
+  }, [stepScores]);
+
+  const earnedXp = useMemo(() => {
+    const base = refreshMode ? 18 : isStoryMode || isRadioMode ? 32 : 28;
+    const bonus = Math.round((avgAccuracy / 100) * (refreshMode ? 10 : 18));
+    return base + bonus;
+  }, [avgAccuracy, refreshMode, isStoryMode, isRadioMode]);
 
   useEffect(() => {
-    setRevealPhoneticsOverride(false);
-  }, [stepIdx]);
-
-  const handleSpeak = async (text: string, slow = false, key = 'main') => {
-    setSpeakingKey(key);
-    setActiveWordIdx(0);
-    await speakRussian(text, {
-      rate: settings.ttsRate,
-      voiceName: settings.ttsVoiceName,
-      slow,
-      onWordIndex: (idx) => setActiveWordIdx(idx),
-      onEnd: () => {
-        setSpeakingKey(null);
-        setActiveWordIdx(-1);
-      },
-    });
-  };
-
-  const advanceStep = () => {
-    stopSpeech();
-    setActiveWordIdx(-1);
-    playStepSound();
-    setCompanionMood('celebrate');
-    setCompanionMessage('Beautiful steady step! Let’s see these words again in action.');
-    setStepIdx((s) => s + 1);
-  };
-
-  const handleGameComplete = (outcome: MiniGameOutcome) => {
-    const nextScores = [...gameScores, outcome.score];
-    setGameScores(nextScores);
-    const nextStep = stepIdx + 1;
-    setStepIdx(nextStep);
-
-    if (outcome.score >= 80) {
-      setCleanStreak((s) => s + 1);
-      setNeedsExtraSupport(false);
-      setCompanionMood('celebrate');
-      setCompanionMessage(`Radiant work (${outcome.score}%)! Your Russian intuition is growing strong.`);
-    } else {
-      setCleanStreak(0);
-      setNeedsExtraSupport(true);
-      setCompanionMood('encourage');
-      setCompanionMessage('Grace over perfection — syllable coaching is turned on for this next verse.');
-    }
-
-    if (nextStep >= totalSteps && !completedSaved) {
-      const avg =
-        nextScores.length > 0 ? Math.round(nextScores.reduce((a, b) => a + b, 0) / nextScores.length) : 90;
-      const earnedXp = (refreshMode ? 30 : 45) + Math.round(avg * 0.3);
-      if (avg >= 100) recordPerfectLesson();
-      completeCourseRound(node.id, roundIndex, earnedXp);
+    if (isCompleted && !completedSaved) {
       setCompletedSaved(true);
       fireLessonConfetti();
-    } else {
+      if (avgAccuracy >= 95 && !refreshMode) {
+        recordPerfectLesson();
+      }
+      if (!refreshMode) {
+        completeCourseRound(node.id, roundIndex, earnedXp);
+      } else {
+        completeCourseRound(node.id, roundIndex, Math.round(earnedXp * 0.7));
+      }
+    }
+  }, [isCompleted, completedSaved, node.id, roundIndex, earnedXp, completeCourseRound, avgAccuracy, refreshMode, recordPerfectLesson]);
+
+  const playAudio = useCallback(
+    (key: string, text: string, slow = false) => {
+      playTapSound();
+      if (speakingKey === key) {
+        stopSpeech();
+        setSpeakingKey(null);
+        setActiveWordIdx(-1);
+        return;
+      }
+      setSpeakingKey(key);
+      setActiveWordIdx(-1);
+      speakRussian(text, {
+        rate: settings.ttsRate,
+        voiceName: settings.ttsVoiceName,
+        slow,
+        onWordIndex: (idx) => setActiveWordIdx(idx),
+        onEnd: () => {
+          setSpeakingKey(null);
+          setActiveWordIdx(-1);
+        },
+      });
+    },
+    [speakingKey, settings.ttsRate, settings.ttsVoiceName]
+  );
+
+  const advanceStep = useCallback((score?: number) => {
+    if (typeof score === 'number') {
+      setStepScores((prev) => [...prev, score]);
+    }
+    playStepSound();
+    stopSpeech();
+    setSpeakingKey(null);
+    setStepIdx((s) => s + 1);
+  }, []);
+
+  // Auto-advance structured steps 2.4s after a correct answer unless modal/inspector is open
+  useEffect(() => {
+    if (
+      isStoryMode ||
+      isRadioMode ||
+      stepOutcome !== 'correct' ||
+      !currentStructuredStep ||
+      inspected ||
+      cardVerse
+    ) {
+      return;
+    }
+    const score =
+      currentStructuredStep.kind === 'match-pairs'
+        ? Math.max(60, 100 - pairMistakesCount * 12)
+        : 100;
+    const tid = window.setTimeout(() => {
+      advanceStep(score);
+    }, 2400);
+    return () => window.clearTimeout(tid);
+  }, [
+    isStoryMode,
+    isRadioMode,
+    stepOutcome,
+    currentStructuredStep,
+    pairMistakesCount,
+    inspected,
+    cardVerse,
+    stepIdx,
+    advanceStep,
+  ]);
+
+  // Auto-advance Story checkpoint 2.4s after answering correctly
+  useEffect(() => {
+    if (!isStoryMode || storyAnswerState !== 'correct' || inspected || cardVerse) return;
+    const activeQ = storyDef.questions.find(
+      (q) => q.afterLineIdx === storyLineCount - 1 && !storyAnsweredQIds.includes(q.id)
+    );
+    if (!activeQ) return;
+    const tid = window.setTimeout(() => {
       playStepSound();
+      setStoryAnsweredQIds((prev) => [...prev, activeQ.id]);
+      setStoryPickedIdx(null);
+      setStoryAnswerState('idle');
+      if (storyLineCount < storyDef.lines.length) {
+        const nextIdx = storyLineCount;
+        setStoryLineCount((c) => c + 1);
+        speakRussian(storyDef.lines[nextIdx].ru, {
+          rate: settings.ttsRate,
+          voiceName: settings.ttsVoiceName,
+        });
+      } else {
+        setStepIdx(1);
+      }
+    }, 2400);
+    return () => window.clearTimeout(tid);
+  }, [
+    isStoryMode,
+    storyAnswerState,
+    storyDef,
+    storyLineCount,
+    storyAnsweredQIds,
+    inspected,
+    cardVerse,
+    settings.ttsRate,
+    settings.ttsVoiceName,
+  ]);
+
+  // Auto-advance Radio checkpoint 2.4s after answering correctly
+  useEffect(() => {
+    if (!isRadioMode || radioAnswerState !== 'correct' || inspected || cardVerse) return;
+    const tid = window.setTimeout(() => {
+      playStepSound();
+      setRadioPickedIdx(null);
+      setRadioAnswerState('idle');
+      setRadioQIdx((i) => i + 1);
+    }, 2400);
+    return () => window.clearTimeout(tid);
+  }, [isRadioMode, radioAnswerState, radioQIdx, inspected, cardVerse]);
+
+  // ==================== CHECK HANDLERS ====================
+  const handleCheckAnswer = () => {
+    if (!currentStructuredStep || stepOutcome !== 'idle') return;
+
+    if (currentStructuredStep.kind === 'vocab-visual') {
+      if (!selectedChoiceId) return;
+      const picked = currentStructuredStep.options.find((o) => o.id === selectedChoiceId);
+      const ok = Boolean(picked?.isCorrect);
+      setStepOutcome(ok ? 'correct' : 'wrong');
+      if (ok) {
+        playCorrectSound();
+        setCompanionMood('celebrate');
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            `Great! «${currentStructuredStep.item.ru}» (${currentStructuredStep.item.phonetic ?? ''})`,
+            `Отлично! «${currentStructuredStep.item.ru}»`,
+            `太棒了！「${currentStructuredStep.item.ru}」`
+          )
+        );
+      } else {
+        playGentleWrongSound();
+        setCompanionMood('encourage');
+        const rightOpt = currentStructuredStep.options.find((o) => o.isCorrect);
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            `Correct answer: ${rightOpt?.gloss ?? ''}`,
+            `Правильно: ${rightOpt?.gloss ?? ''}`,
+            `正确答案：${rightOpt?.gloss ?? ''}`
+          )
+        );
+      }
+      speakRussian(currentStructuredStep.item.ru, {rate: settings.ttsRate, voiceName: settings.ttsVoiceName});
+      return;
+    }
+
+    if (currentStructuredStep.kind === 'meaning-choice') {
+      if (!selectedChoiceId) return;
+      const picked = currentStructuredStep.options.find((o) => o.id === selectedChoiceId);
+      const ok = Boolean(picked?.isCorrect);
+      setStepOutcome(ok ? 'correct' : 'wrong');
+      if (ok) {
+        playCorrectSound();
+        setCompanionMood('celebrate');
+        setStepFeedbackMsg(currentStructuredStep.explain);
+      } else {
+        playGentleWrongSound();
+        setCompanionMood('encourage');
+        const rightOpt = currentStructuredStep.options.find((o) => o.isCorrect);
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            `Correct meaning: ${rightOpt?.label ?? ''}`,
+            `Правильный перевод: ${rightOpt?.label ?? ''}`,
+            `正确意思：${rightOpt?.label ?? ''}`
+          )
+        );
+      }
+      speakRussian(currentStructuredStep.audioTextRu, {rate: settings.ttsRate, voiceName: settings.ttsVoiceName});
+      return;
+    }
+
+    if (currentStructuredStep.kind === 'cloze-verse') {
+      if (!selectedChoiceId) return;
+      const ok =
+        stripStress(selectedChoiceId).toLowerCase() ===
+        stripStress(currentStructuredStep.correctWord).toLowerCase();
+      setStepOutcome(ok ? 'correct' : 'wrong');
+      if (ok) {
+        playCorrectSound();
+        setCompanionMood('celebrate');
+        setStepFeedbackMsg(currentStructuredStep.fullRu);
+      } else {
+        playGentleWrongSound();
+        setCompanionMood('encourage');
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            `Missing word: «${currentStructuredStep.correctWord}»`,
+            `Пропущено слово: «${currentStructuredStep.correctWord}»`,
+            `空格处应为：「${currentStructuredStep.correctWord}」`
+          )
+        );
+      }
+      speakRussian(currentStructuredStep.fullRu, {rate: settings.ttsRate, voiceName: settings.ttsVoiceName});
+      return;
+    }
+
+    if (currentStructuredStep.kind === 'listen-pick') {
+      if (!selectedChoiceId) return;
+      const picked = currentStructuredStep.options.find((o) => o.id === selectedChoiceId);
+      const ok = Boolean(picked?.isCorrect);
+      setStepOutcome(ok ? 'correct' : 'wrong');
+      if (ok) {
+        playCorrectSound();
+        setCompanionMood('celebrate');
+        setStepFeedbackMsg(`${currentStructuredStep.correctLabel} — ${currentStructuredStep.correctGloss}`);
+      } else {
+        playGentleWrongSound();
+        setCompanionMood('encourage');
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            `You heard: «${currentStructuredStep.correctLabel}» (${currentStructuredStep.correctGloss})`,
+            `Прозвучало: «${currentStructuredStep.correctLabel}»`,
+            `你听到的是：「${currentStructuredStep.correctLabel}」（${currentStructuredStep.correctGloss}）`
+          )
+        );
+      }
+      speakRussian(currentStructuredStep.audioTextRu, {rate: settings.ttsRate, voiceName: settings.ttsVoiceName});
+      return;
+    }
+
+    if (currentStructuredStep.kind === 'listen-build') {
+      if (selectedBankIndices.length === 0) return;
+      const builtWords = selectedBankIndices.map((idx) =>
+        stripStress(currentStructuredStep.bankTokens[idx] ?? '').toLowerCase()
+      );
+      const targetWords = currentStructuredStep.expectedTokens.map((w) => stripStress(w).toLowerCase());
+      const ok =
+        builtWords.length === targetWords.length &&
+        builtWords.every((w, i) => w === targetWords[i]);
+      setStepOutcome(ok ? 'correct' : 'wrong');
+      if (ok) {
+        playCorrectSound();
+        setCompanionMood('celebrate');
+        setStepFeedbackMsg(currentStructuredStep.audioTextRu);
+      } else {
+        playGentleWrongSound();
+        setCompanionMood('encourage');
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            `Expected phrase: «${currentStructuredStep.audioTextRu}»`,
+            `Верная фраза: «${currentStructuredStep.audioTextRu}»`,
+            `正确句子：「${currentStructuredStep.audioTextRu}」`
+          )
+        );
+      }
+      speakRussian(currentStructuredStep.audioTextRu, {rate: settings.ttsRate, voiceName: settings.ttsVoiceName});
+      return;
+    }
+
+    if (currentStructuredStep.kind === 'type-produce') {
+      if (!typedInput.trim()) return;
+      const ok = isTypedRussianAnswerCorrect(typedInput, currentStructuredStep.expectedRu);
+      setStepOutcome(ok ? 'correct' : 'wrong');
+      if (ok) {
+        playCorrectSound();
+        setCompanionMood('celebrate');
+        setStepFeedbackMsg(
+          `${currentStructuredStep.expectedDisplay} — ${currentStructuredStep.promptTarget}`
+        );
+      } else {
+        playGentleWrongSound();
+        setCompanionMood('encourage');
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            `Correct spelling: «${currentStructuredStep.expectedDisplay}»`,
+            `Правильное написание: «${currentStructuredStep.expectedDisplay}»`,
+            `正确拼写：「${currentStructuredStep.expectedDisplay}」`
+          )
+        );
+      }
+      speakRussian(currentStructuredStep.expectedDisplay, {
+        rate: settings.ttsRate,
+        voiceName: settings.ttsVoiceName,
+      });
+      return;
+    }
+
+    if (currentStructuredStep.kind === 'stress-drill') {
+      if (!selectedChoiceId) return;
+      const picked = currentStructuredStep.options.find((o) => o.id === selectedChoiceId);
+      const ok = Boolean(picked?.isCorrect);
+      setStepOutcome(ok ? 'correct' : 'wrong');
+      if (ok) {
+        playCorrectSound();
+        setCompanionMood('celebrate');
+        setStepFeedbackMsg(`${currentStructuredStep.correctRu} — ${currentStructuredStep.gloss}`);
+      } else {
+        playGentleWrongSound();
+        setCompanionMood('encourage');
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            `Correct stress: «${currentStructuredStep.correctRu}»`,
+            `Верное ударение: «${currentStructuredStep.correctRu}»`,
+            `正确重音：「${currentStructuredStep.correctRu}」`
+          )
+        );
+      }
+      speakRussian(currentStructuredStep.audioTextRu, {
+        rate: settings.ttsRate,
+        voiceName: settings.ttsVoiceName,
+      });
+      return;
+    }
+
+    if (currentStructuredStep.kind === 'blitz-tf') {
+      if (!selectedChoiceId) return;
+      const userThinksTrue = selectedChoiceId === 'true';
+      const ok = userThinksTrue === currentStructuredStep.isTrue;
+      setStepOutcome(ok ? 'correct' : 'wrong');
+      if (ok) {
+        playCorrectSound();
+        setCompanionMood('celebrate');
+        setStepFeedbackMsg(
+          `${currentStructuredStep.wordRu} — ${currentStructuredStep.actualGloss}`
+        );
+      } else {
+        playGentleWrongSound();
+        setCompanionMood('encourage');
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            `«${currentStructuredStep.wordRu}» actually means «${currentStructuredStep.actualGloss}»`,
+            `«${currentStructuredStep.wordRu}» означает «${currentStructuredStep.actualGloss}»`,
+            `「${currentStructuredStep.wordRu}」的意思是「${currentStructuredStep.actualGloss}」`
+          )
+        );
+      }
+      speakRussian(currentStructuredStep.wordRu, {
+        rate: settings.ttsRate,
+        voiceName: settings.ttsVoiceName,
+      });
+      return;
+    }
+
+    if (currentStructuredStep.kind === 'word-scramble') {
+      if (selectedBankIndices.length === 0) return;
+      const builtWord = selectedBankIndices
+        .map((idx) => currentStructuredStep.tiles[idx] ?? '')
+        .join('');
+      const ok = isTypedRussianAnswerCorrect(builtWord, currentStructuredStep.expectedRu);
+      setStepOutcome(ok ? 'correct' : 'wrong');
+      if (ok) {
+        playCorrectSound();
+        setCompanionMood('celebrate');
+        setStepFeedbackMsg(
+          `${currentStructuredStep.expectedDisplay} — ${currentStructuredStep.promptGloss}`
+        );
+      } else {
+        playGentleWrongSound();
+        setCompanionMood('encourage');
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            `Correct word: «${currentStructuredStep.expectedDisplay}»`,
+            `Правильное слово: «${currentStructuredStep.expectedDisplay}»`,
+            `正确拼写：「${currentStructuredStep.expectedDisplay}」`
+          )
+        );
+      }
+      speakRussian(currentStructuredStep.expectedDisplay, {
+        rate: settings.ttsRate,
+        voiceName: settings.ttsVoiceName,
+      });
     }
   };
 
-  const avgScore =
-    gameScores.length > 0 ? Math.round(gameScores.reduce((a, b) => a + b, 0) / gameScores.length) : 100;
-  const finalXp = (refreshMode ? 30 : 45) + Math.round(avgScore * 0.3);
+  // ==================== MATCH PAIRS HANDLER ====================
+  const handlePairRightPick = (rightId: string) => {
+    if (!pickedLeftId || currentStructuredStep?.kind !== 'match-pairs') return;
+    if (matchedPairIds.includes(rightId)) return;
 
-  if (loading) {
+    if (pickedLeftId === rightId) {
+      playCorrectSound();
+      const nextMatched = [...matchedPairIds, rightId];
+      setMatchedPairIds(nextMatched);
+      setPickedLeftId(null);
+      if (nextMatched.length >= currentStructuredStep.pairs.length) {
+        setStepOutcome('correct');
+        setCompanionMood('celebrate');
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            'All pairs matched! These words will return in context next.',
+            'Все пары соединены! Теперь встретим эти слова в стихах.',
+            '全部配对完成！接下来我们将在经文中运用这些词。'
+          )
+        );
+      }
+    } else {
+      playGentleWrongSound();
+      setPairMistakesCount((m) => m + 1);
+      setWrongPairFlash({left: pickedLeftId, right: rightId});
+      setPickedLeftId(null);
+      const tid = window.setTimeout(() => setWrongPairFlash(null), 550);
+      registerTimer(tid);
+    }
+  };
+
+  // ==================== SPEAK CHECK HANDLER ====================
+  const startInlineMicCheck = (targetRu: string) => {
+    const SpeechRec =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setStepFeedbackMsg(
+        pickL(
+          lang,
+          'Microphone speech recognition is not supported in this browser — tap "Listen & Confirm" below.',
+          'Распознавание речи не поддерживается браузером — нажмите «Прослушать и подтвердить» ниже.',
+          '此浏览器不支持语音识别——请点击下方的“听读确认”完成练习。'
+        )
+      );
+      return;
+    }
+    try {
+      stopSpeech();
+      const rec = new SpeechRec();
+      recognitionRef.current = rec;
+      rec.lang = 'ru-RU';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      setMicListening(true);
+      setMicHeard('');
+      setMicScore(null);
+
+      rec.onresult = (evt: any) => {
+        const transcript: string = evt?.results?.[0]?.[0]?.transcript ?? '';
+        setMicListening(false);
+        setMicHeard(transcript);
+        const evalRes = evaluatePronunciation(targetRu, transcript);
+        setMicScore(evalRes.score);
+        if (evalRes.score >= 55) {
+          playCorrectSound();
+          setStepOutcome('correct');
+          setCompanionMood('celebrate');
+          setStepFeedbackMsg(
+            pickL(
+              lang,
+              `Clear Russian pronunciation (${evalRes.score}% match)!`,
+              `Отличное произношение (${evalRes.score}% совпадение)!`,
+              `发音清晰准确（匹配度 ${evalRes.score}%）！`
+            )
+          );
+        } else {
+          playGentleWrongSound();
+          setStepOutcome('wrong');
+          setCompanionMood('encourage');
+          setStepFeedbackMsg(
+            pickL(
+              lang,
+              `We heard «${transcript || '...'}» (${evalRes.score}%). Listen once more or continue!`,
+              `Услышано: «${transcript || '...'}» (${evalRes.score}%). Прослушайте ещё раз или продолжайте!`,
+              `识别到：「${transcript || '...'}」（${evalRes.score}%）。可再试一次或继续！`
+            )
+          );
+        }
+      };
+
+      rec.onerror = () => {
+        setMicListening(false);
+        setStepFeedbackMsg(
+          pickL(
+            lang,
+            'Could not hear microphone clearly. You can tap "Listen & Confirm" below.',
+            'Микрофон недоступен. Можно нажать «Прослушать и подтвердить» ниже.',
+            '未检测到清晰语音，您也可以点击下方的“听读确认”。'
+          )
+        );
+      };
+
+      rec.onend = () => {
+        setMicListening(false);
+      };
+      rec.start();
+    } catch {
+      setMicListening(false);
+    }
+  };
+
+  // ==================== LOADING & COMPLETION SCREENS ====================
+  if (loading && !isStoryMode && !isRadioMode) {
     return (
-      <div className="max-w-2xl mx-auto py-16 text-center space-y-3">
-        <Loader2 className="w-8 h-8 animate-spin text-[#2D6A4F] dark:text-[#63C598] mx-auto" />
+      <div className="surface-card p-10 flex flex-col items-center justify-center gap-3 text-center">
+        <Loader2 className="w-7 h-7 animate-spin text-[#2D6A4F]" />
         <p className="text-sm text-[#6B6153] dark:text-[#A9A093]">
-          Opening Scripture ({settings.ruTranslation} / {settings.parallelTranslation})...
+          {pickL(
+            lang,
+            'Preparing your structured Russian lesson...',
+            'Готовим ваш структурированный урок...',
+            '正在准备结构化俄语课程...'
+          )}
         </p>
       </div>
     );
   }
 
-  const currentVerse = activeStep?.kind === 'verse' ? verses[activeStep.verseIdx] : null;
-  const bonusVerses =
-    !refreshMode && activeStep?.kind === 'verse' && activeStep.verseIdx === 4 && verses.length > 5
-      ? verses.slice(5)
-      : [];
+  if (isCompleted) {
+    const firstVerse = verses[0];
+    return (
+      <motion.div
+        initial={{opacity: 0, scale: 0.96, y: 12}}
+        animate={{opacity: 1, scale: 1, y: 0}}
+        transition={{type: 'spring', stiffness: 320, damping: 24}}
+        className="relative surface-card p-7 sm:p-10 text-center space-y-6 max-w-xl mx-auto overflow-hidden"
+      >
+        <div className="pointer-events-none absolute inset-x-0 top-14 flex justify-center" aria-hidden="true">
+          {CONFETTI_SPOTS.map((spot, idx) => (
+            <motion.span
+              key={idx}
+              initial={{opacity: 0, x: 0, y: 0, scale: 0.2}}
+              animate={{opacity: [0, 1, 0], x: spot.x, y: spot.y, scale: [0.4, 1.2, 0.7]}}
+              transition={{duration: 1.35, delay: spot.delay, ease: 'easeOut'}}
+              className="absolute w-3 h-3 rounded-full"
+              style={{backgroundColor: spot.color}}
+            />
+          ))}
+        </div>
 
-  const verseSrsId = currentVerse
-    ? `verse:${currentVerse.book}:${currentVerse.chapter}:${currentVerse.verse}`
-    : '';
-  const isVerseSaved = Boolean(verseSrsId && srsCards.some((c) => c.id === verseSrsId));
-  const highlightVerseForCard = verses[0] ?? null;
+        <motion.div
+          initial={{scale: 0.6, rotate: -8}}
+          animate={{scale: 1, rotate: 0}}
+          transition={{type: 'spring', stiffness: 360, damping: 18}}
+          className="flex justify-center"
+        >
+          <AnimatedMascot character={activeCompanion.id} mood="celebrate" size={108} />
+        </motion.div>
 
-  return (
-    <div className="max-w-3xl mx-auto space-y-4">
-      {/* Top Progress Bar */}
-      <div className="flex items-center gap-3">
+        <div className="space-y-1.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#63C598]">
+            {getStepKindLabel(effectiveStepKind, lang)} · {getLocalizedNodeTitle(node, lang)}
+          </div>
+          <h2 className="font-serif text-3xl font-bold">
+            {pickL(lang, 'Lesson Complete!', 'Урок пройден!', '本课完成！')}
+          </h2>
+          <p className="text-sm text-[#6B6153] dark:text-[#A9A093]">
+            {lang === 'ru'
+              ? activeCompanion.greetingRu
+              : pickL(
+                  lang,
+                  `Great focus! Your ${node.level} vocabulary & rhythm just grew stronger.`,
+                  `Отлично! Ваш словарный запас уровня ${node.level} стал крепче.`,
+                  `太棒了！您的 ${node.level} 级别俄语词汇与语感已成功巩固。`
+                )}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 max-w-md mx-auto">
+          <div className="p-3 rounded-xl bg-[#FDF2DF] dark:bg-[#2E2414]">
+            <div className="text-[11px] uppercase tracking-wider text-[#9A6010] dark:text-[#F2B84B] font-semibold">
+              {pickL(lang, 'XP Earned', 'Опыт XP', '获得 XP')}
+            </div>
+            <div className="text-2xl font-bold text-[#9A6010] dark:text-[#F2B84B] tabular-nums">
+              +{refreshMode ? Math.round(earnedXp * 0.7) : earnedXp}
+            </div>
+          </div>
+          <div className="p-3 rounded-xl bg-[#EBF5EE] dark:bg-[#172D23]">
+            <div className="text-[11px] uppercase tracking-wider text-[#2D6A4F] dark:text-[#63C598] font-semibold">
+              {pickL(lang, 'Accuracy', 'Точность', '准确率')}
+            </div>
+            <div className="text-2xl font-bold text-[#2D6A4F] dark:text-[#63C598] tabular-nums">
+              {avgAccuracy}%
+            </div>
+          </div>
+          <div className="p-3 rounded-xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630]">
+            <div className="text-[11px] uppercase tracking-wider text-[#6B6153] dark:text-[#A9A093] font-semibold">
+              {pickL(lang, 'Talents', 'Таланты', '银币奖励')}
+            </div>
+            <div className="text-2xl font-bold tabular-nums">+20</div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {firstVerse && (
+            <button
+              type="button"
+              onClick={() => setCardVerse(firstVerse)}
+              className="btn-secondary text-sm px-4 py-2.5"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>{pickL(lang, 'Share Verse Card', 'Открытка стиха', '分享经文卡片')}</span>
+            </button>
+          )}
+          {onNextLesson ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeech();
+                  onExit();
+                }}
+                className="btn-secondary text-sm px-4 py-2.5"
+              >
+                <span>{pickL(lang, 'Course Path', 'На карту', '返回路径')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeech();
+                  playStepSound();
+                  onNextLesson();
+                }}
+                className="btn-primary text-sm px-7 py-2.5"
+              >
+                <span>{pickL(lang, 'Next Lesson', 'Следующий урок', '下一课')}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeech();
+                onExit();
+              }}
+              className="btn-primary text-sm px-7 py-2.5"
+            >
+              <span>{pickL(lang, 'Back to Course Path', 'Вернуться на карту', '返回学习路径')}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        {cardVerse && (
+          <VerseCardModal
+            ruText={cardVerse.ruText}
+            enText={cardVerse.parallelText || ''}
+            refLabel={formatVerseRef(cardVerse.book, cardVerse.chapter, cardVerse.verse)}
+            verseCoord={{book: cardVerse.book, chapter: cardVerse.chapter, verse: cardVerse.verse}}
+            onClose={() => setCardVerse(null)}
+          />
+        )}
+      </motion.div>
+    );
+  }
+
+  // ==================== SHARED TOP BAR ====================
+  const renderTopBar = (subtitleLabel: string) => (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => {
-            playTapSound();
             stopSpeech();
             onExit();
           }}
-          className="btn-secondary px-3 py-2 text-xs"
-          aria-label="Exit lesson"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#6B6153] hover:text-[#24211C] dark:hover:text-[#F3EFE6] cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Path</span>
+          <span>{pickL(lang, 'Path', 'Карта', '路径')}</span>
         </button>
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2 text-xs text-[#6B6153] dark:text-[#A9A093] mb-1.5">
-            <span className="font-semibold truncate min-w-0">
-              {node.level} · {node.titleEn} · {refreshMode ? 'Gentle Refresh' : `Lesson ${roundIndex + 1}`}
-            </span>
-            <span className="tabular-nums font-bold text-[#2D6A4F] dark:text-[#63C598] shrink-0">
-              Step {Math.min(stepIdx + 1, totalSteps)} / {totalSteps}
-            </span>
-          </div>
-          <div className="h-3 rounded-full bg-[#EFE7D8] dark:bg-[#232B27] overflow-hidden p-0.5">
-            <motion.div
-              className="h-full bg-[#2D6A4F] dark:bg-[#49A078] rounded-full"
-              initial={false}
-              animate={{width: `${isComplete ? 100 : Math.max(8, progressPct)}%`}}
-              transition={{type: 'spring', stiffness: 260, damping: 28}}
-            />
-          </div>
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#6B6153] dark:text-[#A9A093] min-w-0 truncate">
+          <span
+            className="px-2 py-0.5 rounded-lg text-white font-bold shrink-0"
+            style={{backgroundColor: CEFR_META[node.level].accent}}
+          >
+            {node.level}
+          </span>
+          <span className="truncate">{subtitleLabel}</span>
         </div>
-      </div>
 
-      {/* Inline Reading & Audio Comfort Toolbar (Stress, Phonetics, Russian Coach, Voice, Ambient) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] text-xs">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => updateSettings({showStressMarks: !settings.showStressMarks})}
-            className={`px-2.5 py-1 rounded-lg border font-medium transition cursor-pointer ${
+            className={`px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
               settings.showStressMarks
-                ? 'border-[#2D6A4F] bg-[#2D6A4F]/10 text-[#2D6A4F] dark:text-[#63C598]'
-                : 'border-[#EAE1CE] dark:border-[#2C3630] text-[#6B6153] dark:text-[#A9A093]'
+                ? 'bg-[#EBF5EE] dark:bg-[#172D23] border-[#2D6A4F]/40 text-[#2D6A4F] dark:text-[#63C598]'
+                : 'border-[#EAE1CE] dark:border-[#2C3630] text-[#6B6153]'
             }`}
+            title={pickL(lang, 'Toggle Russian Stress Marks', 'Ударения в словах', '切换俄语重音符号')}
           >
-            Stress {settings.showStressMarks ? 'On' : 'Off'}
+            а́/а
           </button>
           <button
             type="button"
-            onClick={() => updateSettings({showPhonetics: !settings.showPhonetics})}
-            className={`px-2.5 py-1 rounded-lg border font-medium transition cursor-pointer ${
-              settings.showPhonetics
-                ? 'border-[#2D6A4F] bg-[#2D6A4F]/10 text-[#2D6A4F] dark:text-[#63C598]'
-                : 'border-[#EAE1CE] dark:border-[#2C3630] text-[#6B6153] dark:text-[#A9A093]'
-            }`}
+            onClick={() => setShowBreakthrough((v) => !v)}
+            className="p-1.5 rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] text-[#B86A11] dark:text-[#F2B84B] cursor-pointer"
+            title={pickL(lang, 'Grammar Tip', 'Подсказка по грамматике', '语法突破提示')}
           >
-            Phonetics {settings.showPhonetics ? 'On' : 'Off'}
+            <Lightbulb className="w-4 h-4" />
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              playTapSound();
-              setShowBreakthrough((v) => !v);
-            }}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer ${
-              showBreakthrough
-                ? 'border-[#D98A2B] bg-[#FDF4E2] dark:bg-[#2C2212] text-[#8A5412] dark:text-[#F2C36B]'
-                : 'border-[#EAE1CE] dark:border-[#2C3630] text-[#6B6153] dark:text-[#A9A093] hover:border-[#D98A2B]'
-            }`}
-          >
-            <Lightbulb className="w-3.5 h-3.5" />
-            <span>Russian Coach</span>
-            {showBreakthrough ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-[#6B6153] dark:text-[#A9A093]">
-            <Music className="w-3.5 h-3.5" />
-            <select
-              value={settings.ambientSound}
-              onChange={(e) => updateSettings({ambientSound: e.target.value as AmbientSoundType})}
-              className="rounded-lg border border-[#EAE1CE] dark:border-[#2C3630] bg-[#FCF9F2] dark:bg-[#141A17] px-2 py-1 text-xs font-medium text-[#24211C] dark:text-[#F3EFE6]"
-              aria-label="Sanctuary ambient sound"
-            >
-              {AMBIENT_MODES.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
       </div>
 
-      {/* Animated Expressive Companion Strip */}
-      {!isComplete && (
+      {/* Duolingo-style segmented/smooth Progress Bar */}
+      <div className="w-full h-3 bg-[#EAE1CE] dark:bg-[#242C27] rounded-full overflow-hidden">
         <motion.div
-          key={companionMessage}
-          initial={{opacity: 0.8, y: -3}}
-          animate={{opacity: 1, y: 0}}
-          className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border text-xs ${
-            companionMood === 'celebrate'
-              ? 'border-[#2D6A4F]/35 bg-[#EBF5EE]/85 dark:bg-[#172D23]/75 text-[#1D4835] dark:text-[#A9E4C7]'
-              : companionMood === 'encourage'
-              ? 'border-[#D98A2B]/40 bg-[#FDF2DF]/85 dark:bg-[#2E2414]/75 text-[#7A4212] dark:text-[#F2C97D]'
-              : 'border-[#EAE1CE] dark:border-[#2C3630] bg-[#FFFDF8] dark:bg-[#1A201D] text-[#5C5449] dark:text-[#B4ACA0]'
-          }`}
-        >
-          <AnimatedMascot
-            character={settings.selectedCompanion3D}
-            mood={liveMascotMood}
-            size={48}
-            onTapCheer={() => {
-              setCompanionMood('celebrate');
-              setCompanionMessage(activeCompanion.greetingEn);
-              handleSpeak(activeCompanion.greetingRu, false, 'mascot');
-            }}
-          />
-          <div className="min-w-0 flex-1 leading-relaxed">
-            <strong className="text-[#24211C] dark:text-[#F3EFE6]">{activeCompanion.nameEn}:</strong>{' '}
-            {companionMessage}
-          </div>
-        </motion.div>
-      )}
+          className="h-full rounded-full transition-all duration-300"
+          style={{
+            width: `${Math.max(8, progressPct)}%`,
+            backgroundColor: CEFR_META[node.level].accent,
+          }}
+        />
+      </div>
 
-      {/* Interactive Russian Mastery Breakthrough Coach Card (Zero-to-C1 Targeted Hurdles) */}
+      {/* Optional Collapsible Grammar Breakthrough Drawer */}
       <AnimatePresence>
-        {!isComplete && showBreakthrough && (
+        {showBreakthrough && (
           <motion.section
-            initial={{opacity: 0, height: 0}}
-            animate={{opacity: 1, height: 'auto'}}
-            exit={{opacity: 0, height: 0}}
-            transition={{duration: 0.22}}
-            className="overflow-hidden"
-            aria-label="Russian Mastery Breakthrough"
+            initial={{opacity: 0, y: -8}}
+            animate={{opacity: 1, y: 0}}
+            exit={{opacity: 0, y: -8}}
+            className="surface-card p-4 border-2 border-[#D98A2B]/55 bg-[#FDF7EA] dark:bg-[#231D13] space-y-2.5"
           >
-            <div className="surface-card p-4 sm:p-5 border-l-4 border-l-[#D98A2B] space-y-3.5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="space-y-0.5 min-w-0">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#B86A11] dark:text-[#F2B84B]">
-                    <Lightbulb className="w-3.5 h-3.5 shrink-0" />
-                    <span>{breakthrough.badgeEn}</span>
-                  </div>
-                  <h2 className="font-serif text-base sm:text-lg font-bold text-[#24211C] dark:text-[#F3EFE6]">
-                    {breakthrough.titleEn}
-                  </h2>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#9A6010] dark:text-[#F2B84B]">
+                  {locBreakthrough.badge}
                 </div>
+                <h3 className="font-serif text-base font-bold">{locBreakthrough.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBreakthrough(false)}
+                className="text-xs font-semibold text-[#6B6153] px-2 py-1 rounded-lg hover:bg-black/5 cursor-pointer"
+              >
+                {showBreakthrough ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+            </div>
+            <p className="text-xs text-[#4F5B52] dark:text-[#D5CCC0] leading-relaxed">
+              {locBreakthrough.rule}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {breakthrough.examples.slice(0, 2).map((ex) => (
                 <button
+                  key={ex.ru}
                   type="button"
-                  onClick={() => {
-                    playTapSound();
-                    setShowBreakthrough(false);
-                  }}
-                  className="text-xs font-semibold text-[#6B6153] dark:text-[#A9A093] hover:text-[#2D6A4F] cursor-pointer shrink-0"
+                  onClick={() => playAudio(`bt-${ex.ru}`, ex.ru)}
+                  className="px-3 py-1.5 rounded-xl bg-white/80 dark:bg-[#191E1B] border border-[#E7DEC9] dark:border-[#2C3A32] text-left inline-flex items-center gap-2 text-xs cursor-pointer"
                 >
-                  Hide
+                  <Volume2 className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#63C598]" />
+                  <span className="font-serif font-bold">{ex.ru}</span>
                 </button>
+              ))}
+            </div>
+            {/* Quick micro-check */}
+            <div className="pt-1 border-t border-[#E7DEC9] dark:border-[#34403A] space-y-1.5">
+              <div className="text-xs font-bold text-[#7A4212] dark:text-[#F2B84B]">
+                {locBreakthrough.quickPrompt}
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs leading-relaxed">
-                <div className="p-3 rounded-xl bg-[#FDF4E2]/70 dark:bg-[#2A2213]/70 border border-[#E7C675]/60 dark:border-[#5C471E]">
-                  <div className="font-bold text-[#8A5412] dark:text-[#F2C36B] mb-0.5">Why Learners Get Stuck</div>
-                  <p className="text-[#4F3B19] dark:text-[#F2DFB6]">{breakthrough.trapEn}</p>
-                </div>
-                <div className="p-3 rounded-xl bg-[#EBF5EE]/70 dark:bg-[#142A20]/70 border border-[#2D6A4F]/25">
-                  <div className="font-bold text-[#1D4835] dark:text-[#7AD4A6] mb-0.5">The Russian Key</div>
-                  <p className="text-[#234334] dark:text-[#CBEFD9]">{breakthrough.ruleEn}</p>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                {locBreakthrough.quickOptions.map((opt, idx) => {
+                  const isPicked = checkPickedIdx === idx;
+                  const isRight = idx === breakthrough.quickCheck.correctIndex;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        setCheckPickedIdx(idx);
+                        if (isRight) {
+                          playCorrectSound();
+                          fireBreakthroughSpark();
+                        } else {
+                          playGentleWrongSound();
+                        }
+                      }}
+                      className={`p-2 rounded-xl border text-left text-[11px] font-semibold cursor-pointer transition ${
+                        isPicked && isRight
+                          ? 'bg-[#DDF3E4] dark:bg-[#183828] border-[#2D6A4F]'
+                          : isPicked
+                          ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                          : 'bg-white/80 dark:bg-[#171C19] border-[#E7DEC9] dark:border-[#2C3A32]'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
               </div>
-
-              {/* Playable Russian Examples */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {breakthrough.examples.map((ex) => (
-                  <button
-                    key={ex.ru}
-                    type="button"
-                    onClick={() => handleSpeak(ex.ru, true, `bt-${ex.ru}`)}
-                    className="p-2.5 rounded-xl bg-[#FCF9F2] dark:bg-[#141A17] border border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F] text-left flex items-center justify-between gap-2 transition cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-serif text-sm sm:text-base font-bold text-[#2D6A4F] dark:text-[#66BA93]">
-                        {ex.ru}
-                      </div>
-                      <div className="text-[11px] text-[#6B6153] dark:text-[#A9A093]">
-                        <span className="font-mono">{ex.phonetic}</span> · {ex.en}
-                      </div>
-                      <div className="text-[11px] text-[#8A5412] dark:text-[#E7AD56] mt-0.5">{ex.noteEn}</div>
-                    </div>
-                    <Volume2 className="w-4 h-4 text-[#2D6A4F] dark:text-[#66BA93] shrink-0" />
-                  </button>
-                ))}
-              </div>
-
-              {/* 1-Tap Quick Mastery Check */}
-              <div className="p-3 rounded-xl bg-[#F7F1E4] dark:bg-[#151C18] border border-[#EAE1CE] dark:border-[#2C3630] space-y-2">
-                <div className="text-xs font-bold text-[#24211C] dark:text-[#F3EFE6]">
-                  Quick Check: {breakthrough.quickCheck.promptEn}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {breakthrough.quickCheck.options.map((opt, oIdx) => {
-                    const picked = checkPickedIdx === oIdx;
-                    const isRight = oIdx === breakthrough.quickCheck.correctIndex;
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => {
-                          setCheckPickedIdx(oIdx);
-                          if (isRight) {
-                            playCorrectSound();
-                            fireBreakthroughSpark();
-                            setCompanionMood('celebrate');
-                            setCompanionMessage(breakthrough.quickCheck.explainEn);
-                          } else {
-                            playGentleWrongSound();
-                            setCompanionMood('encourage');
-                            setCompanionMessage('Almost! Check the highlighted key rule and try again.');
-                          }
-                        }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border text-left transition cursor-pointer ${
-                          checkPickedIdx === null
-                            ? 'bg-[#FFFDF8] dark:bg-[#1D2722] border-[#DFD4BC] dark:border-[#2C3A32] hover:border-[#2D6A4F]'
-                            : isRight
-                            ? 'bg-[#E9F5EE] dark:bg-[#142A20] border-[#2D6A4F] text-[#1A4B36] dark:text-[#9BE2BC] font-semibold'
-                            : picked
-                            ? 'bg-[#FDF4E2] dark:bg-[#2C2212] border-[#D98A2B] text-[#7A4212] dark:text-[#F2C97D]'
-                            : 'opacity-55 border-[#EAE1CE] dark:border-[#2C3630]'
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-                {checkPickedIdx !== null && (
-                  <p className="text-xs text-[#2D6A4F] dark:text-[#66BA93] font-medium">
-                    {breakthrough.quickCheck.explainEn}
-                  </p>
-                )}
-              </div>
+              {checkPickedIdx !== null && (
+                <p className="text-[11px] text-[#2D6A4F] dark:text-[#63C598] font-medium">
+                  {locBreakthrough.quickExplain}
+                </p>
+              )}
             </div>
           </motion.section>
         )}
       </AnimatePresence>
+    </div>
+  );
 
-      <AnimatePresence mode="wait">
-        {/* Scripture Discovery Step */}
-        {activeStep?.kind === 'verse' && currentVerse && (
-          <motion.div
-            key={`step-verse-${stepIdx}`}
-            initial={{opacity: 0, x: 24}}
-            animate={{opacity: 1, x: 0}}
-            exit={{opacity: 0, x: -24}}
-            transition={{duration: 0.22}}
-            className="surface-card p-6 sm:p-8 space-y-6"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B6153] dark:text-[#A9A093]">
-              <span className="font-semibold text-[#2D6A4F] dark:text-[#63C598]">
-                Scripture Discovery · {formatVerseRef(currentVerse.book, currentVerse.chapter, currentVerse.verse, 'en')}
-              </span>
-              <span className="font-mono">
-                {settings.ruTranslation} · {settings.parallelTranslation}
-              </span>
-            </div>
+  // ==================== STORY PLAYER VIEW ====================
+  if (isStoryMode) {
+    const visibleLines = storyDef.lines.slice(0, storyLineCount);
+    const activeQuestion = storyDef.questions.find(
+      (q) => q.afterLineIdx === storyLineCount - 1 && !storyAnsweredQIds.includes(q.id)
+    );
+    const allLinesRevealed = storyLineCount >= storyDef.lines.length;
+    const isStoryDoneButton = allLinesRevealed && !activeQuestion;
 
-            {/* Interactive Russian Verse Words with Karaoke Word Sync & Optional Phonetics */}
-            <div className="space-y-3">
-              <p className="font-serif text-2xl sm:text-[28px] leading-[1.7] text-[#24211C] dark:text-[#F3EFE6]">
-                {(() => {
-                  const stressedList = settings.showStressMarks
-                    ? stressSentenceTokens(currentVerse.ruTokens)
-                    : null;
-                  return currentVerse.ruTokens.map((tok, idx) => {
-                    const displayWord = stressedList ? stressedList[idx] : stripStress(tok.clean);
-                    const isSpokenWord = activeWordIdx === idx;
-                  return (
-                    <React.Fragment key={`${idx}-${tok.clean}`}>
-                      {tok.leadingPunct}
-                      {tok.clean ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playTapSound();
-                            setInspected({token: tok, verse: currentVerse});
-                          }}
-                          className={`inline rounded-md px-1 -mx-0.5 transition-all cursor-pointer underline decoration-dotted underline-offset-4 ${
-                            isSpokenWord
-                              ? 'bg-[#D98A2B]/25 text-[#2D6A4F] dark:text-[#F2C97D] decoration-[#D98A2B] scale-[1.03]'
-                              : 'hover:bg-[#EBF5EE] dark:hover:bg-[#193327] hover:text-[#2D6A4F] dark:hover:text-[#74D9AA] decoration-[#CFC3AE] dark:decoration-[#3E4C44]'
-                          }`}
-                          title="Tap to inspect Russian word, stress & Strong's root"
-                        >
-                          {displayWord}
-                        </button>
-                      ) : null}
-                      {tok.trailingPunct}{' '}
-                    </React.Fragment>
-                  );
-                });
-                })()}
-              </p>
+    const storyPrompt = activeQuestion
+      ? lang === 'ru'
+        ? activeQuestion.promptRu
+        : lang === 'zh'
+        ? activeQuestion.promptZh
+        : activeQuestion.promptEn
+      : '';
+    const storyOptions = activeQuestion
+      ? lang === 'ru'
+        ? activeQuestion.optionsRu
+        : lang === 'zh'
+        ? activeQuestion.optionsZh
+        : activeQuestion.optionsEn
+      : [];
+    const storyExplain = activeQuestion
+      ? lang === 'ru'
+        ? activeQuestion.explainRu
+        : lang === 'zh'
+        ? activeQuestion.explainZh
+        : activeQuestion.explainEn
+      : '';
 
-              {settings.showPhonetics && (
-                cleanStreak >= 3 && !revealPhoneticsOverride ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTapSound();
-                      setRevealPhoneticsOverride(true);
-                    }}
-                    className="text-xs font-medium text-[#2D6A4F] dark:text-[#66BA93] bg-[#EBF5EE] dark:bg-[#172D23] px-3 py-1.5 rounded-xl cursor-pointer hover:opacity-90 transition"
-                  >
-                    Mastery Boost ({cleanStreak} in a row): Phonetics paused for pure Cyrillic · Tap to peek
-                  </button>
-                ) : (
-                  <p className="text-xs sm:text-sm text-[#2D6A4F] dark:text-[#66BA93] font-medium tracking-wide">
-                    {transliterateRussian(currentVerse.ruText)}
-                  </p>
-                )
-              )}
+    return (
+      <div className="space-y-4 max-w-3xl mx-auto pb-8">
+        {renderTopBar(getStepKindLabel('story', lang))}
 
-              {needsExtraSupport && (
-                <div className="p-3 rounded-xl bg-[#FDF4E2] dark:bg-[#2A2213] border border-[#E7C675]/70 dark:border-[#5C471E] text-xs space-y-1">
-                  <div className="font-semibold text-[#8A5412] dark:text-[#F2C36B]">
-                    Gentle Syllable Coach
-                  </div>
-                  <p className="font-serif text-sm text-[#3F3116] dark:text-[#F5DFB0]">
-                    {stressSentenceTokens(currentVerse.ruTokens)
-                      .filter(Boolean)
-                      .map((w) => splitRussianSyllables(w))
-                      .join('  ')}
-                  </p>
-                </div>
-              )}
-
-              <p
-                dir={currentVerse.parallelDir ?? 'ltr'}
-                className="text-base sm:text-lg leading-relaxed text-[#5C5449] dark:text-[#B4ACA0] pt-3 border-t border-[#EFE7D8] dark:border-[#2C3630]"
-              >
-                {currentVerse.parallelText}
-              </p>
-            </div>
-
-            {bonusVerses.length > 0 && (
-              <div className="p-4 rounded-xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] space-y-2.5">
-                <div className="text-xs font-semibold text-[#C67B1E] dark:text-[#F2B84B]">
-                  Companion Verses in Today&apos;s Reading
-                </div>
-                {bonusVerses.map((bv) => (
-                  <div key={`${bv.book}-${bv.chapter}-${bv.verse}`} className="space-y-0.5 text-sm">
-                    <div className="font-serif text-[#24211C] dark:text-[#F3EFE6]">
-                      <span className="text-xs font-mono text-[#2D6A4F] dark:text-[#63C598] mr-1.5">
-                        {formatVerseRef(bv.book, bv.chapter, bv.verse, 'en')}
-                      </span>
-                      {bv.ruText}
-                    </div>
-                    <div className="text-xs text-[#6B6153] dark:text-[#A9A093]">{bv.parallelText}</div>
-                  </div>
-                ))}
+        <div className="surface-card p-5 sm:p-7 space-y-5">
+          <div className="flex items-start justify-between gap-3 border-b border-[#EAE1CE] dark:border-[#2C3630] pb-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2D6A4F] dark:text-[#63C598]">
+                <BookOpen className="w-4 h-4" />
+                <span>{storyDef.refLabel}</span>
               </div>
-            )}
-
-            <p className="text-xs text-[#6B6153] dark:text-[#A9A093]">{activeStep.contextNote}</p>
-
-            {/* Audio, Shadowing, Pronunciation, Verse Card & SRS Controls */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleSpeak(currentVerse.ruText, false, `v-${stepIdx}`)}
-                className="btn-secondary text-xs py-2 px-3"
-              >
-                <Volume2 className={`w-4 h-4 ${speakingKey === `v-${stepIdx}` ? 'text-[#D98A2B]' : ''}`} />
-                <span>Listen</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSpeak(currentVerse.ruText, true, `vs-${stepIdx}`)}
-                className="btn-secondary text-xs py-2 px-3"
-              >
-                <Volume2 className="w-4 h-4" />
-                <span>Slow</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setShadowVerse(currentVerse);
-                }}
-                className="btn-secondary text-xs py-2 px-3"
-              >
-                <Mic className="w-4 h-4 text-[#2D6A4F] dark:text-[#63C598]" />
-                <span>Shadowing</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setCardVerse(currentVerse);
-                }}
-                className="btn-secondary text-xs py-2 px-3"
-              >
-                <Share2 className="w-4 h-4 text-[#D98A2B]" />
-                <span>Verse Card</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  addOrUpdateSrsCard({
-                    id: verseSrsId,
-                    type: 'verse',
-                    frontRu: currentVerse.ruText,
-                    backTranslation: currentVerse.parallelText,
-                    contextRef: formatVerseRef(currentVerse.book, currentVerse.chapter, currentVerse.verse, 'en'),
-                  });
-                }}
-                disabled={isVerseSaved}
-                className="btn-secondary text-xs py-2 px-3 disabled:opacity-60"
-              >
-                {isVerseSaved ? (
-                  <BookmarkCheck className="w-4 h-4 text-[#2D6A4F] dark:text-[#63C598]" />
-                ) : (
-                  <BookmarkPlus className="w-4 h-4" />
-                )}
-                <span>{isVerseSaved ? 'In SRS' : 'Save SRS'}</span>
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between pt-4 border-t border-[#EAE1CE] dark:border-[#2C3630]">
-              <button
-                type="button"
-                disabled={stepIdx === 0}
-                onClick={() => {
-                  playTapSound();
-                  stopSpeech();
-                  setActiveWordIdx(-1);
-                  setStepIdx((s) => Math.max(0, s - 1));
-                }}
-                className="btn-secondary text-xs px-3.5 py-2 disabled:opacity-40"
-              >
-                Back
-              </button>
-              <button type="button" onClick={advanceStep} className="btn-primary text-sm px-6 py-2.5">
-                <span>Continue</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </motion.div>
-        )}
-
-        {/* Embedded Mini-Game Step */}
-        {activeStep?.kind === 'game' && (
-          <motion.div
-            key={`step-game-${stepIdx}-${activeStep.gameId}`}
-            initial={{opacity: 0, x: 24}}
-            animate={{opacity: 1, x: 0}}
-            exit={{opacity: 0, x: -24}}
-            transition={{duration: 0.22}}
-          >
-            <div className="text-xs font-semibold text-[#6B6153] dark:text-[#A9A093] mb-2">
-              Interactive Challenge {activeStep.gameNum} of {totalGamesInLesson} · Practice what you just read
-            </div>
-            <div className="surface-card p-5 sm:p-6">
-              <MiniGameEngine
-                key={`${activeStep.gameId}-${stepIdx}`}
-                gameId={activeStep.gameId}
-                verses={[
-                  ...verses.slice(activeStep.verseSliceStart % Math.max(1, verses.length)),
-                  ...verses.slice(0, activeStep.verseSliceStart % Math.max(1, verses.length)),
-                ]}
-                compactInLesson
-                onComplete={handleGameComplete}
-              />
-            </div>
-          </motion.div>
-        )}
-
-        {/* Joyful Celebratory Completion Screen */}
-        {isComplete && (
-          <motion.div
-            key="lesson-complete"
-            initial={{opacity: 0, scale: 0.94}}
-            animate={{opacity: 1, scale: 1}}
-            transition={{type: 'spring', stiffness: 260, damping: 22}}
-            className="relative surface-card p-8 sm:p-10 text-center space-y-6 overflow-hidden"
-          >
-            <div className="relative w-28 h-28 mx-auto flex items-center justify-center">
-              {CONFETTI_SPOTS.map((dot, idx) => (
-                <motion.span
-                  key={idx}
-                  initial={{x: 0, y: 0, scale: 0, opacity: 1}}
-                  animate={{x: dot.x, y: dot.y, scale: [0, 1.3, 0.8], opacity: [1, 1, 0]}}
-                  transition={{duration: 1.1, delay: dot.delay, ease: 'easeOut'}}
-                  className="absolute w-3 h-3 rounded-full pointer-events-none"
-                  style={{backgroundColor: dot.color}}
-                />
-              ))}
-              <AnimatedMascot
-                character={settings.selectedCompanion3D}
-                mood="celebrate"
-                size={96}
-                onTapCheer={() => fireLessonConfetti()}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#63C598]">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>{breakthrough.badgeEn}</span>
-              </div>
-              <h2 className="font-serif text-2xl sm:text-3xl font-bold">
-                Well done! {refreshMode ? 'Gentle Refresh Complete!' : `Lesson ${roundIndex + 1} Complete!`}
+              <h2 className="font-serif text-xl sm:text-2xl font-bold">
+                {lang === 'ru' ? storyDef.titleRu : lang === 'zh' ? storyDef.titleZh : storyDef.titleEn}
               </h2>
-              <p className="text-sm text-[#6B6153] dark:text-[#A9A093]">
-                {CEFR_META[node.level].nameEn} · {node.titleEn}
+              <p className="text-xs text-[#6B6153] dark:text-[#A9A093]">
+                {lang === 'ru'
+                  ? storyDef.settingRu
+                  : lang === 'zh'
+                  ? storyDef.settingZh
+                  : storyDef.settingEn}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setStoryShowTrans((s) => !s)}
+              className="btn-secondary text-xs py-1.5 px-3 shrink-0"
+            >
+              {storyShowTrans ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">
+                {pickL(lang, 'Translation', 'Перевод', '译文')}
+              </span>
+            </button>
+          </div>
 
-            <div className="grid grid-cols-3 gap-3 max-w-md mx-auto">
-              <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630]">
-                <div className="text-xs text-[#6B6153] dark:text-[#A9A093]">XP Earned</div>
-                <div className="text-xl font-bold text-[#D98A2B] dark:text-[#F2B84B] tabular-nums mt-0.5">
-                  +{finalXp} XP
-                </div>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630]">
-                <div className="text-xs text-[#6B6153] dark:text-[#A9A093]">Accuracy</div>
-                <div className="text-xl font-bold text-[#2D6A4F] dark:text-[#63C598] tabular-nums mt-0.5">
-                  {avgScore}%
-                </div>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630]">
-                <div className="text-xs text-[#6B6153] dark:text-[#A9A093]">Verses</div>
-                <div className="text-xl font-bold tabular-nums mt-0.5">{verses.length}</div>
-              </div>
-            </div>
+          {/* Progressive Story Dialogue Feed */}
+          <div className="space-y-3">
+            {visibleLines.map((line, lIdx) => {
+              const speakerLabel =
+                lang === 'ru' ? line.speakerRu : lang === 'zh' ? line.speakerZh : line.speakerEn;
+              const transText = lang === 'zh' ? line.zh : line.en;
+              const displayRu = settings.showStressMarks ? line.ru : stripStress(line.ru);
+              const isSpeakingLine = speakingKey === `story-${lIdx}`;
 
-            <div className="flex flex-wrap justify-center gap-3 pt-2">
-              {highlightVerseForCard && (
+              return (
+                <motion.div
+                  key={lIdx}
+                  initial={{opacity: 0, y: 10}}
+                  animate={{opacity: 1, y: 0}}
+                  className="p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] flex items-start gap-3"
+                >
+                  <div className="w-10 h-10 rounded-full bg-[#EBF5EE] dark:bg-[#172D23] flex items-center justify-center text-xl shrink-0">
+                    {line.speakerAvatar}
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#2D6A4F] dark:text-[#63C598]">
+                        {speakerLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => playAudio(`story-${lIdx}`, line.ru)}
+                        className={`p-1.5 rounded-lg transition cursor-pointer ${
+                          isSpeakingLine
+                            ? 'bg-[#2D6A4F] text-white'
+                            : 'bg-[#EBF5EE] dark:bg-[#172D23] text-[#2D6A4F] dark:text-[#63C598]'
+                        }`}
+                        aria-label={line.ru}
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="font-serif text-lg sm:text-xl leading-relaxed font-semibold text-[#222B24] dark:text-[#F4EFE6]">
+                      {displayRu}
+                    </p>
+                    {storyShowTrans && lang !== 'ru' && (
+                      <p className="text-xs sm:text-sm text-[#6B6153] dark:text-[#A9A093]">{transText}</p>
+                    )}
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
+
+          {/* Inline Story Comprehension Question */}
+          {activeQuestion && (
+            <motion.div
+              initial={{opacity: 0, y: 8}}
+              animate={{opacity: 1, y: 0}}
+              className="p-4 sm:p-5 rounded-2xl bg-[#FDF4E2] dark:bg-[#272013] border-2 border-[#D98A2B]/55 space-y-3"
+            >
+              <div className="text-xs font-bold uppercase tracking-wider text-[#9A6010] dark:text-[#F2B84B]">
+                {pickL(lang, 'Story Checkpoint', 'Вопрос по истории', '故事理解测验')}
+              </div>
+              <div className="font-semibold text-sm sm:text-base">{storyPrompt}</div>
+              <div className="grid grid-cols-1 gap-2">
+                {storyOptions.map((opt, idx) => {
+                  const picked = storyPickedIdx === idx;
+                  const isCorrectOpt = idx === activeQuestion.correctIndex;
+                  const locked = storyAnswerState !== 'idle';
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        setStoryPickedIdx(idx);
+                        if (isCorrectOpt) {
+                          playCorrectSound();
+                          setStoryAnswerState('correct');
+                          setStepScores((prev) => [...prev, 100]);
+                        } else {
+                          playGentleWrongSound();
+                          setStoryAnswerState('wrong');
+                          setStepScores((prev) => [...prev, 55]);
+                        }
+                      }}
+                      className={`p-3 rounded-xl border text-left text-sm font-medium transition cursor-pointer ${
+                        locked && isCorrectOpt
+                          ? 'bg-[#DDF3E4] dark:bg-[#173526] border-[#2D6A4F] text-[#1D4835] dark:text-[#A9E4C7]'
+                          : locked && picked && !isCorrectOpt
+                          ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                          : 'bg-white dark:bg-[#191F1C] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+              {storyAnswerState !== 'idle' && (
+                <div className="text-xs font-medium text-[#2D6A4F] dark:text-[#63C598] pt-1">
+                  {storyExplain}
+                </div>
+              )}
+            </motion.div>
+          )}
+
+          {/* Story Advance Button */}
+          <div className="pt-2 flex justify-end">
+            {activeQuestion ? (
+              storyAnswerState !== 'idle' && (
                 <button
                   type="button"
                   onClick={() => {
-                    playTapSound();
-                    setCardVerse(highlightVerseForCard);
+                    playStepSound();
+                    setStoryAnsweredQIds((prev) => [...prev, activeQuestion.id]);
+                    setStoryPickedIdx(null);
+                    setStoryAnswerState('idle');
+                    if (storyLineCount < storyDef.lines.length) {
+                      const nextIdx = storyLineCount;
+                      setStoryLineCount((c) => c + 1);
+                      speakRussian(storyDef.lines[nextIdx].ru, {
+                        rate: settings.ttsRate,
+                        voiceName: settings.ttsVoiceName,
+                      });
+                    } else {
+                      setStepIdx(1);
+                    }
                   }}
-                  className="btn-secondary px-5 py-3"
+                  className="btn-primary text-sm px-6 py-2.5 w-full sm:w-auto"
                 >
-                  <Share2 className="w-4 h-4 text-[#D98A2B]" />
-                  <span>Create Verse Card</span>
+                  <span>{pickL(lang, 'Continue Story', 'Продолжить историю', '继续故事')}</span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
-              )}
+              )
+            ) : (
               <button
                 type="button"
                 onClick={() => {
-                  playTapSound();
-                  onExit();
+                  playStepSound();
+                  if (isStoryDoneButton) {
+                    setStepIdx(1);
+                  } else {
+                    const nextIdx = storyLineCount;
+                    setStoryLineCount((c) => c + 1);
+                    speakRussian(storyDef.lines[nextIdx].ru, {
+                      rate: settings.ttsRate,
+                      voiceName: settings.ttsVoiceName,
+                    });
+                  }
                 }}
-                className="btn-primary px-7 py-3"
+                className="btn-primary text-sm px-6 py-2.5 w-full sm:w-auto"
               >
-                <Sparkles className="w-4 h-4" />
-                <span>Continue on the Path</span>
+                <span>
+                  {isStoryDoneButton
+                    ? pickL(lang, 'Finish Story', 'Завершить историю', '完成故事')
+                    : pickL(lang, 'Next Line', 'Следующая реплика', '下一句')}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== RADIO PLAYER VIEW ====================
+  if (isRadioMode) {
+    const q = radioDef.questions[radioQIdx];
+    const qPrompt = q ? (lang === 'ru' ? q.promptRu : lang === 'zh' ? q.promptZh : q.promptEn) : '';
+    const qOpts = q ? (lang === 'ru' ? q.optionsRu : lang === 'zh' ? q.optionsZh : q.optionsEn) : [];
+
+    return (
+      <div className="space-y-4 max-w-3xl mx-auto pb-8">
+        {renderTopBar(getStepKindLabel('radio', lang))}
+
+        <div className="surface-card p-5 sm:p-7 space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2C678A] dark:text-[#74B4D8]">
+                <Radio className="w-4 h-4" />
+                <span>{radioDef.hostName} · {radioDef.refLabel}</span>
+              </div>
+              <h2 className="font-serif text-xl sm:text-2xl font-bold">
+                {lang === 'ru' ? radioDef.titleRu : lang === 'zh' ? radioDef.titleZh : radioDef.titleEn}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#6B6153] dark:text-[#A9A093]">
+                {lang === 'ru' ? radioDef.introRu : lang === 'zh' ? radioDef.introZh : radioDef.introEn}
+              </p>
+            </div>
+          </div>
+
+          {/* Studio Audio Console */}
+          <div className="p-5 rounded-2xl bg-gradient-to-br from-[#EEF5F9] to-[#F7F1E4] dark:from-[#172630] dark:to-[#18201D] border border-[#EAE1CE] dark:border-[#2C3630] space-y-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => playAudio('radio-norm', radioDef.audioTextRu, false)}
+                className="btn-primary text-sm px-5 py-2.5"
+              >
+                {speakingKey === 'radio-norm' ? <Square className="w-4 h-4" /> : <Headphones className="w-4 h-4" />}
+                <span>
+                  {speakingKey === 'radio-norm'
+                    ? pickL(lang, 'Stop', 'Стоп', '停止')
+                    : pickL(lang, 'Listen (1.0×)', 'Слушать (1.0×)', '正常语速收听')}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => playAudio('radio-slow', radioDef.audioTextRu, true)}
+                className="btn-secondary text-sm px-4 py-2.5"
+              >
+                <Turtle className="w-4 h-4" />
+                <span>{pickL(lang, 'Slow (0.7×)', 'Медленно', '慢速收听')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRadioTranscriptOpen((v) => !v)}
+                className="btn-secondary text-xs px-3.5 py-2 ml-auto"
+              >
+                {radioTranscriptOpen ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>
+                  {radioTranscriptOpen
+                    ? pickL(lang, 'Hide Script', 'Скрыть текст', '隐藏原文')
+                    : pickL(lang, 'Transcript', 'Текст эфира', '查看原文')}
+                </span>
               </button>
             </div>
-          </motion.div>
-        )}
+
+            {radioTranscriptOpen && (
+              <div className="p-4 rounded-xl bg-white/85 dark:bg-[#141917]/90 border border-[#EAE1CE] dark:border-[#2C3630] space-y-2">
+                <p className="font-serif text-base sm:text-lg leading-relaxed">
+                  {settings.showStressMarks ? radioDef.audioTextRu : stripStress(radioDef.audioTextRu)}
+                </p>
+                {lang !== 'ru' && (
+                  <p className="text-xs sm:text-sm text-[#6B6153] dark:text-[#A9A093]">
+                    {lang === 'zh' ? radioDef.transcriptZh : radioDef.transcriptEn}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-1.5">
+              {radioDef.keyWordsRu.map((kw) => (
+                <button
+                  key={kw}
+                  type="button"
+                  onClick={() => playAudio(`rkw-${kw}`, kw)}
+                  className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-[#19201D] border border-[#EAE1CE] dark:border-[#2C3630] text-xs font-serif font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Volume2 className="w-3 h-3 text-[#2D6A4F]" />
+                  {kw}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {q && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#63C598]">
+                {pickL(
+                  lang,
+                  `Listening Question ${radioQIdx + 1} / ${radioTotalUnits}`,
+                  `Вопрос ${radioQIdx + 1} из ${radioTotalUnits}`,
+                  `听力问题 ${radioQIdx + 1} / ${radioTotalUnits}`
+                )}
+              </div>
+              <div className="font-semibold text-base">{qPrompt}</div>
+              <div className="grid grid-cols-1 gap-2">
+                {qOpts.map((opt, idx) => {
+                  const picked = radioPickedIdx === idx;
+                  const isCorrectOpt = idx === q.correctIndex;
+                  const locked = radioAnswerState !== 'idle';
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        setRadioPickedIdx(idx);
+                        if (isCorrectOpt) {
+                          playCorrectSound();
+                          setRadioAnswerState('correct');
+                          setStepScores((prev) => [...prev, 100]);
+                        } else {
+                          playGentleWrongSound();
+                          setRadioAnswerState('wrong');
+                          setStepScores((prev) => [...prev, 55]);
+                        }
+                      }}
+                      className={`p-3 rounded-xl border text-left text-sm font-medium transition cursor-pointer ${
+                        locked && isCorrectOpt
+                          ? 'bg-[#DDF3E4] dark:bg-[#173526] border-[#2D6A4F]'
+                          : locked && picked && !isCorrectOpt
+                          ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                          : 'bg-white dark:bg-[#191F1C] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+              {radioAnswerState !== 'idle' && (
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playStepSound();
+                      setRadioPickedIdx(null);
+                      setRadioAnswerState('idle');
+                      setRadioQIdx((i) => i + 1);
+                    }}
+                    className="btn-primary text-sm px-6 py-2.5 w-full sm:w-auto"
+                  >
+                    <span>{pickL(lang, 'Continue', 'Дальше', '继续')}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== STRUCTURED 10-STEP LESSON / PRACTICE / REVIEW ====================
+  if (!currentStructuredStep) return null;
+
+  const canCheckNow =
+    stepOutcome === 'idle' &&
+    ((currentStructuredStep.kind === 'vocab-visual' && selectedChoiceId !== null) ||
+      (currentStructuredStep.kind === 'stress-drill' && selectedChoiceId !== null) ||
+      (currentStructuredStep.kind === 'blitz-tf' && selectedChoiceId !== null) ||
+      (currentStructuredStep.kind === 'meaning-choice' && selectedChoiceId !== null) ||
+      (currentStructuredStep.kind === 'cloze-verse' && selectedChoiceId !== null) ||
+      (currentStructuredStep.kind === 'listen-pick' && selectedChoiceId !== null) ||
+      (currentStructuredStep.kind === 'listen-build' && selectedBankIndices.length > 0) ||
+      (currentStructuredStep.kind === 'word-scramble' && selectedBankIndices.length > 0) ||
+      (currentStructuredStep.kind === 'type-produce' && typedInput.trim().length > 0));
+
+  return (
+    <div className="space-y-4 max-w-3xl mx-auto pb-8">
+      {renderTopBar(`${getStepKindLabel(effectiveStepKind, lang)} · ${stepIdx + 1}/${totalSteps}`)}
+
+      {/* Companion + Phase + Ambient Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div className="inline-flex items-center gap-2">
+          <AnimatedMascot character={activeCompanion.id} mood={liveMascotMood} size={36} />
+          <div className="text-xs font-bold text-[#2D6A4F] dark:text-[#63C598]">
+            {getPhaseLabel(currentStructuredStep.phase, lang)}
+          </div>
+        </div>
+        <div className="inline-flex items-center gap-1 text-[11px]">
+          <Music className="w-3.5 h-3.5 text-[#6B6153]" />
+          {AMBIENT_MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => updateSettings({ambientSound: m.id})}
+              className={`px-2 py-0.5 rounded-lg border cursor-pointer transition ${
+                settings.ambientSound === m.id
+                  ? 'bg-[#2D6A4F] text-white border-transparent'
+                  : 'border-[#EAE1CE] dark:border-[#2C3630] text-[#6B6153]'
+              }`}
+            >
+              {pickL(lang, m.en, m.ru, m.zh)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main Exercise Card */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={`step-${stepIdx}-${currentStructuredStep.kind}`}
+          initial={{opacity: 0, y: 10}}
+          animate={{opacity: 1, y: 0}}
+          exit={{opacity: 0, y: -8}}
+          transition={{duration: 0.18}}
+          className="surface-card p-5 sm:p-7 space-y-5"
+        >
+          {/* STEP TYPE 1: VOCAB VISUAL DISCOVERY */}
+          {currentStructuredStep.kind === 'vocab-visual' && (
+            <div className="space-y-5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#63C598]">
+                {pickL(
+                  lang,
+                  'New Word · Listen & Match the Meaning',
+                  'Новое слово · Послушайте и выберите значение',
+                  '新词汇 · 听发音并选出词义'
+                )}
+              </div>
+
+              <div className="p-5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] flex items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="font-serif text-3xl sm:text-4xl font-bold text-[#222B24] dark:text-[#F4EFE6]">
+                    {settings.showStressMarks
+                      ? currentStructuredStep.item.ru
+                      : stripStress(currentStructuredStep.item.ru)}
+                  </div>
+                  <div className="text-xs text-[#6B6153] dark:text-[#A9A093] font-medium">
+                    {currentStructuredStep.item.phonetic || transliterateRussian(currentStructuredStep.item.ru)}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => playAudio('vis-norm', currentStructuredStep.item.ru)}
+                    className="btn-primary p-3 rounded-2xl"
+                    aria-label={currentStructuredStep.item.ru}
+                  >
+                    <Volume2 className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => playAudio('vis-slow', currentStructuredStep.item.ru, true)}
+                    className="btn-secondary p-3 rounded-2xl"
+                    aria-label="Slow audio"
+                  >
+                    <Turtle className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {currentStructuredStep.options.map((opt) => {
+                  const picked = selectedChoiceId === opt.id;
+                  const locked = stepOutcome !== 'idle';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedChoiceId(opt.id);
+                      }}
+                      className={`p-4 rounded-2xl border-2 text-center space-y-2 transition cursor-pointer ${
+                        locked && opt.isCorrect
+                          ? 'bg-[#DDF3E4] dark:bg-[#173526] border-[#2D6A4F]'
+                          : locked && picked && !opt.isCorrect
+                          ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                          : picked
+                          ? 'bg-[#EBF5EE] dark:bg-[#172D23] border-[#2D6A4F]'
+                          : 'bg-[#FFFDF8] dark:bg-[#19201C] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
+                      }`}
+                    >
+                      <div className="text-3xl">{opt.icon}</div>
+                      <div className="text-sm font-bold leading-snug">{opt.gloss}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP TYPE 2: MATCH PAIRS (THIS UNIT ONLY) */}
+          {currentStructuredStep.kind === 'match-pairs' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#63C598]">
+                  {pickL(
+                    lang,
+                    'Tap matching Russian & meaning pairs',
+                    'Соедините русские слова и их значения',
+                    '配对俄语词与释义'
+                  )}
+                </div>
+                <span className="text-xs font-semibold tabular-nums text-[#6B6153]">
+                  {matchedPairIds.length} / {currentStructuredStep.pairs.length}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  {currentStructuredStep.pairs.map((p) => {
+                    const matched = matchedPairIds.includes(p.id);
+                    const picked = pickedLeftId === p.id;
+                    const bad = wrongPairFlash?.left === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={matched}
+                        onClick={() => {
+                          setPickedLeftId(p.id);
+                          speakRussian(p.ru, {rate: settings.ttsRate, voiceName: settings.ttsVoiceName});
+                        }}
+                        className={`w-full p-3 rounded-xl border-2 text-left font-serif text-sm sm:text-base font-bold transition cursor-pointer flex items-center justify-between gap-2 ${
+                          matched
+                            ? 'bg-[#DDF3E4] dark:bg-[#173526] border-[#2D6A4F]/50 text-[#2D6A4F] opacity-65'
+                            : bad
+                            ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                            : picked
+                            ? 'bg-[#EBF5EE] dark:bg-[#172D23] border-[#2D6A4F] shadow-sm'
+                            : 'bg-[#FCF9F2] dark:bg-[#141917] border-[#EAE1CE] dark:border-[#2C3630]'
+                        }`}
+                      >
+                        <span className="truncate">{settings.showStressMarks ? p.ru : stripStress(p.ru)}</span>
+                        <Volume2 className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="space-y-2">
+                  {shuffledRightPairs.map((p) => {
+                    const matched = matchedPairIds.includes(p.id);
+                    const bad = wrongPairFlash?.right === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={matched || !pickedLeftId}
+                        onClick={() => handlePairRightPick(p.id)}
+                        className={`w-full p-3 rounded-xl border-2 text-left text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                          matched
+                            ? 'bg-[#DDF3E4] dark:bg-[#173526] border-[#2D6A4F]/50 text-[#2D6A4F] opacity-65'
+                            : bad
+                            ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                            : pickedLeftId
+                            ? 'bg-white dark:bg-[#1A211D] border-[#EAE1CE] dark:border-[#34403A] hover:border-[#2D6A4F]'
+                            : 'bg-[#FCF9F2] dark:bg-[#141917] border-[#EAE1CE] dark:border-[#2C3630] opacity-85'
+                        }`}
+                      >
+                        <span className="line-clamp-2">{p.target}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP TYPE 3: SCRIPTURE DISCOVERY VERSE */}
+          {currentStructuredStep.kind === 'verse-discover' && (() => {
+            const verse = currentStructuredStep.verse;
+            const tokens: ParsedWordToken[] = verse.ruTokens.length
+              ? verse.ruTokens
+              : verse.ruText.split(/\s+/).map((w) => ({
+                  raw: w,
+                  clean: w.replace(/[^\p{L}\p{N}-]/gu, ''),
+                  leadingPunct: '',
+                  trailingPunct: '',
+                }));
+            const stressedWords = stressSentenceTokens(tokens);
+            const verseId = `verse:${verse.book}:${verse.chapter}:${verse.verse}`;
+            const saved = srsCards.some((c) => c.id === verseId);
+            const refLabel = formatVerseRef(verse.book, verse.chapter, verse.verse);
+
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#63C598]">
+                      {pickL(
+                        lang,
+                        'Living Scripture · Tap any word to inspect',
+                        'Живой стих · Нажмите на слово для разбора',
+                        '活道经文 · 点击任意俄语词查看解析'
+                      )}
+                    </div>
+                    <div className="text-xs text-[#6B6153] dark:text-[#A9A093] font-semibold mt-0.5">
+                      {refLabel}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => playAudio('vd-norm', verse.ruText)}
+                      className="btn-primary text-xs py-1.5 px-3"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>{pickL(lang, 'Listen', 'Слушать', '听读')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => playAudio('vd-slow', verse.ruText, true)}
+                      className="btn-secondary text-xs py-1.5 px-3"
+                    >
+                      <Turtle className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        addOrUpdateSrsCard({
+                          id: verseId,
+                          type: 'verse',
+                          frontRu: verse.ruText,
+                          backTranslation: verse.parallelText || refLabel,
+                          contextRef: refLabel,
+                        });
+                      }}
+                      className="btn-secondary text-xs py-1.5 px-2.5"
+                      title={pickL(lang, 'Save verse card', 'Сохранить в карточки', '收藏卡片')}
+                    >
+                      {saved ? (
+                        <BookmarkCheck className="w-4 h-4 text-[#2D6A4F]" />
+                      ) : (
+                        <BookmarkPlus className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] space-y-3">
+                  <div className="font-serif text-xl sm:text-2xl leading-[1.85] flex flex-wrap gap-x-1.5 gap-y-1">
+                    {tokens.map((tok, idx) => {
+                      const cleanLower = stripStress(tok.clean).toLowerCase();
+                      const isUnitKw = currentStructuredStep.highlightWords.some(
+                        (kw) => cleanLower.startsWith(kw.slice(0, 4)) && kw.length >= 3
+                      );
+                      const isActive = activeWordIdx === idx;
+                      const displayWord = settings.showStressMarks
+                        ? `${tok.leadingPunct}${stressedWords[idx] || tok.clean}${tok.trailingPunct}`
+                        : stripStress(tok.raw);
+                      return (
+                        <button
+                          key={`${tok.clean}-${idx}`}
+                          type="button"
+                          onClick={() => {
+                            playTapSound();
+                            if (tok.clean) setInspected({token: tok, verse});
+                          }}
+                          className={`px-1 rounded-lg transition cursor-pointer ${
+                            isActive
+                              ? 'bg-[#D98A2B] text-white'
+                              : isUnitKw
+                              ? 'bg-[#EBF5EE] dark:bg-[#172D23] text-[#2D6A4F] dark:text-[#63C598] font-bold underline decoration-dotted'
+                              : 'hover:bg-[#EAE1CE]/50 dark:hover:bg-white/10'
+                          }`}
+                        >
+                          {displayWord}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {verse.parallelText && (
+                    <p className="text-sm sm:text-base text-[#5C5449] dark:text-[#B4ACA0] border-t border-[#EAE1CE] dark:border-[#2C3630] pt-2.5">
+                      {verse.parallelText}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => advanceStep(100)}
+                    className="btn-primary text-sm px-6 py-2.5 w-full sm:w-auto"
+                  >
+                    <span>{pickL(lang, 'I’ve Read This · Continue', 'Прочитано · Дальше', '已读懂 · 继续')}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* STEP TYPE 4: MEANING CHOICE */}
+          {currentStructuredStep.kind === 'meaning-choice' && (
+            <div className="space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#63C598]">
+                {currentStructuredStep.direction === 'ru-to-ui'
+                  ? pickL(
+                      lang,
+                      'Choose the accurate meaning',
+                      'Выберите точный перевод фразы',
+                      '选出该俄语短句的准确意思'
+                    )
+                  : pickL(
+                      lang,
+                      'Choose the matching Russian phrase',
+                      'Выберите подходящую русскую фразу',
+                      '选出对应的俄语短句'
+                    )}
+              </div>
+
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] flex items-center justify-between gap-3">
+                <div className="font-serif text-xl sm:text-2xl font-bold">
+                  {settings.showStressMarks
+                    ? currentStructuredStep.promptDisplay
+                    : stripStress(currentStructuredStep.promptDisplay)}
+                </div>
+                {currentStructuredStep.direction === 'ru-to-ui' && (
+                  <button
+                    type="button"
+                    onClick={() => playAudio('mc-play', currentStructuredStep.audioTextRu)}
+                    className="btn-secondary p-2.5 rounded-xl shrink-0"
+                    aria-label="Listen"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5">
+                {currentStructuredStep.options.map((opt) => {
+                  const picked = selectedChoiceId === opt.id;
+                  const locked = stepOutcome !== 'idle';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedChoiceId(opt.id);
+                        if (currentStructuredStep.direction === 'ui-to-ru') {
+                          speakRussian(opt.label, {rate: settings.ttsRate, voiceName: settings.ttsVoiceName});
+                        }
+                      }}
+                      className={`p-3.5 rounded-xl border-2 text-left text-sm sm:text-base font-semibold transition cursor-pointer ${
+                        locked && opt.isCorrect
+                          ? 'bg-[#DDF3E4] dark:bg-[#173526] border-[#2D6A4F]'
+                          : locked && picked && !opt.isCorrect
+                          ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                          : picked
+                          ? 'bg-[#EBF5EE] dark:bg-[#172D23] border-[#2D6A4F]'
+                          : 'bg-[#FFFDF8] dark:bg-[#19201C] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
+                      }`}
+                    >
+                      {settings.showStressMarks ? opt.label : stripStress(opt.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP TYPE 5: CLOZE VERSE BLANK */}
+          {currentStructuredStep.kind === 'cloze-verse' && (
+            <div className="space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#63C598]">
+                {pickL(
+                  lang,
+                  'Fill in the missing Russian word',
+                  'Вставьте пропущенное слово в стих',
+                  '在经文中填入所缺的俄语词'
+                )}
+              </div>
+
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] space-y-2.5">
+                <p className="font-serif text-lg sm:text-xl leading-relaxed font-semibold">
+                  {stepOutcome !== 'idle'
+                    ? settings.showStressMarks
+                      ? currentStructuredStep.fullRu
+                      : stripStress(currentStructuredStep.fullRu)
+                    : currentStructuredStep.blankedRu}
+                </p>
+                {currentStructuredStep.parallelHint && (
+                  <p className="text-xs sm:text-sm text-[#6B6153] dark:text-[#A9A093]">
+                    {currentStructuredStep.parallelHint}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {currentStructuredStep.options.map((w) => {
+                  const picked = selectedChoiceId === w;
+                  const isCorrectOpt =
+                    stripStress(w).toLowerCase() ===
+                    stripStress(currentStructuredStep.correctWord).toLowerCase();
+                  const locked = stepOutcome !== 'idle';
+                  return (
+                    <button
+                      key={w}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedChoiceId(w);
+                        speakRussian(w, {rate: settings.ttsRate, voiceName: settings.ttsVoiceName});
+                      }}
+                      className={`p-3.5 rounded-xl border-2 font-serif text-base font-bold text-center transition cursor-pointer ${
+                        locked && isCorrectOpt
+                          ? 'bg-[#DDF3E4] dark:bg-[#173526] border-[#2D6A4F]'
+                          : locked && picked && !isCorrectOpt
+                          ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                          : picked
+                          ? 'bg-[#EBF5EE] dark:bg-[#172D23] border-[#2D6A4F]'
+                          : 'bg-[#FFFDF8] dark:bg-[#19201C] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
+                      }`}
+                    >
+                      {w}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP TYPE 6: LISTEN & PICK */}
+          {currentStructuredStep.kind === 'listen-pick' && (
+            <div className="space-y-5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#2C678A] dark:text-[#74B4D8]">
+                {pickL(
+                  lang,
+                  'Tap to listen, then choose what you heard',
+                  'Послушайте запись и выберите услышанное слово',
+                  '点击播放，选出你听到的俄语词'
+                )}
+              </div>
+
+              <div className="flex items-center justify-center gap-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => playAudio('lp-norm', currentStructuredStep.audioTextRu)}
+                  className="btn-primary px-6 py-4 rounded-2xl text-base"
+                >
+                  <Volume2 className="w-6 h-6" />
+                  <span>{pickL(lang, 'Listen', 'Слушать', '听发音')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => playAudio('lp-slow', currentStructuredStep.audioTextRu, true)}
+                  className="btn-secondary px-4 py-4 rounded-2xl"
+                  title={pickL(lang, 'Slow speed', 'Медленно', '慢速')}
+                >
+                  <Turtle className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {currentStructuredStep.options.map((opt) => {
+                  const picked = selectedChoiceId === opt.id;
+                  const locked = stepOutcome !== 'idle';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedChoiceId(opt.id);
+                      }}
+                      className={`p-3.5 rounded-xl border-2 text-left transition cursor-pointer ${
+                        locked && opt.isCorrect
+                          ? 'bg-[#DDF3E4] dark:bg-[#173526] border-[#2D6A4F]'
+                          : locked && picked && !opt.isCorrect
+                          ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                          : picked
+                          ? 'bg-[#EBF5EE] dark:bg-[#172D23] border-[#2D6A4F]'
+                          : 'bg-[#FFFDF8] dark:bg-[#19201C] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
+                      }`}
+                    >
+                      <div className="font-serif text-lg font-bold">
+                        {settings.showStressMarks ? opt.ru : stripStress(opt.ru)}
+                      </div>
+                      {locked && (
+                        <div className="text-xs text-[#6B6153] dark:text-[#A9A093] mt-0.5">{opt.gloss}</div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP TYPE 7: LISTEN & BUILD PHRASE */}
+          {currentStructuredStep.kind === 'listen-build' && (
+            <div className="space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#2C678A] dark:text-[#74B4D8]">
+                {pickL(
+                  lang,
+                  'Listen and assemble the Russian phrase in order',
+                  'Прослушайте и соберите фразу из слов по порядку',
+                  '听录音并按顺序拼出听到的俄语句子'
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630]">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => playAudio('lb-norm', currentStructuredStep.audioTextRu)}
+                    className="btn-primary text-xs py-2 px-4"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                    <span>{pickL(lang, 'Play Audio', 'Прослушать', '播放句子')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => playAudio('lb-slow', currentStructuredStep.audioTextRu, true)}
+                    className="btn-secondary text-xs py-2 px-3"
+                  >
+                    <Turtle className="w-4 h-4" />
+                  </button>
+                </div>
+                <span className="text-xs text-[#6B6153] dark:text-[#A9A093] italic">
+                  {currentStructuredStep.meaningHint}
+                </span>
+              </div>
+
+              {/* Assembly Tray */}
+              <div className="min-h-[64px] p-3 rounded-2xl border-2 border-dashed border-[#D8CCB6] dark:border-[#34403A] bg-[#FFFDF8] dark:bg-[#131815] flex flex-wrap gap-2 items-center">
+                {selectedBankIndices.length === 0 ? (
+                  <span className="text-xs text-[#9A8F7D]">
+                    {pickL(lang, 'Tap words below...', 'Нажимайте на слова ниже...', '点击下方词语按顺序组合...')}
+                  </span>
+                ) : (
+                  selectedBankIndices.map((bankIdx, pos) => (
+                    <button
+                      key={`${bankIdx}-${pos}`}
+                      type="button"
+                      disabled={stepOutcome !== 'idle'}
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedBankIndices((prev) => prev.filter((_, i) => i !== pos));
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[#2D6A4F] text-white font-serif text-sm font-bold cursor-pointer"
+                    >
+                      {settings.showStressMarks
+                        ? currentStructuredStep.bankTokens[bankIdx]
+                        : stripStress(currentStructuredStep.bankTokens[bankIdx])}
+                    </button>
+                  ))
+                )}
+              </div>
+
+              {/* Word Bank */}
+              <div className="flex flex-wrap gap-2">
+                {currentStructuredStep.bankTokens.map((tok, idx) => {
+                  const used = selectedBankIndices.includes(idx);
+                  return (
+                    <button
+                      key={`${tok}-${idx}`}
+                      type="button"
+                      disabled={used || stepOutcome !== 'idle'}
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedBankIndices((prev) => [...prev, idx]);
+                      }}
+                      className={`px-3.5 py-2 rounded-xl border-2 font-serif text-sm font-bold transition ${
+                        used
+                          ? 'opacity-30 border-dashed border-[#EAE1CE] cursor-default'
+                          : 'bg-[#FCF9F2] dark:bg-[#19201C] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F] cursor-pointer'
+                      }`}
+                    >
+                      {settings.showStressMarks ? tok : stripStress(tok)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP TYPE 8: ACTIVE TYPING PRODUCTION + CYRILLIC HELPER */}
+          {currentStructuredStep.kind === 'type-produce' && (
+            <div className="space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#B97822] dark:text-[#F2B84B]">
+                {pickL(
+                  lang,
+                  'Write this word in Russian',
+                  'Напишите это слово по-русски',
+                  '用俄语拼写这个词'
+                )}
+              </div>
+
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] space-y-1">
+                <div className="text-xl sm:text-2xl font-bold">{currentStructuredStep.promptTarget}</div>
+                {currentStructuredStep.contextHint && (
+                  <p className="text-xs text-[#6B6153] dark:text-[#A9A093]">
+                    {currentStructuredStep.contextHint}
+                  </p>
+                )}
+              </div>
+
+              <input
+                type="text"
+                value={typedInput}
+                disabled={stepOutcome !== 'idle'}
+                onChange={(e) => setTypedInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && typedInput.trim() && stepOutcome === 'idle') {
+                    handleCheckAnswer();
+                  }
+                }}
+                placeholder={pickL(
+                  lang,
+                  'Type Russian letters or tap keypad below...',
+                  'Введите слово по-русски...',
+                  '输入俄语字母或点击下方字母键盘...'
+                )}
+                className="w-full px-4 py-3 rounded-xl border-2 border-[#EAE1CE] dark:border-[#34403A] bg-white dark:bg-[#121714] font-serif text-lg font-bold focus:outline-none focus:border-[#2D6A4F]"
+              />
+
+              {/* Accessible Built-In Cyrillic Letter Bank so EN/ZH users don't need OS Russian keyboard */}
+              {stepOutcome === 'idle' && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {currentStructuredStep.letterHints.map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        setTypedInput((v) => v + ch);
+                      }}
+                      className="min-w-[38px] h-10 px-2.5 rounded-xl bg-[#FCF9F2] dark:bg-[#1B221E] border border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F] font-serif text-base font-bold cursor-pointer"
+                    >
+                      {ch}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setTypedInput((v) => v.slice(0, -1))}
+                    className="h-10 px-3 rounded-xl bg-[#F3ECE0] dark:bg-[#242B27] border border-[#EAE1CE] dark:border-[#2C3630] inline-flex items-center justify-center cursor-pointer"
+                    aria-label="Backspace"
+                  >
+                    <Delete className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* INLINE MINI-GAME 1: STRESS DRILL */}
+          {currentStructuredStep.kind === 'stress-drill' && (
+            <div className="space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#B86A11] dark:text-[#F2B84B]">
+                {pickL(
+                  lang,
+                  'Mini-Game · Stress Hunter (Tap the right accent)',
+                  'Мини-игра · Охотник за ударением',
+                  '小游戏 · 重音猎手（选出正确的重音位置）'
+                )}
+              </div>
+
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs text-[#6B6153] dark:text-[#A9A093] font-semibold">
+                    {pickL(lang, 'Meaning:', 'Значение:', '词义：')}
+                  </div>
+                  <div className="text-lg sm:text-xl font-bold mt-0.5">{currentStructuredStep.gloss}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => playAudio('sd-norm', currentStructuredStep.audioTextRu)}
+                  className="btn-secondary p-2.5 rounded-xl shrink-0"
+                  aria-label="Listen"
+                >
+                  <Volume2 className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {currentStructuredStep.options.map((opt) => {
+                  const picked = selectedChoiceId === opt.id;
+                  const locked = stepOutcome !== 'idle';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedChoiceId(opt.id);
+                      }}
+                      className={`p-4 rounded-xl border-2 font-serif text-xl sm:text-2xl font-bold text-center transition cursor-pointer ${
+                        locked && opt.isCorrect
+                          ? 'bg-[#DDF3E4] dark:bg-[#173526] border-[#2D6A4F]'
+                          : locked && picked && !opt.isCorrect
+                          ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                          : picked
+                          ? 'bg-[#EBF5EE] dark:bg-[#172D23] border-[#2D6A4F]'
+                          : 'bg-[#FFFDF8] dark:bg-[#19201C] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
+                      }`}
+                    >
+                      {opt.text}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* INLINE MINI-GAME 2: TRUE / FALSE BLITZ */}
+          {currentStructuredStep.kind === 'blitz-tf' && (
+            <div className="space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#2C678A] dark:text-[#74B4D8]">
+                {pickL(
+                  lang,
+                  'Mini-Game · True or False Match',
+                  'Мини-игра · Правда или ложь',
+                  '小游戏 · 闪电判断（配对是否正确）'
+                )}
+              </div>
+
+              <div className="p-5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] text-center space-y-2">
+                <div className="flex items-center justify-center gap-2">
+                  <span className="font-serif text-2xl sm:text-3xl font-bold">
+                    {settings.showStressMarks
+                      ? currentStructuredStep.wordRu
+                      : stripStress(currentStructuredStep.wordRu)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => playAudio('tf-play', currentStructuredStep.wordRu)}
+                    className="p-1.5 rounded-lg bg-[#EBF5EE] dark:bg-[#172D23] text-[#2D6A4F] dark:text-[#63C598] cursor-pointer"
+                    aria-label="Listen"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="text-sm text-[#9A8F7D]">=</div>
+                <div className="text-lg sm:text-xl font-bold text-[#2D6A4F] dark:text-[#63C598]">
+                  {currentStructuredStep.shownGloss}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  {id: 'true', label: pickL(lang, 'True', 'Правда', '正确'), val: true},
+                  {id: 'false', label: pickL(lang, 'False', 'Ложь', '错误'), val: false},
+                ].map((btn) => {
+                  const picked = selectedChoiceId === btn.id;
+                  const isCorrectOpt = btn.val === currentStructuredStep.isTrue;
+                  const locked = stepOutcome !== 'idle';
+                  return (
+                    <button
+                      key={btn.id}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedChoiceId(btn.id);
+                      }}
+                      className={`p-4 rounded-xl border-2 text-base font-bold text-center transition cursor-pointer ${
+                        locked && isCorrectOpt
+                          ? 'bg-[#DDF3E4] dark:bg-[#173526] border-[#2D6A4F]'
+                          : locked && picked && !isCorrectOpt
+                          ? 'bg-[#FCEAEA] dark:bg-[#3A1E1E] border-[#C94A4A]'
+                          : picked
+                          ? 'bg-[#EBF5EE] dark:bg-[#172D23] border-[#2D6A4F]'
+                          : 'bg-[#FFFDF8] dark:bg-[#19201C] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F]'
+                      }`}
+                    >
+                      {btn.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* INLINE MINI-GAME 3: WORD SCRAMBLE */}
+          {currentStructuredStep.kind === 'word-scramble' && (
+            <div className="space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#64548C] dark:text-[#B5A5DC]">
+                {pickL(
+                  lang,
+                  'Mini-Game · Assemble the Russian Word',
+                  'Мини-игра · Соберите слово из букв',
+                  '小游戏 · 拼词重组'
+                )}
+              </div>
+
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] space-y-1">
+                <div className="text-xl sm:text-2xl font-bold">{currentStructuredStep.promptGloss}</div>
+                {currentStructuredStep.contextHint && (
+                  <p className="text-xs text-[#6B6153] dark:text-[#A9A093]">
+                    {currentStructuredStep.contextHint}
+                  </p>
+                )}
+              </div>
+
+              <div className="min-h-[60px] p-3 rounded-2xl border-2 border-dashed border-[#D8CCB6] dark:border-[#34403A] bg-[#FFFDF8] dark:bg-[#131815] flex flex-wrap gap-1.5 items-center">
+                {selectedBankIndices.length === 0 ? (
+                  <span className="text-xs text-[#9A8F7D]">
+                    {pickL(lang, 'Tap letter tiles below...', 'Нажимайте на плитки ниже...', '点击下方字母块拼出单词...')}
+                  </span>
+                ) : (
+                  selectedBankIndices.map((tileIdx, pos) => (
+                    <button
+                      key={`${tileIdx}-${pos}`}
+                      type="button"
+                      disabled={stepOutcome !== 'idle'}
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedBankIndices((prev) => prev.filter((_, i) => i !== pos));
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[#2D6A4F] text-white font-serif text-base font-bold cursor-pointer"
+                    >
+                      {currentStructuredStep.tiles[tileIdx]}
+                    </button>
+                  ))
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {currentStructuredStep.tiles.map((tile, idx) => {
+                  const used = selectedBankIndices.includes(idx);
+                  return (
+                    <button
+                      key={`${tile}-${idx}`}
+                      type="button"
+                      disabled={used || stepOutcome !== 'idle'}
+                      onClick={() => {
+                        playTapSound();
+                        setSelectedBankIndices((prev) => [...prev, idx]);
+                      }}
+                      className={`min-w-[42px] px-3.5 py-2 rounded-xl border-2 font-serif text-base font-bold transition ${
+                        used
+                          ? 'opacity-30 border-dashed border-[#EAE1CE] cursor-default'
+                          : 'bg-[#FCF9F2] dark:bg-[#19201C] border-[#EAE1CE] dark:border-[#2C3630] hover:border-[#2D6A4F] cursor-pointer'
+                      }`}
+                    >
+                      {tile}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP TYPE 9: SPEAK ALOUD / SHADOWING CHECK */}
+          {currentStructuredStep.kind === 'speak-check' && (
+            <div className="space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#A14A3B] dark:text-[#EA8E7E]">
+                {pickL(
+                  lang,
+                  'Speak Aloud · Shadow the Native Rhythm',
+                  'Произнесите вслух · Повторяйте за диктором',
+                  '开口朗读 · 跟读标准俄语韵律'
+                )}
+              </div>
+
+              <div className="p-5 rounded-2xl bg-[#FCF9F2] dark:bg-[#141917] border border-[#EAE1CE] dark:border-[#2C3630] space-y-2.5">
+                <div className="font-serif text-xl sm:text-2xl font-bold leading-relaxed">
+                  {settings.showStressMarks
+                    ? currentStructuredStep.targetRu
+                    : stripStress(currentStructuredStep.targetRu)}
+                </div>
+                <div className="text-xs text-[#2D6A4F] dark:text-[#63C598] font-medium">
+                  {splitRussianSyllables(currentStructuredStep.targetRu)}
+                </div>
+                {currentStructuredStep.translationHint && (
+                  <div className="text-xs sm:text-sm text-[#6B6153] dark:text-[#A9A093]">
+                    {currentStructuredStep.translationHint}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => playAudio('sp-model', currentStructuredStep.targetRu)}
+                  className="btn-secondary text-sm px-4 py-2.5"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>{pickL(lang, 'Hear Model', 'Образец', '先听示范')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={micListening || stepOutcome === 'correct'}
+                  onClick={() => startInlineMicCheck(currentStructuredStep.targetRu)}
+                  className={`btn-primary text-sm px-5 py-2.5 ${micListening ? 'animate-pulse' : ''}`}
+                >
+                  <Mic className="w-4 h-4" />
+                  <span>
+                    {micListening
+                      ? pickL(lang, 'Listening...', 'Слушаем...', '正在聆听...')
+                      : pickL(lang, 'Tap & Speak Russian', 'Нажмите и скажите', '点击说出俄语')}
+                  </span>
+                </button>
+
+                {stepOutcome === 'idle' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playAudio('sp-confirm', currentStructuredStep.targetRu);
+                      setStepOutcome('correct');
+                      setStepFeedbackMsg(
+                        pickL(
+                          lang,
+                          'Listening confirmed! Great job completing this lesson.',
+                          'Прослушивание отмечено! Отличное завершение урока.',
+                          '已完成听读确认！本课收获满满。'
+                        )
+                      );
+                    }}
+                    className="btn-secondary text-xs px-3.5 py-2.5 ml-auto"
+                  >
+                    <span>
+                      {pickL(
+                        lang,
+                        'Can’t speak now · Listen & Confirm',
+                        'Не могу говорить · Подтвердить',
+                        '不便开口 · 听读确认'
+                      )}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {micHeard && (
+                <div className="text-xs text-[#6B6153] dark:text-[#A9A093]">
+                  {pickL(lang, 'Heard:', 'Распознано:', '识别到：')} «{micHeard}»{' '}
+                  {micScore !== null ? `(${micScore}%)` : ''}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* STICKY DUOLINGO CHECK / FEEDBACK / CONTINUE BAR */}
+          {currentStructuredStep.kind !== 'verse-discover' && (
+            <div className="pt-2 border-t border-[#EAE1CE] dark:border-[#2C3630]">
+              {stepOutcome === 'idle' ? (
+                currentStructuredStep.kind !== 'match-pairs' &&
+                currentStructuredStep.kind !== 'speak-check' && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={!canCheckNow}
+                      onClick={handleCheckAnswer}
+                      className="btn-primary text-sm px-7 py-2.5 w-full sm:w-auto disabled:opacity-40"
+                    >
+                      <span>{pickL(lang, 'Check', 'Проверить', '检查')}</span>
+                    </button>
+                  </div>
+                )
+              ) : (
+                <motion.div
+                  initial={{opacity: 0, y: 6}}
+                  animate={{opacity: 1, y: 0}}
+                  className={`p-3.5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    stepOutcome === 'correct'
+                      ? 'bg-[#DDF3E4] dark:bg-[#163324] text-[#174630] dark:text-[#A9E4C7]'
+                      : 'bg-[#FCEAEA] dark:bg-[#3A1E1E] text-[#8F2424] dark:text-[#F4B4B4]'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    {stepOutcome === 'correct' ? (
+                      <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
+                    ) : (
+                      <XCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold flex flex-wrap items-center gap-2">
+                        <span>
+                          {stepOutcome === 'correct'
+                            ? pickL(lang, 'Correct!', 'Правильно!', '回答正确！')
+                            : pickL(lang, 'Keep going — review this:', 'Обратите внимание:', '加油——记住这里：')}
+                        </span>
+                        {stepOutcome === 'correct' && (
+                          <span className="text-[11px] font-medium opacity-75">
+                            · {pickL(lang, 'Next in 2s…', 'Далее через 2 сек…', '2秒后自动继续…')}
+                          </span>
+                        )}
+                      </div>
+                      {stepFeedbackMsg && <div className="text-xs leading-snug mt-0.5">{stepFeedbackMsg}</div>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                    {stepOutcome === 'wrong' && currentStructuredStep.kind === 'speak-check' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStepOutcome('idle');
+                          setStepFeedbackMsg('');
+                        }}
+                        className="btn-secondary text-xs px-3 py-2"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{pickL(lang, 'Retry', 'Повтор', '重试')}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const score =
+                          currentStructuredStep.kind === 'match-pairs'
+                            ? Math.max(60, 100 - pairMistakesCount * 12)
+                            : stepOutcome === 'correct'
+                            ? 100
+                            : 55;
+                        advanceStep(score);
+                      }}
+                      className="btn-primary text-sm px-6 py-2.5"
+                    >
+                      <span>{pickL(lang, 'Continue', 'Дальше', '继续')}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </div>
+          )}
+        </motion.div>
       </AnimatePresence>
 
-      {/* Modals */}
+      {/* Companion encouragement footer */}
+      <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#F6F1E5] dark:bg-[#19201C] text-xs text-[#6B6153] dark:text-[#A9A093]">
+        <Sparkles className="w-3.5 h-3.5 text-[#C7791C] shrink-0" />
+        <span className="truncate">{companionMessage}</span>
+      </div>
+
       {inspected && (
         <WordInspectorSheet
           token={inspected.token}
-          verseRef={formatVerseRef(inspected.verse.book, inspected.verse.chapter, inspected.verse.verse, 'en')}
+          bookId={inspected.verse.book}
+          chapterNumber={inspected.verse.chapter}
+          verseNumber={inspected.verse.verse}
+          verseRef={formatVerseRef(inspected.verse.book, inspected.verse.chapter, inspected.verse.verse)}
           verseRuText={inspected.verse.ruText}
-          parallelHint={inspected.verse.parallelText}
+          parallelHint={inspected.verse.parallelText || ''}
           onClose={() => setInspected(null)}
         />
       )}
-
-      {pronounceVerse && (
-        <PronunciationModal
-          ruText={pronounceVerse.ruText}
-          verseRef={formatVerseRef(pronounceVerse.book, pronounceVerse.chapter, pronounceVerse.verse, 'en')}
-          onClose={() => setPronounceVerse(null)}
-        />
-      )}
-
-      {shadowVerse && (
-        <ShadowingStudioModal
-          ruText={shadowVerse.ruText}
-          enText={shadowVerse.parallelText}
-          refLabel={formatVerseRef(shadowVerse.book, shadowVerse.chapter, shadowVerse.verse, 'en')}
-          onClose={() => setShadowVerse(null)}
-        />
-      )}
-
       {cardVerse && (
         <VerseCardModal
           ruText={cardVerse.ruText}
-          enText={cardVerse.parallelText}
-          refLabel={formatVerseRef(cardVerse.book, cardVerse.chapter, cardVerse.verse, 'en')}
+          enText={cardVerse.parallelText || ''}
+          refLabel={formatVerseRef(cardVerse.book, cardVerse.chapter, cardVerse.verse)}
           verseCoord={{book: cardVerse.book, chapter: cardVerse.chapter, verse: cardVerse.verse}}
           onClose={() => setCardVerse(null)}
         />

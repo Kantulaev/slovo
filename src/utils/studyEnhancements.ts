@@ -19,12 +19,20 @@ export function evaluatePlacementLevel(correctCount: number): {
   level: CEFRLevel;
   titleEn: string;
   summaryEn: string;
+  titleRu: string;
+  summaryRu: string;
+  titleZh: string;
+  summaryZh: string;
 } {
   if (correctCount <= 1) {
     return {
       level: 'A0',
       titleEn: 'A0 · First Words of Light',
       summaryEn: 'Start gently with Cyrillic sounds, stress marks, and short 2–6 word verses.',
+      titleRu: 'A0 · Первые слова света',
+      summaryRu: 'Мягкий старт: звуки кириллицы, ударения и короткие фразы из Писания.',
+      titleZh: 'A0 · 初光启蒙',
+      summaryZh: '从西里尔字母发音、重音标注与 2–6 词短句轻松入门。',
     };
   }
   if (correctCount === 2) {
@@ -32,6 +40,10 @@ export function evaluatePlacementLevel(correctCount: number): {
       level: 'A1',
       titleEn: 'A1 · Everyday Truths',
       summaryEn: 'You recognize Cyrillic! Build fluency with essential verbs, Beatitudes, and clear sentences.',
+      titleRu: 'A1 · Простые истины',
+      summaryRu: 'Вы уже знаете кириллицу! Закрепите базовые глаголы и короткие библейские фразы.',
+      titleZh: 'A1 · 日常真理',
+      summaryZh: '已掌握字母认读！通过核心动词与八福短句建立流利语感。',
     };
   }
   if (correctCount === 3) {
@@ -39,6 +51,10 @@ export function evaluatePlacementLevel(correctCount: number): {
       level: 'A2',
       titleEn: 'A2 · Gospel Stories & Dialogues',
       summaryEn: 'Jump into living Gospel dialogues, past/future tenses, and everyday Russian cases.',
+      titleRu: 'A2 · Евангельские истории и диалоги',
+      summaryRu: 'Живые диалоги Евангелия, прошедшее и будущее время и основные падежи.',
+      titleZh: 'A2 · 福音故事与对话',
+      summaryZh: '深入福音叙事对话，掌握过去/将来时态与常用俄语格位。',
     };
   }
   if (correctCount === 4) {
@@ -46,6 +62,10 @@ export function evaluatePlacementLevel(correctCount: number): {
       level: 'B1',
       titleEn: 'B1 · Parables, Psalms & Proverbs',
       summaryEn: 'Explore rich Russian participles, parables, and instrumental/genitive nuance.',
+      titleRu: 'B1 · Притчи, Псалмы и Притчи Соломона',
+      summaryRu: 'Причастия, оттенки творительного и родительного падежей и поэзия Псалмов.',
+      titleZh: 'B1 · 比喻、诗篇与箴言',
+      summaryZh: '探索俄语形动词、天国比喻以及工具格与第二格的细微语义。',
     };
   }
   if (correctCount === 5) {
@@ -53,12 +73,20 @@ export function evaluatePlacementLevel(correctCount: number): {
       level: 'B2',
       titleEn: 'B2 · Wisdom & Epistles',
       summaryEn: 'Dive into Slavic word roots, complex clauses, and expressive Epistles.',
+      titleRu: 'B2 · Мудрость и Послания',
+      summaryRu: 'Славянские корни слов, сложные союзы и богатый язык Посланий.',
+      titleZh: 'B2 · 智慧与书信',
+      summaryZh: '深入古斯拉夫词根家族、复合从句与书信雄辩表达。',
     };
   }
   return {
     level: 'C1',
     titleEn: 'C1 · Poetics & Eternal Word',
     summaryEn: 'Master literary and Church-Slavonic poetic resonance across Isaiah, Psalms, and Revelation.',
+    titleRu: 'C1 · Поэтика и Вечное Слово',
+    summaryRu: 'Свободное понимание высокого стиля, синодальных форм и поэтических образов Писания.',
+    titleZh: 'C1 · 圣经诗学与永恒之道',
+    summaryZh: '融会贯通以赛亚书、诗篇与启示录的高雅文学俄语与古词意蕴。',
   };
 }
 
@@ -112,9 +140,11 @@ export function getActiveKaraokeWordIndex(progress: number, endFractions: number
 export function findCrossVerseExamples(
   russianWord: string,
   excludeRef: string,
-  limit = 2
+  limit = 2,
+  ruTranslation = 'BTI',
+  parTranslation = 'BSB'
 ): Array<{refEn: string; ru: string; en: string}> {
-  const fastHits = findCrossVerseExamplesFast(russianWord, excludeRef, limit);
+  const fastHits = findCrossVerseExamplesFast(russianWord, excludeRef, limit, ruTranslation, parTranslation);
   if (fastHits.length > 0) return fastHits;
 
   const norm = normalizeRussianForCompare(russianWord);

@@ -6,10 +6,13 @@ import {getDailyMannaForDate} from '../../utils/studyEnhancements';
 import {applyStressToSentence, transliterateRussian} from '../../utils/russianLinguistics';
 import {speakRussian} from '../../services/speechService';
 import {playCorrectSound, playGentleWrongSound} from '../../utils/soundEffects';
+import {pickL} from '../../utils/i18n';
 import {VerseCardModal} from '../common/VerseCardModal';
+import {formatVerseRef} from '../../data/books';
 
 export const DailyMannaCard: React.FC = () => {
   const {profile, settings, completeDailyManna} = useApp();
+  const lang = settings.uiLang;
   const today = getTodayKey();
   const manna = getDailyMannaForDate(today);
   const alreadyDone = profile.dailyMannaCompletedDate === today;
@@ -18,6 +21,17 @@ export const DailyMannaCard: React.FC = () => {
   const [answeredRight, setAnsweredRight] = useState<boolean>(alreadyDone);
   const [speaking, setSpeaking] = useState(false);
   const [showCardModal, setShowCardModal] = useState(false);
+
+  const refLabel = formatVerseRef(
+    manna.book,
+    manna.chapter,
+    manna.verse,
+    lang === 'ru' ? 'ruFull' : lang === 'zh' ? 'zh' : 'en'
+  );
+  const subText = pickL(lang, manna.enText, '', manna.zhText);
+  const keyGloss = pickL(lang, manna.keyWordGloss, manna.keyWordGlossRu, manna.keyWordGlossZh);
+  const questionText = pickL(lang, manna.questionEn, manna.questionRu, manna.questionZh);
+  const options = lang === 'ru' ? manna.optionsRu : lang === 'zh' ? manna.optionsZh : manna.optionsEn;
 
   const handleListen = () => {
     setSpeaking(true);
@@ -46,7 +60,7 @@ export const DailyMannaCard: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--slovo-accent)]">
             <Sun className="w-4 h-4" />
-            Daily Manna · {manna.refEn}
+            {pickL(lang, 'Daily Manna', 'Дневная манна', '每日灵粮')} · {refLabel}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -54,14 +68,16 @@ export const DailyMannaCard: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-surface)] text-xs font-semibold text-[var(--slovo-ink)] hover:border-[var(--slovo-primary)] transition"
             >
               <Volume2 className={`w-3.5 h-3.5 ${speaking ? 'text-[var(--slovo-primary)]' : ''}`} />
-              {speaking ? 'Listening...' : 'Listen'}
+              {speaking
+                ? pickL(lang, 'Listening...', 'Звучит...', '朗读中...')
+                : pickL(lang, 'Listen', 'Слушать', '朗读')}
             </button>
             <button
               onClick={() => setShowCardModal(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-surface)] text-xs font-semibold text-[var(--slovo-ink)] hover:border-[var(--slovo-accent)] transition"
             >
               <Share2 className="w-3.5 h-3.5" />
-              Verse Card
+              {pickL(lang, 'Verse Card', 'Открытка', '经文卡')}
             </button>
           </div>
         </div>
@@ -76,10 +92,14 @@ export const DailyMannaCard: React.FC = () => {
                 {transliterateRussian(manna.ruText)}
               </p>
             )}
-            <p className="text-sm text-[var(--slovo-muted)] italic">{manna.enText}</p>
+            {subText && (
+              <p className="text-sm text-[var(--slovo-muted)] italic">{subText}</p>
+            )}
             <div className="pt-1 text-xs text-[var(--slovo-ink)]">
-              <span className="font-semibold text-[var(--slovo-primary)]">Key Word:</span>{' '}
-              <span className="font-serif font-semibold">{manna.keyWordRu}</span> — {manna.keyWordGloss}
+              <span className="font-semibold text-[var(--slovo-primary)]">
+                {pickL(lang, 'Key Word:', 'Ключевое слово:', '关键词：')}
+              </span>{' '}
+              <span className="font-serif font-semibold">{manna.keyWordRu}</span> — {keyGloss}
             </div>
           </div>
 
@@ -88,19 +108,19 @@ export const DailyMannaCard: React.FC = () => {
               <div className="flex items-center gap-2.5 text-sm font-semibold text-[var(--slovo-primary)] py-2">
                 <CheckCircle2 className="w-5 h-5 shrink-0" />
                 <div>
-                  <div>Daily Manna received (+15 XP)</div>
+                  <div>{pickL(lang, 'Daily Manna received (+15 XP)', 'Дневная манна принята (+15 XP)', '已领取每日灵粮 (+15 XP)')}</div>
                   <div className="text-xs font-normal text-[var(--slovo-muted)]">
-                    Come back tomorrow for a fresh verse!
+                    {pickL(lang, 'Come back tomorrow for a fresh verse!', 'Возвращайтесь завтра за новым стихом!', '明天再来领取新的每日经文！')}
                   </div>
                 </div>
               </div>
             ) : (
               <div>
                 <div className="text-xs font-semibold text-[var(--slovo-ink)] mb-2">
-                  60-Second Check: {manna.questionEn}
+                  {pickL(lang, '60-Second Check:', 'Проверка за 60 секунд:', '60秒小测：')} {questionText}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {manna.optionsEn.map((opt, idx) => {
+                  {options.map((opt, idx) => {
                     const isWrongPick = selectedIdx === idx && idx !== manna.correctIdx;
                     return (
                       <button
@@ -126,8 +146,8 @@ export const DailyMannaCard: React.FC = () => {
       {showCardModal && (
         <VerseCardModal
           ruText={manna.ruText}
-          enText={manna.enText}
-          refLabel={manna.refEn}
+          enText={subText || manna.enText}
+          refLabel={refLabel}
           onClose={() => setShowCardModal(false)}
         />
       )}

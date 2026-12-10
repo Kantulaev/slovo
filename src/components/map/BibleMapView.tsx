@@ -542,8 +542,9 @@ export const BibleMapView: React.FC = () => {
       );
       if (loaded) {
         const bookMeta = BOOK_MAP.get(b);
-        const refLabel =
-          lang === 'ru' && bookMeta ? `${bookMeta.nameRu} ${c}:${v}` : loaded.refEn;
+        const bookName =
+          lang === 'ru' ? bookMeta?.nameRu : lang === 'zh' ? bookMeta?.nameZh : bookMeta?.nameEn;
+        const refLabel = bookMeta && bookName ? `${bookName} ${c}:${v}` : loaded.refEn;
         list.push({
           book: b,
           chapter: c,
@@ -578,8 +579,9 @@ export const BibleMapView: React.FC = () => {
       })
       .map(([b, c, v]) => {
         const bm = BOOK_MAP.get(b);
-        const label =
-          lang === 'ru' && bm ? `${bm.nameRu} ${c}:${v}` : `${bm?.nameEn ?? b} ${c}:${v}`;
+        const bookName =
+          lang === 'ru' ? bm?.nameRu : lang === 'zh' ? bm?.nameZh : bm?.nameEn;
+        const label = `${bookName ?? b} ${c}:${v}`;
         return {book: b, chapter: c, verse: v, label};
       });
   }, [selectedPlace, selectedBookFilter, verseScope, lang]);
@@ -1161,7 +1163,7 @@ export const BibleMapView: React.FC = () => {
                           }}
                           className="px-2.5 py-1 cursor-pointer"
                         >
-                          {(lang === 'ru' ? bm?.nameRu : bm?.nameEn) ?? `Book ${tb.b}`} ·{' '}
+                          {(lang === 'ru' ? bm?.nameRu : lang === 'zh' ? bm?.nameZh : bm?.nameEn) ?? `Book ${tb.b}`} ·{' '}
                           <strong>{tb.cnt}</strong>
                         </button>
                         {tb.c && tb.v && (

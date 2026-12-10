@@ -14,10 +14,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a0-0',
     level: 'A0',
-    titleRu: 'Первые звуки кириллицы',
+    titleRu: 'Пе́рвые зву́ки кири́ллицы',
     titleEn: 'Cyrillic False Friends & First Sounds',
     subtitleEn: 'Absolute zero warm-up: decode В/Н/Р/С/У/Х in 2–5 word verses',
-    keyWordsRu: ['Слово', 'свет', 'мир', 'хлеб', 'Бог'],
+    keyWordsRu: ['Сло́во', 'свет', 'мир', 'хлеб', 'Бог'],
     lessonsCount: 3,
     themeIcon: 'Compass',
     rewardType: 'grace_shield',
@@ -31,10 +31,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a0-1',
     level: 'A0',
-    titleRu: 'Свет и начало',
+    titleRu: 'Свет и нача́ло',
     titleEn: 'Light & Beginning',
     subtitleEn: 'Short verses introducing light, word, life, and creation',
-    keyWordsRu: ['Слово', 'свет', 'жизнь', 'Бог', 'начало'],
+    keyWordsRu: ['Сло́во', 'свет', 'жизнь', 'Бог', 'нача́ло'],
     lessonsCount: 4,
     themeIcon: 'Sun',
     rewardType: 'avatar_accessory',
@@ -49,10 +49,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a0-2',
     level: 'A0',
-    titleRu: 'Голос и доверие',
+    titleRu: 'Го́лос и дове́рие',
     titleEn: 'Voice & Trust',
     subtitleEn: 'Famous "I Am" statements and everyday calls to trust',
-    keyWordsRu: ['путь', 'истина', 'пастырь', 'хлеб', 'голос'],
+    keyWordsRu: ['путь', 'и́стина', 'па́стырь', 'хлеб', 'го́лос'],
     lessonsCount: 4,
     themeIcon: 'Heart',
     rewardType: 'grace_shield',
@@ -67,10 +67,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a0-3',
     level: 'A0',
-    titleRu: 'Благословение и мир',
+    titleRu: 'Благослове́ние и мир',
     titleEn: 'Blessing & Peace',
     subtitleEn: 'The Beatitudes, Aaronic blessing, and songs of joy',
-    keyWordsRu: ['мир', 'блаженны', 'милость', 'хвала', 'благословение'],
+    keyWordsRu: ['мир', 'блаже́нны', 'ми́лость', 'хвала́', 'дар'],
     lessonsCount: 4,
     themeIcon: 'Sparkles',
     rewardType: 'avatar_frame',
@@ -85,10 +85,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a0-4',
     level: 'A0',
-    titleRu: 'Радость и молитва',
+    titleRu: 'Ра́дость и моли́тва',
     titleEn: 'Joy & Prayer',
     subtitleEn: 'Simple imperatives of gratitude, prayer, and peace',
-    keyWordsRu: ['радость', 'молитва', 'благодарение', 'имя', 'сердце'],
+    keyWordsRu: ['ра́дость', 'моли́тва', 'проси́ть', 'и́мя', 'се́рдце'],
     lessonsCount: 3,
     themeIcon: 'Sun',
     rewardType: 'grace_shield',
@@ -104,10 +104,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a1-1',
     level: 'A1',
-    titleRu: 'Небо, земля и жизнь',
+    titleRu: 'Не́бо, земля́ и жизнь',
     titleEn: 'Sky, Earth & Creation',
     subtitleEn: 'Nature nouns: heaven, earth, waters, stars, and living breath',
-    keyWordsRu: ['небо', 'земля', 'день', 'ночь', 'человек'],
+    keyWordsRu: ['не́бо', 'земля́', 'день', 'ночь', 'челове́к'],
     lessonsCount: 4,
     themeIcon: 'Globe',
     rewardType: 'avatar_robe',
@@ -122,10 +122,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a1-2',
     level: 'A1',
-    titleRu: 'Слова любви и доброты',
+    titleRu: 'Слова́ любви́ и доброты́',
     titleEn: 'Words of Love & Kindness',
     subtitleEn: 'Seeing любовь (love) across John, 1 John, and 1 Corinthians',
-    keyWordsRu: ['любовь', 'любить', 'брат', 'друг', 'заповедь'],
+    keyWordsRu: ['любо́вь', 'люби́ть', 'брат', 'друг', 'за́поведь'],
     lessonsCount: 5,
     themeIcon: 'Flame',
     rewardType: 'grace_shield',
@@ -141,10 +141,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a1-3',
     level: 'A1',
-    titleRu: 'Путь, двери и свет',
+    titleRu: 'Путь, две́ри и свет',
     titleEn: 'Way, Doors & Rest',
     subtitleEn: 'Verbs of motion and rest in varied Gospel contexts',
-    keyWordsRu: ['путь', 'дверь', 'покой', 'идти', 'найти'],
+    keyWordsRu: ['путь', 'дверь', 'поко́й', 'идти́', 'найти́'],
     lessonsCount: 4,
     themeIcon: 'Compass',
     rewardType: 'avatar_accessory',
@@ -159,10 +159,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a1-4',
     level: 'A1',
-    titleRu: 'Сила и надежда',
+    titleRu: 'Си́ла и наде́жда',
     titleEn: 'Strength & Hope',
     subtitleEn: 'Courage, peace of heart, and steadfast hope in every season',
-    keyWordsRu: ['сила', 'надежда', 'дух', 'страх', 'мир'],
+    keyWordsRu: ['си́ла', 'наде́жда', 'дух', 'страх', 'мир'],
     lessonsCount: 4,
     themeIcon: 'Shield',
     rewardType: 'avatar_char',
@@ -179,10 +179,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a2-1',
     level: 'A2',
-    titleRu: 'Призвание и первые шаги',
+    titleRu: 'Призва́ние и пе́рвые шаги́',
     titleEn: 'Calling & First Steps',
     subtitleEn: 'Past-tense narrative verbs: Abraham, Ruth, Samuel, and the fishermen',
-    keyWordsRu: ['сказал', 'пошёл', 'услышал', 'народ', 'следовать'],
+    keyWordsRu: ['сказа́л', 'пошёл', 'услы́шал', 'наро́д', 'сле́довать'],
     lessonsCount: 4,
     themeIcon: 'Footprints',
     rewardType: 'avatar_robe',
@@ -197,10 +197,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a2-2',
     level: 'A2',
-    titleRu: 'Чудеса у моря',
+    titleRu: 'Чудеса́ у мо́ря',
     titleEn: 'Miracles by the Sea',
     subtitleEn: 'Wind, waves, boat, faith, and feeding the multitude',
-    keyWordsRu: ['море', 'ветер', 'лодка', 'вера', 'хлеб'],
+    keyWordsRu: ['мо́ре', 'ве́тер', 'ло́дка', 'ве́ра', 'хлеб'],
     lessonsCount: 4,
     themeIcon: 'Waves',
     rewardType: 'grace_shield',
@@ -215,10 +215,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a2-3',
     level: 'A2',
-    titleRu: 'Диалоги у колодца',
+    titleRu: 'Диало́ги у коло́дца',
     titleEn: 'Dialogues at the Well',
     subtitleEn: 'Living water, hospitality in Bethany, and Zacchaeus in Jericho',
-    keyWordsRu: ['вода', 'дом', 'господин', 'радость', 'спасение'],
+    keyWordsRu: ['вода́', 'дом', 'господи́н', 'ра́дость', 'спасе́ние'],
     lessonsCount: 4,
     themeIcon: 'MessageCircle',
     rewardType: 'avatar_frame',
@@ -233,10 +233,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'a2-4',
     level: 'A2',
-    titleRu: 'Нагорная проповедь',
+    titleRu: 'Наго́рная про́поведь',
     titleEn: 'Sermon on the Mount',
     subtitleEn: 'Treasures in heaven, lilies of the field, and building on rock',
-    keyWordsRu: ['сокровище', 'птицы', 'царство', 'камень', 'дом'],
+    keyWordsRu: ['сокро́вище', 'пти́цы', 'ца́рство', 'ка́мень', 'дом'],
     lessonsCount: 5,
     themeIcon: 'Mountain',
     rewardType: 'avatar_accessory',
@@ -254,10 +254,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b1-1',
     level: 'B1',
-    titleRu: 'Притча о сеятеле',
+    titleRu: 'При́тча о се́ятеле',
     titleEn: 'Parables of the Kingdom',
     subtitleEn: 'Seed, soil, mustard tree, hidden treasure, and pearl of great value',
-    keyWordsRu: ['семя', 'земля', 'плод', 'царство', 'жемчужина'],
+    keyWordsRu: ['се́мя', 'земля́', 'плод', 'ца́рство', 'жемчу́жина'],
     lessonsCount: 4,
     themeIcon: 'Sprout',
     rewardType: 'avatar_char',
@@ -272,10 +272,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b1-2',
     level: 'B1',
-    titleRu: 'Доброе сердце и прощение',
+    titleRu: 'До́брое се́рдце и проще́ние',
     titleEn: 'Mercy & Forgiveness',
     subtitleEn: 'The Good Samaritan, the Lost Sheep, and the Prodigal Son',
-    keyWordsRu: ['ближний', 'милосердие', 'прощение', 'отец', 'сын'],
+    keyWordsRu: ['бли́жний', 'милосе́рдие', 'проще́ние', 'оте́ц', 'сын'],
     lessonsCount: 5,
     themeIcon: 'HeartHandshake',
     rewardType: 'grace_shield',
@@ -291,10 +291,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b1-3',
     level: 'B1',
-    titleRu: 'Псалмы утра и хвалы',
+    titleRu: 'Псалмы́ утра́ и хвалы́',
     titleEn: 'Psalms of Morning & Praise',
     subtitleEn: 'Poetic imagery of trees by water, music, and joyful praise',
-    keyWordsRu: ['дерево', 'поток', 'песнь', 'хвала', 'правда'],
+    keyWordsRu: ['де́рево', 'пото́к', 'песнь', 'хвала́', 'пра́вда'],
     lessonsCount: 4,
     themeIcon: 'Music',
     rewardType: 'avatar_accessory',
@@ -309,10 +309,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b1-4',
     level: 'B1',
-    titleRu: 'Притчи о слове и мудрости',
+    titleRu: 'При́тчи о сло́ве и му́дрости',
     titleEn: 'Proverbs on Speech & Wisdom',
     subtitleEn: 'Gentle answers, guarding the heart, and the beauty of wise words',
-    keyWordsRu: ['мудрость', 'язык', 'ответ', 'сердце', 'разум'],
+    keyWordsRu: ['му́дрость', 'язы́к', 'отве́т', 'се́рдце', 'ра́зум'],
     lessonsCount: 4,
     themeIcon: 'BookOpen',
     rewardType: 'avatar_robe',
@@ -327,10 +327,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b1-5',
     level: 'B1',
-    titleRu: 'Уроки труда и дружбы',
+    titleRu: 'Уро́ки труда́ и дру́жбы',
     titleEn: 'Work, Integrity & Friendship',
     subtitleEn: 'Two are better than one, iron sharpens iron, and faithful character',
-    keyWordsRu: ['друг', 'труд', 'имя', 'верность', 'помощь'],
+    keyWordsRu: ['друг', 'труд', 'и́мя', 'ве́рность', 'по́мощь'],
     lessonsCount: 4,
     themeIcon: 'Users',
     rewardType: 'avatar_frame',
@@ -345,10 +345,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b1-6',
     level: 'B1',
-    titleRu: 'Вид глагола в живой речи',
+    titleRu: 'Вид глаго́ла в живо́й ре́чи',
     titleEn: 'Verbal Aspect in Living Action',
     subtitleEn: 'Master Imperfective vs. Perfective pairs across Gospels & Acts',
-    keyWordsRu: ['искать', 'найти', 'слушать', 'услышать', 'видеть'],
+    keyWordsRu: ['иска́ть', 'найти́', 'слу́шать', 'услы́шать', 'ви́деть'],
     lessonsCount: 4,
     themeIcon: 'Flame',
     rewardType: 'grace_shield',
@@ -365,10 +365,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b2-1',
     level: 'B2',
-    titleRu: 'Время всему под небом',
+    titleRu: 'Вре́мя всему́ под не́бом',
     titleEn: 'A Time for Everything',
     subtitleEn: 'Paired Russian infinitives and contrasts from Ecclesiastes',
-    keyWordsRu: ['время', 'дело', 'вечность', 'радость', 'солнце'],
+    keyWordsRu: ['вре́мя', 'де́ло', 'ве́чность', 'ра́дость', 'со́лнце'],
     lessonsCount: 4,
     themeIcon: 'Clock',
     rewardType: 'avatar_char',
@@ -383,10 +383,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b2-2',
     level: 'B2',
-    titleRu: 'Гимн любви',
+    titleRu: 'Гимн любви́',
     titleEn: 'The Hymn of Love',
     subtitleEn: '1 Corinthians 13 — poetic virtues, patience, unity, and endurance',
-    keyWordsRu: ['любовь', 'долготерпит', 'истина', 'вера', 'надежда'],
+    keyWordsRu: ['любо́вь', 'долготе́рпит', 'и́стина', 'ве́ра', 'наде́жда'],
     lessonsCount: 4,
     themeIcon: 'Crown',
     rewardType: 'avatar_accessory',
@@ -401,10 +401,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b2-3',
     level: 'B2',
-    titleRu: 'Плод духа и обновление',
+    titleRu: 'Плод ду́ха и обновле́ние',
     titleEn: 'Fruit of the Spirit & Grace',
     subtitleEn: 'Abstract nouns of character in Galatians and Ephesians',
-    keyWordsRu: ['благодать', 'свобода', 'плод', 'кротость', 'добро'],
+    keyWordsRu: ['благода́ть', 'свобо́да', 'плод', 'кро́тость', 'добро́'],
     lessonsCount: 4,
     themeIcon: 'Leaf',
     rewardType: 'grace_shield',
@@ -419,10 +419,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b2-4',
     level: 'B2',
-    titleRu: 'Мудрость в испытаниях',
+    titleRu: 'Му́дрость в испыта́ниях',
     titleEn: 'Wisdom in Trials',
     subtitleEn: 'Practical Russian verbs and metaphors from the Epistle of James',
-    keyWordsRu: ['испытание', 'терпение', 'дело', 'мир', 'молитва'],
+    keyWordsRu: ['испыта́ние', 'терпе́ние', 'де́ло', 'мир', 'моли́тва'],
     lessonsCount: 4,
     themeIcon: 'Anchor',
     rewardType: 'avatar_robe',
@@ -437,10 +437,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'b2-5',
     level: 'B2',
-    titleRu: 'Стойкость и призвание',
+    titleRu: 'Сто́йкость и призва́ние',
     titleEn: 'Steadfastness & Calling',
     subtitleEn: 'Humility, gratitude, and wholehearted purpose in Philippians & Colossians',
-    keyWordsRu: ['смирение', 'цель', 'благодарность', 'слово', 'мир'],
+    keyWordsRu: ['смире́ние', 'цель', 'благода́рность', 'сло́во', 'мир'],
     lessonsCount: 4,
     themeIcon: 'Star',
     rewardType: 'avatar_frame',
@@ -457,10 +457,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'c1-1',
     level: 'C1',
-    titleRu: 'Тайны творения в книге Иова',
+    titleRu: 'Та́йны творе́ния в кни́ге Ио́ва',
     titleEn: 'Mysteries of Job',
     subtitleEn: 'Elevated Russian poetic vocabulary of cosmos, wisdom, and wonder',
-    keyWordsRu: ['премудрость', 'земля', 'звёзды', 'бездна', 'дыхание'],
+    keyWordsRu: ['прему́дрость', 'земля́', 'мирозда́ние', 'бе́здна', 'дыха́ние'],
     lessonsCount: 4,
     themeIcon: 'Sparkles',
     rewardType: 'avatar_char',
@@ -475,10 +475,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'c1-2',
     level: 'C1',
-    titleRu: 'Поэтика пророка Исаии',
+    titleRu: 'Поэ́тика проро́ка Иса́ии',
     titleEn: 'Poetics of Isaiah',
     subtitleEn: 'Prophetic imagery of light, renewal, rivers in the desert, and peace',
-    keyWordsRu: ['слава', 'свет', 'пустыня', 'мысли', 'слово'],
+    keyWordsRu: ['велеле́пие', 'свет', 'пусты́ня', 'помышле́ния', 'сло́во'],
     lessonsCount: 4,
     themeIcon: 'Feather',
     rewardType: 'avatar_accessory',
@@ -493,10 +493,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'c1-3',
     level: 'C1',
-    titleRu: 'Богословие послания к Римлянам',
+    titleRu: 'Богосло́вие посла́ния к Ри́млянам',
     titleEn: 'Depths of Romans',
     subtitleEn: 'Complex clauses, participles, and deep reasoning on grace & peace',
-    keyWordsRu: ['праведность', 'благодать', 'разум', 'любовь', 'слава'],
+    keyWordsRu: ['пра́ведность', 'благода́ть', 'ра́зум', 'любо́вь', 'сла́ва'],
     lessonsCount: 4,
     themeIcon: 'ScrollText',
     rewardType: 'avatar_robe',
@@ -511,10 +511,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'c1-4',
     level: 'C1',
-    titleRu: 'Облако свидетелей и вера',
+    titleRu: 'О́блако свиде́телей и ве́ра',
     titleEn: 'Cloud of Witnesses',
     subtitleEn: 'Hebrews & 2 Corinthians — invisible realities, endurance, and grace',
-    keyWordsRu: ['вера', 'свидетель', 'творение', 'обновление', 'сила'],
+    keyWordsRu: ['ве́ра', 'свиде́тель', 'творе́ние', 'обновле́ние', 'си́ла'],
     lessonsCount: 4,
     themeIcon: 'Cloud',
     rewardType: 'grace_shield',
@@ -531,10 +531,10 @@ export const COURSE_NODES: CourseNodeDef[] = [
   {
     id: 'c1-5',
     level: 'C1',
-    titleRu: 'Новое небо и вечное Слово',
+    titleRu: 'Но́вое не́бо и ве́чное Сло́во',
     titleEn: 'New Heaven & Eternal Word',
     subtitleEn: 'Culmination of Scripture — fullness, renewal, and eternal light',
-    keyWordsRu: ['новый', 'жизнь', 'источник', 'свет', 'вечный'],
+    keyWordsRu: ['но́вый', 'жизнь', 'исто́чник', 'обетова́ние', 'непреходя́щий'],
     lessonsCount: 5,
     themeIcon: 'Crown',
     rewardType: 'avatar_frame',
@@ -551,49 +551,340 @@ export const COURSE_NODES: CourseNodeDef[] = [
   },
 ];
 
+export const COURSE_SECTIONS: Array<{
+  id: 'sec-1' | 'sec-2' | 'sec-3' | 'sec-4' | 'sec-5';
+  order: number;
+  cefr: CEFRLevel[];
+  titleEn: string;
+  titleRu: string;
+  titleZh: string;
+  goalEn: string;
+  goalRu: string;
+  goalZh: string;
+  accent: string;
+}> = [
+  {
+    id: 'sec-1',
+    order: 1,
+    cefr: ['A0'],
+    titleEn: 'Section 1 · Living Alphabet & First Words',
+    titleRu: 'Разде́л 1 · Пе́рвые зву́ки и живы́е слова́',
+    titleZh: '第 1 阶段 · 字母发音与核心初词',
+    goalEn: 'Decode Cyrillic, feel Russian stress melody, and recognize 25 foundational words of light and peace.',
+    goalRu: 'Осво́ить кири́ллицу без «ло́жных друзе́й», слы́шать ударе́ние и узна́ть 25 ба́зовых слов Писа́ния.',
+    goalZh: '掌握西里尔字母发音与重音节奏，认识 25 个《圣经》高频基础俄语词汇。',
+    accent: '#2D6A4F',
+  },
+  {
+    id: 'sec-2',
+    order: 2,
+    cefr: ['A1'],
+    titleEn: 'Section 2 · Core Grammar & Everyday Truths',
+    titleRu: 'Разде́л 2 · Осно́вы грамма́тики и просты́е и́стины',
+    titleZh: '第 2 阶段 · 基础语法与日常真理',
+    goalEn: 'Spot noun genders at a glance, build simple phrases about creation and love, and read short promises.',
+    goalRu: 'Научи́ться ви́деть род слов, вини́тельный и предло́жный падежи́ в коро́тких стиха́х о творе́нии и любви́.',
+    goalZh: '学会分辨俄语词性、直接宾语与方位格，理解关于创造、爱与盼望的短句。',
+    accent: '#2A7268',
+  },
+  {
+    id: 'sec-3',
+    order: 3,
+    cefr: ['A2'],
+    titleEn: 'Section 3 · Gospel Stories & Dialogues',
+    titleRu: 'Разде́л 3 · Исто́рии и живы́е диало́ги',
+    titleZh: '第 3 阶段 · 福音故事与日常对话',
+    goalEn: 'Follow past-tense Gospel narratives, listen to dialogues at the well, and retell key events.',
+    goalRu: 'Свобо́дно понима́ть проше́дшее вре́мя и живы́е ева́нгельские бесе́ды у мо́ря и коло́дца.',
+    goalZh: '掌握俄语过去时叙事，听懂并复述加利利海与井旁对话等经典故事。',
+    accent: '#2C678A',
+  },
+  {
+    id: 'sec-4',
+    order: 4,
+    cefr: ['B1'],
+    titleEn: 'Section 4 · Parables, Psalms & Verbal Aspect',
+    titleRu: 'Разде́л 4 · При́тчи, псалмы́ и ви́ды глаго́ла',
+    titleZh: '第 4 阶段 · 比喻、诗篇与动词体',
+    goalEn: 'Master Imperfective vs. Perfective pairs, Proverbs wisdom, and expressive Psalms of praise.',
+    goalRu: 'Осво́ить ви́ды ру́сского глаго́ла (НСВ/СВ), язы́к Притч и поэти́ческий строй Псалти́ри.',
+    goalZh: '精通俄语未完成体与完成体动词对比，读懂《箴言》智慧与《诗篇》诗歌。',
+    accent: '#64548C',
+  },
+  {
+    id: 'sec-5',
+    order: 5,
+    cefr: ['B2', 'C1'],
+    titleEn: 'Section 5 · Epistles, Wisdom & Eternal Poetics',
+    titleRu: 'Разде́л 5 · Посла́ния, проро́ки и высо́кая поэ́тика',
+    titleZh: '第 5 阶段 · 书信神学与先知诗意',
+    goalEn: 'Read elevated Russian across 1 Corinthians 13, Romans, Job, Isaiah, and Revelation fluently.',
+    goalRu: 'Чита́ть высо́кие те́ксты Посла́ний, Ио́ва, Иса́ии и Открове́ния с то́нким чу́вством сти́ля и смы́сла.',
+    goalZh: '流利阅读《哥林多前书》《罗马书》《约伯记》《以赛亚书》与《启示录》的高阶文学俄语。',
+    accent: '#A14A3B',
+  },
+];
+
+export const NODE_LOCALIZED_ZH: Record<string, {titleZh: string; subtitleZh: string; subtitleRu: string}> = {
+  'a0-0': {
+    titleZh: '西里尔字母“伪友”与初音',
+    subtitleZh: '零基础热身：在 2–5 词短经文中读准 В/Н/Р/С/У/Х',
+    subtitleRu: 'Разми́нка с нуля́: чита́ем В/Н/Р/С/У/Х в стиха́х из 2–5 слов',
+  },
+  'a0-1': {
+    titleZh: '光与起初',
+    subtitleZh: '学习关于光、道、生命与创造的简短经文',
+    subtitleRu: 'Коро́ткие стихи́ о све́те, Сло́ве, жи́зни и творе́нии',
+  },
+  'a0-2': {
+    titleZh: '声音与信靠',
+    subtitleZh: '经典“我是”宣告与呼召信靠的日常词句',
+    subtitleRu: 'Знамени́тые слова́ «Я есмь» и призы́в к дове́рию',
+  },
+  'a0-3': {
+    titleZh: '祝福与平安',
+    subtitleZh: '八福、亚伦祝福与赞美之歌',
+    subtitleRu: 'За́поведи блаже́нства, благослове́ние и пе́сни хвалы́',
+  },
+  'a0-4': {
+    titleZh: '喜乐与祷告',
+    subtitleZh: '关于感恩、祷告与平安的祈使句入门',
+    subtitleRu: 'Просты́е повели́тельные фо́рмы благода́рности и моли́твы',
+  },
+  'a1-1': {
+    titleZh: '天空、大地与生命',
+    subtitleZh: '自然名词：天、地、水、星辰与气息的词性分辨',
+    subtitleRu: 'Слова́ приро́ды и род существи́тельных: не́бо, земля́, вода́',
+  },
+  'a1-2': {
+    titleZh: '爱与良善的话语',
+    subtitleZh: '在《约翰福音》与《哥林多前书》中认识“爱”与直接宾语',
+    subtitleRu: 'Слова́ о любви́ и вини́тельный паде́ж в Посла́ниях Иоа́нна',
+  },
+  'a1-3': {
+    titleZh: '道路、门与安息',
+    subtitleZh: '方位与行进动词：进入门、寻得安息',
+    subtitleRu: 'Предло́ги ме́ста и движе́ния в ева́нгельских обеща́ниях поко́я',
+  },
+  'a1-4': {
+    titleZh: '力量与盼望',
+    subtitleZh: '刚强壮胆、心灵平安与稳固盼望',
+    subtitleRu: 'Сто́йкость, мир се́рдца и двойно́е отрица́ние в ру́сском языке́',
+  },
+  'a2-1': {
+    titleZh: '呼召与最初脚步',
+    subtitleZh: '过去时叙事动词：亚伯拉罕、路得与加利利渔夫',
+    subtitleRu: 'Глаго́лы проше́дшего вре́мени в исто́риях призва́ния',
+  },
+  'a2-2': {
+    titleZh: '海上的神迹',
+    subtitleZh: '风、浪、船、信心与喂饱众人的故事',
+    subtitleRu: 'Ве́тер, во́лны, ло́дка, ве́ра и чу́до насыще́ния',
+  },
+  'a2-3': {
+    titleZh: '井旁的对话',
+    subtitleZh: '活水对话、伯大尼款待与耶利哥的撒该',
+    subtitleRu: 'Жива́я вода́, гостеприи́мство и встре́ча в Иерихо́не',
+  },
+  'a2-4': {
+    titleZh: '登山宝训',
+    subtitleZh: '天上财宝、天空飞鸟、百合花与磐石根基',
+    subtitleRu: 'Сокро́вища на не́бе, пти́цы, ли́лии и дом на ка́мне',
+  },
+  'b1-1': {
+    titleZh: '天国的比喻',
+    subtitleZh: '撒种、好土、芥菜种与重价珍珠',
+    subtitleRu: 'Се́мя, до́брая по́чва, горчи́чное зерно́ и жемчу́жина',
+  },
+  'b1-2': {
+    titleZh: '怜悯与饶恕',
+    subtitleZh: '好撒玛利亚人、迷羊与浪子归家',
+    subtitleRu: 'При́тчи о милосе́рдии, до́бром самаря́нине и проще́нии',
+  },
+  'b1-3': {
+    titleZh: '清晨与赞美的诗篇',
+    subtitleZh: '溪水旁的树、新歌与赞美意象',
+    subtitleRu: 'О́бразы дере́вьев у пото́ков вод и у́тренних пе́сен хвалы́',
+  },
+  'b1-4': {
+    titleZh: '言语与智慧的箴言',
+    subtitleZh: '柔和的回答、保守人心与智慧言语',
+    subtitleRu: 'Му́дрость ре́чи, кро́ткий отве́т и хране́ние се́рдца',
+  },
+  'b1-5': {
+    titleZh: '劳作、诚实与友谊',
+    subtitleZh: '铁磨铁、两人总比一人好与忠信品格',
+    subtitleRu: 'По́мощь дру́га, ве́рность, труд и желе́зо остри́т желе́зо',
+  },
+  'b1-6': {
+    titleZh: '活生生的俄语动词体',
+    subtitleZh: '掌握寻求/寻见、倾听/听见等未完成体与完成体对比',
+    subtitleRu: 'Па́ры НСВ/СВ (иска́ть–найти́, слу́шать–услы́шать) в Дея́ниях',
+  },
+  'b2-1': {
+    titleZh: '天下万务都有定时',
+    subtitleZh: '《传道书》对偶不定式与人生季节的对比',
+    subtitleRu: 'Па́рные инфинити́вы и поэ́зия времён в кни́ге Екклесиа́ста',
+  },
+  'b2-2': {
+    titleZh: '爱的颂歌',
+    subtitleZh: '《哥林多前书》13章：恒久忍耐、信望爱与合一',
+    subtitleRu: '1 Кор. 13 — гимн любви́, терпе́ние и еди́нство',
+  },
+  'b2-3': {
+    titleZh: '圣灵的果子与恩典',
+    subtitleZh: '《加拉太书》与《以弗所书》中的抽象美德词汇',
+    subtitleRu: 'Плод Ду́ха, благода́ть и обновле́ние ду́ха ума́',
+  },
+  'b2-4': {
+    titleZh: '试炼中的智慧',
+    subtitleZh: '《雅各书》的实用动词与信心行道比喻',
+    subtitleRu: 'Испыта́ние ве́ры, терпе́ние и жива́я пра́ктика сло́ва у Иа́кова',
+  },
+  'b2-5': {
+    titleZh: '坚忍与呼召',
+    subtitleZh: '《腓立比书》与《歌罗西书》中的谦卑、感恩与标竿',
+    subtitleRu: 'Смире́ние, благода́рность и стремле́ние к высо́кой це́ли',
+  },
+  'c1-1': {
+    titleZh: '约伯记的创造奥秘',
+    subtitleZh: '宇宙、星辰、深渊与高阶诗意词汇',
+    subtitleRu: 'Возвы́шенная поэ́тика ко́смоса, прему́дрости и дыха́ния жи́зни',
+  },
+  'c1-2': {
+    titleZh: '以赛亚先知的诗篇',
+    subtitleZh: '光明、如鹰展翅、旷野开道路的先知语言',
+    subtitleRu: 'О́бразы обновле́ния, све́та и проро́ческого утеше́ния Иса́ии',
+  },
+  'c1-3': {
+    titleZh: '罗马书的神学深度',
+    subtitleZh: '复合从句、形动词与因信称义的精密表达',
+    subtitleRu: 'Прича́стия, сло́жные сою́зы и глубина́ мы́сли посла́ния к Ри́млянам',
+  },
+  'c1-4': {
+    titleZh: '如云彩的见证人',
+    subtitleZh: '《希伯来书》与《哥林多后书》的坚忍与新造之人',
+    subtitleRu: 'Ве́ра в неви́димое, сто́йкость и но́вое творе́ние во Христе́',
+  },
+  'c1-5': {
+    titleZh: '新天新地与永恒之道',
+    subtitleZh: '圣经俄语学习终点站：生命水泉与永恒光明',
+    subtitleRu: 'Кульмина́ция ку́рса: исто́чник воды́ жи́зни и ве́чный свет',
+  },
+};
+
+export function getLocalizedNodeTitle(node: CourseNodeDef, lang: 'en' | 'ru' | 'zh'): string {
+  if (lang === 'ru') return node.titleRu;
+  if (lang === 'zh') return node.titleZh ?? NODE_LOCALIZED_ZH[node.id]?.titleZh ?? node.titleEn;
+  return node.titleEn;
+}
+
+export function getLocalizedNodeSubtitle(node: CourseNodeDef, lang: 'en' | 'ru' | 'zh'): string {
+  if (lang === 'ru') return node.subtitleRu ?? NODE_LOCALIZED_ZH[node.id]?.subtitleRu ?? node.subtitleEn;
+  if (lang === 'zh') return node.subtitleZh ?? NODE_LOCALIZED_ZH[node.id]?.subtitleZh ?? node.subtitleEn;
+  return node.subtitleEn;
+}
+
+export function getSectionForLevel(level: CEFRLevel) {
+  return COURSE_SECTIONS.find((s) => s.cefr.includes(level)) ?? COURSE_SECTIONS[0];
+}
+
+/**
+ * Deterministic Duolingo Path step progression inside every unit circle:
+ * - Step 0: Core Structured Lesson (Vocab Visual -> Pairs -> Verse -> Cloze -> Audio -> Write -> Speak)
+ * - Step 1: Interactive Biblical Story (Dialogue + inline comprehension)
+ * - Step 2: Radio Audio Lesson OR Personalized Practice (depending on unit position & length)
+ * - Final Step: Unit Review Mastery Checkpoint
+ */
+export function getUnitStepKinds(
+  node: CourseNodeDef
+): Array<'lesson' | 'story' | 'radio' | 'practice' | 'review'> {
+  if (node.stepKinds && node.stepKinds.length === node.lessonsCount) {
+    return node.stepKinds;
+  }
+  if (node.lessonsCount === 3) {
+    return ['lesson', 'story', 'review'];
+  }
+  if (node.lessonsCount === 4) {
+    // Alternate Radio & Practice across units so every Section gets both!
+    const numSuffix = parseInt(node.id.split('-')[1] || '0', 10);
+    return numSuffix % 2 === 1
+      ? ['lesson', 'story', 'radio', 'review']
+      : ['lesson', 'story', 'practice', 'review'];
+  }
+  return ['lesson', 'story', 'radio', 'practice', 'review'];
+}
+
 export const CEFR_META: Record<
   CEFRLevel,
-  {nameRu: string; nameEn: string; subtitleEn: string; accent: string; bgSoft: string}
+  {
+    nameRu: string;
+    nameEn: string;
+    nameZh: string;
+    subtitleEn: string;
+    subtitleRu: string;
+    subtitleZh: string;
+    accent: string;
+    bgSoft: string;
+  }
 > = {
   A0: {
-    nameRu: 'Первые слова',
+    nameRu: 'Ю́нит 1 · Пе́рвые слова́ све́та',
     nameEn: 'Unit 1 · First Words of Light',
+    nameZh: '第 1 单元 · 最初的光明之词',
     subtitleEn: 'Gentle 2–6 word verses, Cyrillic reading, stress marks, and core greetings',
+    subtitleRu: 'Стихи́ из 2–6 слов, чте́ние кири́ллицы, ударе́ния и пе́рвые благослове́ния',
+    subtitleZh: '2–6 词简短经文、西里尔字母认读、重音节奏与基础问候',
     accent: '#2D6A4F',
     bgSoft: '#EBF5EE',
   },
   A1: {
-    nameRu: 'Простые истины',
+    nameRu: 'Ю́нит 2 · Просты́е и́стины',
     nameEn: 'Unit 2 · Everyday Truths',
+    nameZh: '第 2 单元 · 日常真理与爱',
     subtitleEn: 'Creation, love, peace, and hope with recurring roots in fresh contexts',
+    subtitleRu: 'Творе́ние, любо́вь, мир и наде́жда — просты́е падежи́ и знако́мые ко́рни',
+    subtitleZh: '创造、爱、平安与盼望：在新鲜语境中巩固基础格位与词根',
     accent: '#2A7268',
     bgSoft: '#E8F4F2',
   },
   A2: {
-    nameRu: 'Истории и диалоги',
+    nameRu: 'Ю́нит 3 · Исто́рии и диало́ги',
     nameEn: 'Unit 3 · Gospel Stories & Dialogues',
+    nameZh: '第 3 单元 · 福音故事与对话',
     subtitleEn: 'Past-tense narratives, sea miracles, and conversations at the well',
+    subtitleRu: 'Проше́дшее вре́мя, чудеса́ у мо́ря и живы́е диало́ги у коло́дца',
+    subtitleZh: '过去时叙事、加利利海神迹与井旁活水对话',
     accent: '#2C678A',
     bgSoft: '#E9F2F7',
   },
   B1: {
-    nameRu: 'Притчи и псалмы',
+    nameRu: 'Ю́нит 4 · При́тчи, псалмы́ и ви́ды глаго́ла',
     nameEn: 'Unit 4 · Parables, Psalms & Proverbs',
+    nameZh: '第 4 单元 · 比喻、诗篇与箴言',
     subtitleEn: 'Richer clauses, forgiveness stories, and timeless sayings of wisdom',
+    subtitleRu: 'При́тчи о проще́нии, псалмы́ хвалы́, му́дрость Притч и ви́ды глаго́ла',
+    subtitleZh: '丰富从句、饶恕的比喻、赞美诗篇与箴言智慧',
     accent: '#64548C',
     bgSoft: '#F1EFF7',
   },
   B2: {
-    nameRu: 'Мудрость и послания',
+    nameRu: 'Ю́нит 5 · Му́дрость и посла́ния',
     nameEn: 'Unit 5 · Wisdom & Epistles',
+    nameZh: '第 5 单元 · 智慧书与使徒书信',
     subtitleEn: 'Abstract nouns, poetic contrasts, and heartfelt letters of encouragement',
+    subtitleRu: 'Абстра́ктные поня́тия благода́ти, терпе́ния и поэ́тика посла́ний',
+    subtitleZh: '抽象品格名词、诗歌对比与充满勉励的使徒书信',
     accent: '#B97822',
     bgSoft: '#FAF2E4',
   },
   C1: {
-    nameRu: 'Поэтика и глубина',
+    nameRu: 'Ю́нит 6 · Поэ́тика и ве́чное Сло́во',
     nameEn: 'Unit 6 · Poetics & Eternal Word',
+    nameZh: '第 6 单元 · 高阶诗意与永恒之道',
     subtitleEn: 'Elevated literary Russian from Job, Isaiah, Romans, Hebrews & Revelation',
+    subtitleRu: 'Высо́кий литерату́рный ру́сский язы́к Ио́ва, Иса́ии, Ри́млянам и Открове́ния',
+    subtitleZh: '来自《约伯记》《以赛亚书》《罗马书》《希伯来书》与《启示录》的高阶俄语',
     accent: '#A14A3B',
     bgSoft: '#F9ECEA',
   },
@@ -621,9 +912,7 @@ export function getNodeRounds(node: CourseNodeDef): VerseCoord[][] {
 }
 
 /**
- * Deterministic 5 unique non-repeating mini-games for each 10-step lesson,
- * smoothly weighted by CEFR level so A0 focuses on phonics/audio/recognition
- * while B1–C1 bring in richer context, roots, cloze, and syntax mastery.
+ * Deterministic 5 unique non-repeating mini-games retained for game hub compatibility.
  */
 export function getNodeRoundMiniGames(
   nodeId: string,
@@ -652,3 +941,4 @@ export function getNodeRoundMiniGames(
   }
   return [pool[0], pool[1], pool[2], pool[3], pool[4]];
 }
+

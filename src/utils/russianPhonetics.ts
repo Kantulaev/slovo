@@ -9,7 +9,7 @@ export interface PhoneticAnalysis {
   word: string;
   stressed: string;
   spoken: string;
-  rules: Array<{tag: string; noteEn: string; noteRu: string}>;
+  rules: Array<{tag: string; tagZh?: string; noteEn: string; noteRu: string; noteZh?: string}>;
 }
 
 export interface SyllablePart {
@@ -23,9 +23,11 @@ export interface SlavonicBridgeEntry {
   modern: string;
   modernStressed: string;
   enMeaning: string;
+  zhMeaning?: string;
   isFalseFriend?: boolean;
   trapNoteEn?: string;
   trapNoteRu?: string;
+  trapNoteZh?: string;
   verseRef: string;
   synodSnippet: string;
   modernSnippet: string;
@@ -35,16 +37,19 @@ export interface BiblicalLexicalPair {
   lemma: string;
   stressed: string;
   en: string;
-  antonyms: Array<{word: string; stressed: string; en: string}>;
-  synonyms: Array<{word: string; stressed: string; en: string}>;
+  zh?: string;
+  antonyms: Array<{word: string; stressed: string; en: string; zh?: string}>;
+  synonyms: Array<{word: string; stressed: string; en: string; zh?: string}>;
 }
 
 export interface BookMasteryStat {
   bookId: number;
   nameEn: string;
   nameRu: string;
+  nameZh?: string;
   subtitleEn: string;
   subtitleRu: string;
+  subtitleZh?: string;
   accent: string;
   masteryPct: number;
   knownVocabCount: number;
@@ -67,103 +72,135 @@ const VOICED_TO_VOICELESS: Record<string, string> = {
 
 const SPECIAL_SPOKEN: Record<
   string,
-  {spoken: string; tag: string; noteEn: string; noteRu: string}
+  {spoken: string; tag: string; tagZh: string; noteEn: string; noteRu: string; noteZh: string}
 > = {
   бог: {
     spoken: 'бох',
     tag: 'Фрикативное «г»',
+    tagZh: '摩擦音 «г»',
     noteEn: 'Final «г» in «Бог» is traditionally pronounced as a soft «х» [бох].',
     noteRu: 'Конечная «г» в слове «Бог» традиционно звучит как мягкое [х] → [бох].',
+    noteZh: '词尾的 «г» 在 «Бог» 中按传统习惯读作轻摩擦音 [х] → [бох]。',
   },
   что: {
     spoken: 'што',
     tag: 'Особое чтение',
+    tagZh: '特殊读法',
     noteEn: '«чт» in «что» is always pronounced «шт» → [што].',
     noteRu: 'Сочетание «чт» в слове «что» всегда читается как [што].',
+    noteZh: '«что» 中的字母组合 «чт» 一律读作 [шт] → [што]。',
   },
   чтобы: {
     spoken: 'што́бы',
     tag: 'Особое чтение',
+    tagZh: '特殊读法',
     noteEn: '«чтобы» is pronounced with «шт» → [што́бы].',
     noteRu: 'Слово «чтобы» звучит через «шт» → [што́бы].',
+    noteZh: '«чтобы» 中的 «чт» 读作 «шт» → [што́бы]。',
   },
   сердце: {
     spoken: 'се́рцэ',
     tag: 'Непроизносимая «д»',
+    tagZh: '不发音字母 «д»',
     noteEn: 'The «д» in «се́рдце» is silent in natural speech → [се́рцэ].',
     noteRu: 'Буква «д» в слове «се́рдце» не произносится → [се́рцэ].',
+    noteZh: '«се́рдце» 中的辅音 «д» 在自然口语中不发音 → [се́рцэ]。',
   },
   сердца: {
     spoken: 'се́рца',
     tag: 'Непроизносимая «д»',
+    tagZh: '不发音字母 «д»',
     noteEn: 'The «д» in «се́рдца» is silent → [се́рца].',
     noteRu: 'Буква «д» в слове «се́рдца» выпадает в речи → [се́рца].',
+    noteZh: '«се́рдца» 中的 «д» 不发音 → [се́рца]。',
   },
   сердцу: {
     spoken: 'се́рцу',
     tag: 'Непроизносимая «д»',
+    tagZh: '不发音字母 «д»',
     noteEn: 'The «д» is silent → [се́рцу].',
     noteRu: 'Непроизносимая «д» → [се́рцу].',
+    noteZh: '辅音 «д» 不发音 → [се́рцу]。',
   },
   сердцем: {
     spoken: 'се́рцэм',
     tag: 'Непроизносимая «д»',
+    tagZh: '不发音字母 «д»',
     noteEn: 'The «д» is silent → [се́рцэм].',
     noteRu: 'Непроизносимая «д» → [се́рцэм].',
+    noteZh: '辅音 «д» 不发音 → [се́рцэм]。',
   },
   солнце: {
     spoken: 'со́нцэ',
     tag: 'Непроизносимая «л»',
+    tagZh: '不发音字母 «л»',
     noteEn: 'The «л» in «со́лнце» is silent in spoken Russian → [со́нцэ].',
     noteRu: 'Буква «л» в слове «со́лнце» не произносится → [со́нцэ].',
+    noteZh: '«со́лнце» 中的 «л» 在口语中不发音 → [со́нцэ]。',
   },
   его: {
     spoken: 'йиво́',
     tag: 'Окончание -его',
+    tagZh: '词尾 -его 读音',
     noteEn: 'In «его́», «г» is pronounced as «в» → [йиво́].',
     noteRu: 'В слове «его́» буква «г» читается как [в] → [йиво́].',
+    noteZh: '在 «его́» 中，字母 «г» 读作 [в] → [йиво́]。',
   },
   него: {
     spoken: 'ниво́',
     tag: 'Окончание -его',
+    tagZh: '词尾 -его 读音',
     noteEn: '«г» is pronounced as «в» → [ниво́].',
     noteRu: 'Буква «г» читается как [в] → [ниво́].',
+    noteZh: '字母 «г» 读作 [в] → [ниво́]。',
   },
   кого: {
     spoken: 'каво́',
     tag: 'Окончание -ого',
+    tagZh: '词尾 -ого 读音',
     noteEn: 'Genitive «-ого» is pronounced «-ово» + unstressed «о» → «а» [каво́].',
     noteRu: 'Окончание «-ого» звучит как [ово], а безударное «о» как [а] → [каво́].',
+    noteZh: '属格词尾 «-ого» 读作 «-ово»，非重读 «о» 弱化为 «а» → [каво́]。',
   },
   того: {
     spoken: 'таво́',
     tag: 'Окончание -ого',
+    tagZh: '词尾 -ого 读音',
     noteEn: 'Pronounced [таво́]: «г» → «в» and unstressed «о» → «а».',
     noteRu: 'Читается [таво́]: «г» → [в] и аканье в первом слоге.',
+    noteZh: '读作 [таво́]：«г» 读成 «в»，非重读 «о» 读成 «а»。',
   },
   всего: {
     spoken: 'фсиво́',
     tag: 'Оглушение + -его',
+    tagZh: '清化 + 词尾 -его',
     noteEn: '«в» devoices before «с» → «ф», and «г» sounds like «в» → [фсиво́].',
     noteRu: '«в» оглушается перед «с» в [ф], а «г» звучит как [в] → [фсиво́].',
+    noteZh: '«в» 在清辅音 «с» 前清化为 [ф]，«г» 读作 [в] → [фсиво́]。',
   },
   здравствуй: {
     spoken: 'здра́ствуй',
     tag: 'Непроизносимая «в»',
+    tagZh: '不发音字母 «в»',
     noteEn: 'First «в» is silent in «здра́вствуй» → [здра́ствуй].',
     noteRu: 'Первая «в» не произносится → [здра́ствуй].',
+    noteZh: '第一个 «в» 在 «здра́вствуй» 中不发音 → [здра́ствуй]。',
   },
   радостный: {
     spoken: 'ра́дасный',
     tag: 'Непроизносимая «т»',
+    tagZh: '不发音字母 «т»',
     noteEn: '«т» in «стн» cluster is silent → [ра́дасный].',
     noteRu: 'Буква «т» в сочетании «стн» не произносится → [ра́дасный].',
+    noteZh: '辅音丛 «стн» 中的 «т» 不发音 → [ра́дасный]。',
   },
   праздник: {
     spoken: 'пра́зник',
     tag: 'Непроизносимая «д»',
+    tagZh: '不发音字母 «д»',
     noteEn: '«д» in «здн» is silent → [пра́зник].',
     noteRu: 'Буква «д» в сочетании «здн» не произносится → [пра́зник].',
+    noteZh: '辅音丛 «здн» 中的 «д» 不发音 → [пра́зник]。',
   },
 };
 
@@ -180,7 +217,7 @@ export function analyzeRussianPhonetics(rawWord: string): PhoneticAnalysis {
     return {word: clean, stressed, spoken: clean, rules: []};
   }
 
-  const rules: Array<{tag: string; noteEn: string; noteRu: string}> = [];
+  const rules: Array<{tag: string; tagZh?: string; noteEn: string; noteRu: string; noteZh?: string}> = [];
 
   if (SPECIAL_SPOKEN[lower]) {
     const sp = SPECIAL_SPOKEN[lower];
@@ -188,7 +225,7 @@ export function analyzeRussianPhonetics(rawWord: string): PhoneticAnalysis {
       word: clean,
       stressed,
       spoken: `[${sp.spoken}]`,
-      rules: [{tag: sp.tag, noteEn: sp.noteEn, noteRu: sp.noteRu}],
+      rules: [{tag: sp.tag, tagZh: sp.tagZh, noteEn: sp.noteEn, noteRu: sp.noteRu, noteZh: sp.noteZh}],
     };
   }
 
@@ -220,8 +257,10 @@ export function analyzeRussianPhonetics(rawWord: string): PhoneticAnalysis {
     hasOgoRule = true;
     rules.push({
       tag: 'Окончание -ого/-его',
+      tagZh: '词尾 -ого/-его',
       noteEn: 'Genitive ending «-ого/-его» is pronounced with «в» ([ово]/[ево]).',
       noteRu: 'Окончание «-ого/-его» в живой речи звучит через [в] → [-ово/-ево].',
+      noteZh: '属格词尾 «-ого/-его» 在口语中按 [в] 发音 → [-ово/-ево]。',
     });
   }
 
@@ -230,16 +269,20 @@ export function analyzeRussianPhonetics(rawWord: string): PhoneticAnalysis {
     working = working.replace(/стн/g, 'сн');
     rules.push({
       tag: 'Непроизносимая «т»',
+      tagZh: '不发音字母 «т»',
       noteEn: 'In «стн», «т» drops out smoothly → «сн».',
       noteRu: 'В сочетании «стн» буква «т» не произносится → [сн].',
+      noteZh: '在字母组合 «стн» 中 «т» 脱落不发音 → [сн]。',
     });
   }
   if (/здн/.test(working)) {
     working = working.replace(/здн/g, 'зн');
     rules.push({
       tag: 'Непроизносимая «д»',
+      tagZh: '不发音字母 «д»',
       noteEn: 'In «здн», «д» is silent → «зн».',
       noteRu: 'В сочетании «здн» буква «д» выпадает → [зн].',
+      noteZh: '在字母组合 «здн» 中 «д» 脱落不发音 → [зн]。',
     });
   }
 
@@ -310,22 +353,28 @@ export function analyzeRussianPhonetics(rawWord: string): PhoneticAnalysis {
   if (hadAkaniye) {
     rules.push({
       tag: 'Аканье (о → а)',
+      tagZh: '弱化元音 Аканье (о → а)',
       noteEn: 'Unstressed «о» softens toward «а» in natural Russian speech.',
       noteRu: 'Безударная «о» в потоке речи звучит как мягкое [а] (аканье).',
+      noteZh: '非重读元音 «о» 在俄语自然语流中弱化为轻短的 [а]。',
     });
   }
   if (hadIkaniye) {
     rules.push({
       tag: 'Иканье (е/я → и)',
+      tagZh: '弱化元音 Иканье (е/я → и)',
       noteEn: 'Unstressed «е» and «я» lean toward a quick «и» sound.',
       noteRu: 'Безударные «е» и «я» редуцируются и звучат ближе к [и] (иканье).',
+      noteZh: '非重读的 «е» 和 «я» 弱化为接近轻短的 [и]。',
     });
   }
   if (hadDevoicing) {
     rules.push({
       tag: 'Оглушение согласной',
+      tagZh: '辅音清化',
       noteEn: 'Voiced consonants (б/в/г/д/ж/з) become voiceless (п/ф/к/т/ш/с) at word ends or before voiceless sounds.',
       noteRu: 'Звонкая согласная в конце слова или перед глухой оглушается (б→п, д→т, в→ф).',
+      noteZh: '浊辅音 (б/в/г/д/ж/з) 在词尾或清辅音前清化为 (п/ф/к/т/ш/с)。',
     });
   }
 
@@ -633,178 +682,196 @@ export const BIBLICAL_LEXICAL_PAIRS: BiblicalLexicalPair[] = [
     lemma: 'свет',
     stressed: 'свет',
     en: 'light',
+    zh: '光',
     antonyms: [
-      {word: 'тьма', stressed: 'тьма', en: 'darkness'},
-      {word: 'мрак', stressed: 'мрак', en: 'gloom'},
+      {word: 'тьма', stressed: 'тьма', en: 'darkness', zh: '黑暗'},
+      {word: 'мрак', stressed: 'мрак', en: 'gloom', zh: '幽暗'},
     ],
     synonyms: [
-      {word: 'сияние', stressed: 'сия́ние', en: 'radiance'},
-      {word: 'светильник', stressed: 'свети́льник', en: 'lamp'},
+      {word: 'сияние', stressed: 'сия́ние', en: 'radiance', zh: '光辉'},
+      {word: 'светильник', stressed: 'свети́льник', en: 'lamp', zh: '灯'},
     ],
   },
   {
     lemma: 'тьма',
     stressed: 'тьма',
     en: 'darkness',
-    antonyms: [{word: 'свет', stressed: 'свет', en: 'light'}],
+    zh: '黑暗',
+    antonyms: [{word: 'свет', stressed: 'свет', en: 'light', zh: '光'}],
     synonyms: [
-      {word: 'мрак', stressed: 'мрак', en: 'gloom'},
-      {word: 'тень', stressed: 'тень', en: 'shadow'},
+      {word: 'мрак', stressed: 'мрак', en: 'gloom', zh: '幽暗'},
+      {word: 'тень', stressed: 'тень', en: 'shadow', zh: '阴影'},
     ],
   },
   {
     lemma: 'мир',
     stressed: 'мир',
     en: 'peace / world',
+    zh: '平安 / 世界',
     antonyms: [
-      {word: 'вражда', stressed: 'вражда́', en: 'hostility'},
-      {word: 'тревога', stressed: 'трево́га', en: 'anxiety'},
+      {word: 'вражда', stressed: 'вражда́', en: 'hostility', zh: '仇恨'},
+      {word: 'тревога', stressed: 'трево́га', en: 'anxiety', zh: '忧虑'},
     ],
     synonyms: [
-      {word: 'покой', stressed: 'поко́й', en: 'rest / calm'},
-      {word: 'согласие', stressed: 'согла́сие', en: 'harmony'},
+      {word: 'покой', stressed: 'поко́й', en: 'rest / calm', zh: '安息'},
+      {word: 'согласие', stressed: 'согла́сие', en: 'harmony', zh: '和谐'},
     ],
   },
   {
     lemma: 'любовь',
     stressed: 'любо́вь',
     en: 'love',
-    antonyms: [{word: 'ненависть', stressed: 'не́нависть', en: 'hatred'}],
+    zh: '爱',
+    antonyms: [{word: 'ненависть', stressed: 'не́нависть', en: 'hatred', zh: '恨恶'}],
     synonyms: [
-      {word: 'милость', stressed: 'ми́лость', en: 'mercy'},
-      {word: 'благодать', stressed: 'благода́ть', en: 'grace'},
+      {word: 'милость', stressed: 'ми́лость', en: 'mercy', zh: '怜悯'},
+      {word: 'благодать', stressed: 'благода́ть', en: 'grace', zh: '恩典'},
     ],
   },
   {
     lemma: 'смирение',
     stressed: 'смире́ние',
     en: 'humility',
-    antonyms: [{word: 'гордость', stressed: 'го́рдость', en: 'pride'}],
-    synonyms: [{word: 'кротость', stressed: 'кро́тость', en: 'gentleness'}],
+    zh: '谦卑',
+    antonyms: [{word: 'гордость', stressed: 'го́рдость', en: 'pride', zh: '骄傲'}],
+    synonyms: [{word: 'кротость', stressed: 'кро́тость', en: 'gentleness', zh: '温柔'}],
   },
   {
     lemma: 'гордость',
     stressed: 'го́рдость',
     en: 'pride',
+    zh: '骄傲',
     antonyms: [
-      {word: 'смирение', stressed: 'смире́ние', en: 'humility'},
-      {word: 'кротость', stressed: 'кро́тость', en: 'meekness'},
+      {word: 'смирение', stressed: 'смире́ние', en: 'humility', zh: '谦卑'},
+      {word: 'кротость', stressed: 'кро́тость', en: 'meekness', zh: '柔和'},
     ],
-    synonyms: [{word: 'надменность', stressed: 'надме́нность', en: 'arrogance'}],
+    synonyms: [{word: 'надменность', stressed: 'надме́нность', en: 'arrogance', zh: '狂傲'}],
   },
   {
     lemma: 'жизнь',
     stressed: 'жизнь',
     en: 'life',
-    antonyms: [{word: 'смерть', stressed: 'смерть', en: 'death'}],
-    synonyms: [{word: 'дыхание', stressed: 'дыха́ние', en: 'breath'}],
+    zh: '生命',
+    antonyms: [{word: 'смерть', stressed: 'смерть', en: 'death', zh: '死亡'}],
+    synonyms: [{word: 'дыхание', stressed: 'дыха́ние', en: 'breath', zh: '气息'}],
   },
   {
     lemma: 'истина',
     stressed: 'и́стина',
     en: 'truth',
-    antonyms: [{word: 'ложь', stressed: 'ложь', en: 'lie / falsehood'}],
+    zh: '真理',
+    antonyms: [{word: 'ложь', stressed: 'ложь', en: 'lie / falsehood', zh: '谎言'}],
     synonyms: [
-      {word: 'правда', stressed: 'пра́вда', en: 'righteousness / truth'},
-      {word: 'верность', stressed: 'ве́рность', en: 'faithfulness'},
+      {word: 'правда', stressed: 'пра́вда', en: 'righteousness / truth', zh: '公义 / 真理'},
+      {word: 'верность', stressed: 'ве́рность', en: 'faithfulness', zh: '信实'},
     ],
   },
   {
     lemma: 'завет',
     stressed: 'заве́т',
     en: 'covenant',
-    antonyms: [{word: 'измена', stressed: 'изме́на', en: 'betrayal'}],
+    zh: '圣约',
+    antonyms: [{word: 'измена', stressed: 'изме́на', en: 'betrayal', zh: '背约'}],
     synonyms: [
-      {word: 'обещание', stressed: 'обеща́ние', en: 'promise'},
-      {word: 'союз', stressed: 'сою́з', en: 'alliance'},
+      {word: 'обещание', stressed: 'обеща́ние', en: 'promise', zh: '应许'},
+      {word: 'союз', stressed: 'сою́з', en: 'alliance', zh: '盟约'},
     ],
   },
   {
     lemma: 'мудрость',
     stressed: 'му́дрость',
     en: 'wisdom',
-    antonyms: [{word: 'глупость', stressed: 'глу́пость', en: 'folly'}],
+    zh: '智慧',
+    antonyms: [{word: 'глупость', stressed: 'глу́пость', en: 'folly', zh: '愚昧'}],
     synonyms: [
-      {word: 'разум', stressed: 'ра́зум', en: 'understanding'},
-      {word: 'знание', stressed: 'зна́ние', en: 'knowledge'},
+      {word: 'разум', stressed: 'ра́зум', en: 'understanding', zh: '悟性'},
+      {word: 'знание', stressed: 'зна́ние', en: 'knowledge', zh: '知识'},
     ],
   },
   {
     lemma: 'вера',
     stressed: 'ве́ра',
     en: 'faith',
+    zh: '信心',
     antonyms: [
-      {word: 'сомнение', stressed: 'сомне́ние', en: 'doubt'},
-      {word: 'страх', stressed: 'страх', en: 'fear'},
+      {word: 'сомнение', stressed: 'сомне́ние', en: 'doubt', zh: '怀疑'},
+      {word: 'страх', stressed: 'страх', en: 'fear', zh: '惧怕'},
     ],
     synonyms: [
-      {word: 'доверие', stressed: 'дове́рие', en: 'trust'},
-      {word: 'верность', stressed: 'ве́рность', en: 'loyalty'},
+      {word: 'доверие', stressed: 'дове́рие', en: 'trust', zh: '信赖'},
+      {word: 'верность', stressed: 'ве́рность', en: 'loyalty', zh: '忠诚'},
     ],
   },
   {
     lemma: 'радость',
     stressed: 'ра́дость',
     en: 'joy',
+    zh: '喜乐',
     antonyms: [
-      {word: 'печаль', stressed: 'печа́ль', en: 'sorrow'},
-      {word: 'скорбь', stressed: 'скорбь', en: 'grief'},
+      {word: 'печаль', stressed: 'печа́ль', en: 'sorrow', zh: '忧愁'},
+      {word: 'скорбь', stressed: 'скорбь', en: 'grief', zh: '哀恸'},
     ],
-    synonyms: [{word: 'веселье', stressed: 'весе́лье', en: 'gladness'}],
+    synonyms: [{word: 'веселье', stressed: 'весе́лье', en: 'gladness', zh: '欢欣'}],
   },
   {
     lemma: 'путь',
     stressed: 'путь',
     en: 'way / path',
-    antonyms: [{word: 'заблуждение', stressed: 'заблужде́ние', en: 'wandering astray'}],
+    zh: '道路',
+    antonyms: [{word: 'заблуждение', stressed: 'заблужде́ние', en: 'wandering astray', zh: '迷途'}],
     synonyms: [
-      {word: 'дорога', stressed: 'доро́га', en: 'road'},
-      {word: 'стезя', stressed: 'стезя́', en: 'trail'},
+      {word: 'дорога', stressed: 'доро́га', en: 'road', zh: '路途'},
+      {word: 'стезя', stressed: 'стезя́', en: 'trail', zh: '小径'},
     ],
   },
   {
     lemma: 'слово',
     stressed: 'сло́во',
     en: 'word',
-    antonyms: [{word: 'молчание', stressed: 'молча́ние', en: 'silence'}],
+    zh: '道 / 话语',
+    antonyms: [{word: 'молчание', stressed: 'молча́ние', en: 'silence', zh: '静默'}],
     synonyms: [
-      {word: 'речь', stressed: 'речь', en: 'speech'},
-      {word: 'весть', stressed: 'весть', en: 'message / tidings'},
+      {word: 'речь', stressed: 'речь', en: 'speech', zh: '言语'},
+      {word: 'весть', stressed: 'весть', en: 'message / tidings', zh: '信息'},
     ],
   },
   {
     lemma: 'благодать',
     stressed: 'благода́ть',
     en: 'grace',
-    antonyms: [{word: 'осуждение', stressed: 'осужде́ние', en: 'condemnation'}],
+    zh: '恩典',
+    antonyms: [{word: 'осуждение', stressed: 'осужде́ние', en: 'condemnation', zh: '定罪'}],
     synonyms: [
-      {word: 'милость', stressed: 'ми́лость', en: 'mercy'},
-      {word: 'дар', stressed: 'дар', en: 'gift'},
+      {word: 'милость', stressed: 'ми́лость', en: 'mercy', zh: '怜悯'},
+      {word: 'дар', stressed: 'дар', en: 'gift', zh: '恩赐'},
     ],
   },
   {
     lemma: 'сердце',
     stressed: 'се́рдце',
     en: 'heart',
-    antonyms: [{word: 'равнодушие', stressed: 'равноду́шие', en: 'indifference'}],
+    zh: '心',
+    antonyms: [{word: 'равнодушие', stressed: 'равноду́шие', en: 'indifference', zh: '冷漠'}],
     synonyms: [
-      {word: 'душа', stressed: 'душа́', en: 'soul'},
-      {word: 'дух', stressed: 'дух', en: 'spirit'},
+      {word: 'душа', stressed: 'душа́', en: 'soul', zh: '灵魂'},
+      {word: 'дух', stressed: 'дух', en: 'spirit', zh: '灵'},
     ],
   },
   {
     lemma: 'небо',
     stressed: 'не́бо',
     en: 'heaven / sky',
-    antonyms: [{word: 'земля', stressed: 'земля́', en: 'earth'}],
-    synonyms: [{word: 'небеса', stressed: 'небеса́', en: 'heavens'}],
+    zh: '天 / 天堂',
+    antonyms: [{word: 'земля', stressed: 'земля́', en: 'earth', zh: '大地'}],
+    synonyms: [{word: 'небеса', stressed: 'небеса́', en: 'heavens', zh: '诸天'}],
   },
   {
     lemma: 'надежда',
     stressed: 'наде́жда',
     en: 'hope',
-    antonyms: [{word: 'отчаяние', stressed: 'отча́яние', en: 'despair'}],
-    synonyms: [{word: 'упование', stressed: 'упова́ние', en: 'confident trust'}],
+    zh: '盼望',
+    antonyms: [{word: 'отчаяние', stressed: 'отча́яние', en: 'despair', zh: '绝望'}],
+    synonyms: [{word: 'упование', stressed: 'упова́ние', en: 'confident trust', zh: '笃信'}],
   },
 ];
 
@@ -894,8 +961,10 @@ export function computeBookMastery(params: {
       bookId: 43,
       nameEn: 'Gospel of John',
       nameRu: 'Евангелие от Иоанна',
+      nameZh: '约翰福音',
       subtitleEn: 'Light, Word, Life & Love (A1–B1)',
       subtitleRu: 'Свет, Слово, Жизнь и Любовь (A1–B1)',
+      subtitleZh: '光、道、生命与爱 (A1–B1)',
       accent: '#2D6A4F',
       totalKeyVocab: 180,
       suggestedChapter: 1,
@@ -904,8 +973,10 @@ export function computeBookMastery(params: {
       bookId: 19,
       nameEn: 'Psalms',
       nameRu: 'Псалтирь',
+      nameZh: '诗篇',
       subtitleEn: 'Poetic stress, prayer & nature (A1–B2)',
       subtitleRu: 'Поэтика, ударения и молитва (A1–B2)',
+      subtitleZh: '诗歌重音、祷告与自然 (A1–B2)',
       accent: '#3B82A6',
       totalKeyVocab: 260,
       suggestedChapter: 23,
@@ -914,8 +985,10 @@ export function computeBookMastery(params: {
       bookId: 20,
       nameEn: 'Proverbs',
       nameRu: 'Притчи Соломона',
+      nameZh: '箴言',
       subtitleEn: 'Antonyms, wisdom & everyday idioms (A2–B2)',
       subtitleRu: 'Антонимы, мудрость и идиомы (A2–B2)',
+      subtitleZh: '反义词、智慧与日常习语 (A2–B2)',
       accent: '#C7791C',
       totalKeyVocab: 220,
       suggestedChapter: 3,
@@ -924,8 +997,10 @@ export function computeBookMastery(params: {
       bookId: 1,
       nameEn: 'Genesis',
       nameRu: 'Бытие',
+      nameZh: '创世记',
       subtitleEn: 'Creation, narrative past & aspects (A0–B1)',
       subtitleRu: 'Сотворение, повествование и виды глагола',
+      subtitleZh: '创世、过去时叙事与动词体 (A0–B1)',
       accent: '#8E4B3E',
       totalKeyVocab: 240,
       suggestedChapter: 1,
@@ -934,8 +1009,10 @@ export function computeBookMastery(params: {
       bookId: 40,
       nameEn: 'Gospel of Matthew',
       nameRu: 'Евангелие от Матфея',
+      nameZh: '马太福音',
       subtitleEn: 'Beatitudes, parables & commands (A2–B2)',
       subtitleRu: 'Нагорная проповедь и притчи (A2–B2)',
+      subtitleZh: '八福、比喻与命令式 (A2–B2)',
       accent: '#5E4F87',
       totalKeyVocab: 250,
       suggestedChapter: 5,
@@ -944,8 +1021,10 @@ export function computeBookMastery(params: {
       bookId: 45,
       nameEn: 'Romans',
       nameRu: 'Послание к Римлянам',
+      nameZh: '罗马书',
       subtitleEn: 'Complex clauses, grace & theology (B2–C1)',
       subtitleRu: 'Сложные союзы, благодать и богословие',
+      subtitleZh: '复合从句、恩典与神学词汇 (B2–C1)',
       accent: '#946427',
       totalKeyVocab: 210,
       suggestedChapter: 8,

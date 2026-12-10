@@ -754,6 +754,106 @@ export function getLeagueName(tier: LeagueTierDef, lang: 'en' | 'ru' | 'zh'): st
   return tier.nameEn;
 }
 
+const AVATAR_STYLE_ZH: Record<AvatarStyleId, string> = {
+  classic: '圣经手绘风',
+  adventurer: 'RPG 探险者',
+  lorelei: '艺术肖像',
+  avataaars: '专业头像',
+  personas: '现代极简',
+  toonHead: '卡通英雄',
+  pixelArt: '16位像素风',
+};
+
+const HERO_TITLE_ZH: Record<string, string> = {
+  title_wayfarer: '圣言行者',
+  title_dawn: '晨光寻道者',
+  title_psalm: '诗篇歌者',
+  title_scribe: '经卷守护人',
+  title_olive: '使人和睦者',
+  title_echo: '敏锐听道者',
+  title_gold: '金口圣言师',
+  title_star: '引路晨星',
+  title_sage: '圣经贤者',
+  title_crown: '智慧冠冕',
+};
+
+const AVATAR_ITEM_ZH: Record<string, string> = {
+  char_shepherd: '牧羊人',
+  char_pilgrim: '女朝圣者',
+  char_scribe: '经卷文士',
+  char_fisherman: '渔夫',
+  char_prophetess: '女先知',
+  char_david: '诗人王大卫',
+  char_esther: '以斯帖王后',
+  char_lydia: '吕底亚',
+  char_illuminator: '抄经师',
+  char_paul: '使徒旅者',
+  char_watchman: '守望者',
+  char_seraph: '光明使者',
+  robe_sand: '沙色长袍',
+  robe_linen: '细麻短袍',
+  robe_shepherd: '牧人斗篷',
+  robe_crimson: '朱红礼袍',
+  robe_sapphire: '蓝宝石披风',
+  robe_emerald: '翠绿长衫',
+  robe_ivory: '节庆白麻衫',
+  robe_sage: '智者深袍',
+  robe_royal: '王室紫袍',
+  robe_starlight: '星辉圣袍',
+  frame_parchment: '羊皮纸边框',
+  frame_olive: '橄榄枝花环',
+  frame_scroll: '古卷边框',
+  frame_emerald: '翡翠盾纹',
+  frame_sapphire: '天蓝印记',
+  frame_gold: '金丝镶边',
+  frame_stained_glass: '圣堂彩窗',
+  frame_laurel: '凯旋桂冠',
+  frame_phoenix: '火焰光环',
+  frame_celestial: '天国荣光框',
+  acc_none: '无圣物',
+  acc_lamp: '铜油灯',
+  acc_staff: '牧羊杖',
+  acc_scroll: '圣言古卷',
+  acc_lyre: '大卫竖琴',
+  acc_quill: '文士鹅毛笔',
+  acc_anchor: '盼望之锚',
+  acc_crown: '金冠冕',
+  acc_menorah: '七枝金灯台',
+  acc_dove: '和平之鸽',
+  aura_none: '宁静背景',
+  aura_sunlight: '晨曦光环',
+  aura_emerald: '翡翠花园',
+  aura_starlight: '伯利恒星光',
+  aura_embers: '温暖星火',
+  aura_prism: '圣约彩虹',
+  aura_seraphic: '天上荣光',
+  pet_none: '无伙伴',
+  pet_lamb: '小羊羔',
+  pet_dove: '白鸽',
+  pet_butterfly: '金蝶',
+  pet_owl: '智慧猫头鹰',
+  pet_fox: '旷野小狐狸',
+  pet_lion: '小狮子',
+};
+
+export function getAvatarStyleName(st: AvatarStyleMeta, lang: 'en' | 'ru' | 'zh'): string {
+  if (lang === 'ru') return st.nameRu;
+  if (lang === 'zh') return AVATAR_STYLE_ZH[st.id] ?? st.nameEn;
+  return st.nameEn;
+}
+
+export function getHeroTitleName(title: HeroTitleDef, lang: 'en' | 'ru' | 'zh'): string {
+  if (lang === 'ru') return title.titleRu;
+  if (lang === 'zh') return HERO_TITLE_ZH[title.id] ?? title.titleEn;
+  return title.titleEn;
+}
+
+export function getAvatarItemName(item: AvatarItem, lang: 'en' | 'ru' | 'zh'): string {
+  if (lang === 'ru') return item.nameRu;
+  if (lang === 'zh') return AVATAR_ITEM_ZH[item.id] ?? item.nameEn;
+  return item.nameEn;
+}
+
 export function getAchievementCopy(ach: AchievementDef, lang: 'en' | 'ru' | 'zh'): {title: string; desc: string} {
   if (lang === 'ru') return {title: ach.titleRu, desc: ach.descRu};
   if (lang === 'zh') return ACH_ZH[ach.id] ?? {title: ach.titleEn, desc: ACH_EN_DESC[ach.id] ?? ach.descRu};

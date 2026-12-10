@@ -402,7 +402,14 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
     link.download = `slovo-${safeSlug}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-    notify(uiLang === 'ru' ? 'Открытка сохранена в PNG' : 'Verse card saved as PNG', 'success');
+    notify(
+      uiLang === 'ru'
+        ? 'Открытка сохранена в PNG'
+        : uiLang === 'zh'
+          ? '经文卡片已保存为 PNG'
+          : 'Verse card saved as PNG',
+      'success'
+    );
   };
 
   const handleCopyLink = async () => {
@@ -412,7 +419,14 @@ export const VerseCardModal: React.FC<VerseCardModalProps> = ({
       notify(labels.copiedLink, 'success');
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      notify('Could not copy automatically', 'info');
+      notify(
+        uiLang === 'ru'
+          ? 'Не удалось скопировать автоматически'
+          : uiLang === 'zh'
+            ? '无法自动复制链接'
+            : 'Could not copy automatically',
+        'info'
+      );
     }
   };
 

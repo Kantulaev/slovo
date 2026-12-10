@@ -18,6 +18,7 @@ import {
   stopSpeech,
 } from '../../services/speechService';
 import {playCorrectSound, playTapSound} from '../../utils/soundEffects';
+import {pickL} from '../../utils/i18n';
 import {RussianVirtualKeyboard} from './RussianVirtualKeyboard';
 
 interface ShadowingStudioModalProps {
@@ -27,14 +28,59 @@ interface ShadowingStudioModalProps {
   onClose: () => void;
 }
 
-function getTrickySoundTips(phrase: string): string[] {
+function getTrickySoundTips(phrase: string, lang: 'en' | 'ru' | 'zh'): string[] {
   const lower = stripStress(phrase).toLowerCase();
   const tips: string[] = [];
-  if (lower.includes('ы')) tips.push('«ы»: pull the tongue slightly back while saying "ee"');
-  if (lower.includes('щ')) tips.push('«щ»: long, soft "shch" with tongue raised toward the palate');
-  if (lower.includes('ь')) tips.push('«ь»: gently soften (palatalize) the consonant before it');
-  if (lower.includes('р')) tips.push('«р»: light tap of the tongue tip behind upper teeth');
-  if (lower.includes('ё')) tips.push('«ё»: always carries the main stress ("yo")');
+  if (lower.includes('ы')) {
+    tips.push(
+      pickL(
+        lang,
+        '«ы»: pull the tongue slightly back while saying "ee"',
+        '«ы»: оттяните язык чуть назад при произнесении звука, близкого к «и»',
+        '«ы»：发音时舌根略向后缩，类似低沉的“衣/呃”之间'
+      )
+    );
+  }
+  if (lower.includes('щ')) {
+    tips.push(
+      pickL(
+        lang,
+        '«щ»: long, soft "shch" with tongue raised toward the palate',
+        '«щ»: долгий мягкий шипящий звук с поднятой к нёбу спинкой языка',
+        '«щ»：舌面抬向硬腭的柔和长音“希”'
+      )
+    );
+  }
+  if (lower.includes('ь')) {
+    tips.push(
+      pickL(
+        lang,
+        '«ь»: gently soften (palatalize) the consonant before it',
+        '«ь»: мягкий знак смягчает предыдущий согласный звук',
+        '«ь»：软音符号，使前面的辅音发音软化（腭化）'
+      )
+    );
+  }
+  if (lower.includes('р')) {
+    tips.push(
+      pickL(
+        lang,
+        '«р»: light tap of the tongue tip behind upper teeth',
+        '«р»: лёгкая вибрация кончика языка у верхних зубов',
+        '«р»：舌尖轻触上齿龈的弹舌颤音'
+      )
+    );
+  }
+  if (lower.includes('ё')) {
+    tips.push(
+      pickL(
+        lang,
+        '«ё»: always carries the main stress ("yo")',
+        '«ё»: буква «ё» в слове всегда ударная',
+        '«ё»：在词中永远是重读音节（读作 yo）'
+      )
+    );
+  }
   return tips.slice(0, 2);
 }
 
@@ -45,6 +91,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
   onClose,
 }) => {
   const {settings, awardXp} = useApp();
+  const lang = settings.uiLang;
   const phrases = useMemo(() => splitVerseIntoPhrases(stripStress(ruText)), [ruText]);
   const [idx, setIdx] = useState(0);
   const [phase, setPhase] = useState<'ready' | 'listening' | 'echo' | 'recording' | 'checking'>('ready');
@@ -64,7 +111,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
   const transcriptRef = useRef('');
 
   const currentPhrase = phrases[idx] ?? ruText;
-  const tips = useMemo(() => getTrickySoundTips(currentPhrase), [currentPhrase]);
+  const tips = useMemo(() => getTrickySoundTips(currentPhrase, lang), [currentPhrase, lang]);
 
   useEffect(() => {
     return () => {
@@ -251,7 +298,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
       setIdx(idx + 1);
       resetPhraseState();
     } else {
-      awardXp(20, 'Shadowing Studio completed');
+      awardXp(20, pickL(lang, 'Shadowing Studio completed', 'Практика в Студии тени завершена', '影子跟读练习完成'));
       onClose();
     }
   };
@@ -268,16 +315,16 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         <div className="flex items-center justify-between mb-4">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-[var(--slovo-primary)]">
-              Shadowing Studio · {refLabel}
+              {pickL(lang, 'Shadowing Studio', 'Студия произношения', '影子跟读练习室')} · {refLabel}
             </div>
             <h3 className="font-serif text-xl font-bold text-[var(--slovo-ink)]">
-              Listen Slowly, Breathe & Echo
+              {pickL(lang, 'Listen Slowly, Breathe & Echo', 'Слушайте медленно и повторяйте', '慢速聆听，跟着朗读')}
             </h3>
           </div>
           <button
             onClick={onClose}
             className="p-2 rounded-full hover:bg-[var(--slovo-surface)] text-[var(--slovo-muted)]"
-            aria-label="Close Shadowing Studio"
+            aria-label={pickL(lang, 'Close Shadowing Studio', 'Закрыть студию', '关闭跟读练习室')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -299,7 +346,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   ? 'bg-[var(--slovo-accent)]'
                   : 'bg-[var(--slovo-border)]'
               }`}
-              aria-label={`Phrase ${i + 1}`}
+              aria-label={`${pickL(lang, 'Phrase', 'Фраза', '短句')} ${i + 1}`}
             />
           ))}
         </div>
@@ -307,7 +354,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         {/* Target phrase card */}
         <div className="rounded-2xl border border-[var(--slovo-border)] bg-[var(--slovo-surface)] p-5 mb-4 text-center">
           <div className="text-xs text-[var(--slovo-muted)] mb-2">
-            Phrase {idx + 1} of {phrases.length}
+            {pickL(lang, `Phrase ${idx + 1} of ${phrases.length}`, `Фраза ${idx + 1} из ${phrases.length}`, `第 ${idx + 1} / ${phrases.length} 句`)}
           </div>
           <div className="font-serif text-2xl sm:text-3xl font-semibold text-[var(--slovo-ink)] leading-snug mb-2">
             {settings.showStressMarks ? applyStressToSentence(currentPhrase) : currentPhrase}
@@ -322,7 +369,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         {phase === 'echo' && (
           <div className="mb-4 rounded-xl border border-[var(--slovo-accent)]/40 bg-[var(--slovo-accent)]/10 p-3 text-center">
             <div className="text-sm font-semibold text-[var(--slovo-ink)]">
-              Now echo aloud softly... ({echoBeat})
+              {pickL(lang, `Now echo aloud softly... (${echoBeat})`, `Теперь произнесите вслух... (${echoBeat})`, `现在请轻声跟读... (${echoBeat})`)}
             </div>
             <div className="flex justify-center gap-1.5 mt-2">
               {[0, 1, 2, 3, 4].map((bar) => (
@@ -344,7 +391,9 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             className="flex-1 min-w-[160px] flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[var(--slovo-primary)] text-white font-semibold hover:opacity-95 transition disabled:opacity-50"
           >
             <Volume2 className="w-4 h-4" />
-            {phase === 'listening' ? 'Playing 0.75×...' : 'Listen 0.75× + Echo'}
+            {phase === 'listening'
+              ? pickL(lang, 'Playing 0.75×...', 'Звучит 0.75×...', '0.75× 播放中...')
+              : pickL(lang, 'Listen 0.75× + Echo', 'Слушать 0.75× + Эхо', '0.75× 慢听 + 跟读')}
           </button>
 
           {phase === 'recording' ? (
@@ -353,7 +402,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               className="flex-1 min-w-[160px] flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-rose-600 text-white font-semibold hover:bg-rose-700 transition"
             >
               <MicOff className="w-4 h-4" />
-              Stop & Check
+              {pickL(lang, 'Stop & Check', 'Стоп и проверка', '停止并评分')}
             </button>
           ) : (
             <button
@@ -362,7 +411,9 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               className="flex-1 min-w-[160px] flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-[var(--slovo-primary)] text-[var(--slovo-primary)] font-semibold hover:bg-[var(--slovo-primary)]/10 transition disabled:opacity-50"
             >
               <Mic className="w-4 h-4" />
-              {phase === 'checking' ? 'Evaluating...' : 'Record My Voice'}
+              {phase === 'checking'
+                ? pickL(lang, 'Evaluating...', 'Проверяем...', '评估中...')
+                : pickL(lang, 'Record My Voice', 'Записать голос', '录音跟读')}
             </button>
           )}
         </div>
@@ -371,7 +422,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         {tips.length > 0 && (
           <div className="rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-surface)]/60 p-3 mb-4">
             <div className="text-xs font-semibold uppercase tracking-wider text-[var(--slovo-muted)] mb-1">
-              Sound Focus
+              {pickL(lang, 'Sound Focus', 'Фокус на звуках', '发音要点')}
             </div>
             <ul className="space-y-1 text-xs text-[var(--slovo-ink)]">
               {tips.map((t, i) => (
@@ -388,7 +439,12 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               type="text"
               value={typedFallback}
               onChange={(e) => setTypedFallback(e.target.value)}
-              placeholder="No mic? Type what you heard in Russian..."
+              placeholder={pickL(
+                lang,
+                'No mic? Type what you heard in Russian...',
+                'Нет микрофона? Наберите услышанное по-русски...',
+                '没有麦克风？请用俄语输入听到的内容...'
+              )}
               className="flex-1 rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-surface)] px-3 py-2 text-sm text-[var(--slovo-ink)]"
             />
             <button
@@ -396,7 +452,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               disabled={!typedFallback.trim() || phase === 'checking'}
               className="px-3.5 py-2 rounded-xl border border-[var(--slovo-border)] text-sm font-medium text-[var(--slovo-ink)] hover:border-[var(--slovo-primary)] disabled:opacity-40 cursor-pointer"
             >
-              Check
+              {pickL(lang, 'Check', 'Проверить', '检查')}
             </button>
           </div>
           <RussianVirtualKeyboard
@@ -411,13 +467,13 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--slovo-primary)]">
                 <Sparkles className="w-4 h-4" />
-                Clarity Score: {result.score}%
+                {pickL(lang, 'Clarity Score:', 'Чёткость:', '清晰度评分：')} {result.score}%
               </div>
               <button
                 onClick={resetPhraseState}
                 className="text-xs text-[var(--slovo-muted)] hover:text-[var(--slovo-ink)] flex items-center gap-1 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" /> Retry
+                <RotateCcw className="w-3.5 h-3.5" /> {pickL(lang, 'Retry', 'Повторить', '重试')}
               </button>
             </div>
 
@@ -434,7 +490,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   className="px-3 py-1.5 rounded-xl border border-[var(--slovo-border)] bg-[var(--slovo-card)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
-                  <span>Play Mine</span>
+                  <span>{pickL(lang, 'Play Mine', 'Моя запись', '播放我的录音')}</span>
                 </button>
                 <button
                   type="button"
@@ -443,7 +499,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   className="px-3 py-1.5 rounded-xl border border-[var(--slovo-primary)]/40 bg-[var(--slovo-card)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Repeat className="w-3.5 h-3.5 text-[var(--slovo-primary)]" />
-                  <span>{comparingAB ? 'Comparing...' : 'Compare Native → Mine'}</span>
+                  <span>
+                    {comparingAB
+                      ? pickL(lang, 'Comparing...', 'Сравнение...', '对比播放中...')
+                      : pickL(lang, 'Compare Native → Mine', 'Диктор → Моя запись', '原声 → 我的录音')}
+                  </span>
                 </button>
               </div>
             )}
@@ -461,7 +521,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                       voiceName: settings.ttsVoiceName,
                     });
                   }}
-                  title="Tap to hear slowly"
+                  title={pickL(lang, 'Tap to hear slowly', 'Нажмите для медленного прослушивания', '点击慢速聆听')}
                   className={`px-2 py-0.5 rounded-lg text-xs font-medium cursor-pointer hover:opacity-85 transition ${
                     w.status === 'match'
                       ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -479,14 +539,18 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
 
         <div className="flex items-center justify-between pt-2 border-t border-[var(--slovo-border)]">
           <div className="text-xs text-[var(--slovo-muted)]">
-            {completedCount > 0 ? `${completedCount} phrase(s) echoed clearly` : 'Take your time — calm voice, clear vowels'}
+            {completedCount > 0
+              ? pickL(lang, `${completedCount} phrase(s) echoed clearly`, `Чётко пройдено фраз: ${completedCount}`, `已清晰跟读 ${completedCount} 句`)
+              : pickL(lang, 'Take your time — calm voice, clear vowels', 'Не спешите — спокойный голос, чёткие гласные', '放慢节奏 — 声音平稳，元音清晰')}
           </div>
           <button
             onClick={handleNext}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--slovo-accent)] text-white text-sm font-semibold hover:opacity-95 transition"
           >
             <CheckCircle2 className="w-4 h-4" />
-            {idx + 1 < phrases.length ? 'Next Phrase' : 'Finish (+20 XP)'}
+            {idx + 1 < phrases.length
+              ? pickL(lang, 'Next Phrase', 'Следующая фраза', '下一句')
+              : pickL(lang, 'Finish (+20 XP)', 'Завершить (+20 XP)', '完成 (+20 XP)')}
           </button>
         </div>
       </div>
