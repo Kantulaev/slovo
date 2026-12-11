@@ -1489,3 +1489,228 @@ test('NJB1985 Yahweh normalization, numeric verse range selection, and universal
   assert.equal(analyzeRussianPhonetics('Навуходоно́сор').spoken, '[навухадано́сар]');
 });
 
+import {
+  analyzeVerseGrammar,
+  computeChapterGrammarStats,
+  shouldHighlightGrammarToken,
+} from './grammarHighlightEngine';
+
+test('Algorithmic Russian Grammar-in-Text engine resolves cases, verb aspect/tense, prepositions, and syntactic triggers across the Bible', () => {
+  // John 1:1 — Prepositional ("В начале"), Past IPF ("было"), Genitive ("у Бога"), Nominative ("Слово", "Бог")
+  const jn11Tokens = parseBollsVerseHtml('В начале было Слово, и Слово было у Бога, и Слово было Бог.').tokens;
+  const jn11 = analyzeVerseGrammar(jn11Tokens);
+  assert.equal(jn11[0].category, 'prep');
+  assert.equal(jn11[1].category, 'case_loc');
+  assert.equal(jn11[1].governedBy?.tokenIndex, 0);
+  assert.match(jn11[1].whyRu, /В/);
+  assert.ok(jn11[1].whyEn.length > 10 && jn11[1].whyZh.length > 5);
+  assert.equal(jn11[2].category, 'verb_ipf');
+  assert.equal(jn11[2].tense, 'past');
+  assert.equal(jn11[7].category, 'prep'); // у
+  assert.equal(jn11[8].category, 'case_gen'); // Бога
+  assert.equal(jn11[8].governedBy?.tokenIndex, 7);
+
+  // Dual-case preposition disambiguation: "с" + Instrumental ("с Богом") vs "с" + Genitive ("с неба")
+  const withGod = analyzeVerseGrammar(parseBollsVerseHtml('Слово было с Богом.').tokens);
+  assert.equal(withGod[2].category, 'prep');
+  assert.equal(withGod[3].category, 'case_ins');
+  assert.equal(withGod[3].governedBy?.tokenIndex, 2);
+
+  const fromHeaven = analyzeVerseGrammar(parseBollsVerseHtml('Свет сошёл с неба.').tokens);
+  assert.equal(fromHeaven[2].category, 'prep');
+  assert.equal(fromHeaven[3].category, 'case_gen');
+
+  // Dual-case "в": motion ("вошёл в дом" -> Accusative) vs static location ("жил в доме" -> Prepositional)
+  const intoHouse = analyzeVerseGrammar(parseBollsVerseHtml('Он вошёл в дом.').tokens);
+  assert.equal(intoHouse[1].category, 'verb_pf');
+  assert.equal(intoHouse[2].category, 'prep');
+  assert.equal(intoHouse[3].category, 'case_acc');
+
+  const inHouse = analyzeVerseGrammar(parseBollsVerseHtml('Он жил в доме.').tokens);
+  assert.equal(inHouse[1].category, 'verb_ipf');
+  assert.equal(inHouse[3].category, 'case_loc');
+
+  // Vocative address ("Боже", "Господи") & negation genitive ("нет осуждения")
+  const prayer = analyzeVerseGrammar(parseBollsVerseHtml('Боже, нет ныне никакого осуждения.').tokens);
+  assert.equal(prayer[0].category, 'case_voc');
+  assert.equal(prayer[4].category, 'case_gen');
+
+  // Verb aspect contrast (Imperfective "говорил" vs Perfective "сказал") and layer/filter logic
+  const speech = analyzeVerseGrammar(parseBollsVerseHtml('Иисус говорил народу и сказал ученикам.').tokens);
+  assert.equal(speech[1].category, 'verb_ipf');
+  assert.equal(speech[1].tense, 'past');
+  assert.equal(speech[2].category, 'case_dat');
+  assert.equal(speech[4].category, 'verb_pf');
+  assert.equal(speech[5].category, 'case_dat');
+
+  assert.equal(shouldHighlightGrammarToken(speech[1], 'verbs', null), true);
+  assert.equal(shouldHighlightGrammarToken(speech[1], 'cases', null), false);
+  assert.equal(shouldHighlightGrammarToken(speech[1], 'verbs', 'past'), true);
+  assert.equal(shouldHighlightGrammarToken(speech[1], 'verbs', 'pres'), false);
+  assert.equal(shouldHighlightGrammarToken(speech[2], 'cases', 'case_dat'), true);
+
+  // Chapter statistics aggregate cleanly
+  const stats = computeChapterGrammarStats(
+    new Map([
+      [1, jn11],
+      [2, speech],
+    ])
+  );
+  assert.ok(stats.prep >= 2);
+  assert.ok(stats.case_dat >= 2);
+  assert.ok(stats.verb_pf >= 1 && stats.verb_ipf >= 2);
+});
+
+import {BIBLE_BOOK_CONTEXT_MAP, BIBLE_TIMELINE_ERAS, getBookContext} from '../data/bibleBookContext';
+import {analyzeChapterContext} from './chapterContextEngine';
+
+test('Book & Chapter Context Engine covers all 66 books (all 1,189 chapters), live People/Places extraction, and timeline mapping', () => {
+  // Every single one of the 66 books must have complete trilingual metadata & section coverage for all its chapters
+  assert.equal(BIBLE_BOOK_CONTEXT_MAP.size, 66);
+  assert.equal(BIBLE_TIMELINE_ERAS.length, 9);
+
+  for (const book of BIBLE_BOOKS) {
+    const ctx = getBookContext(book.id);
+    assert.equal(ctx.bookId, book.id);
+    assert.ok(ctx.authorRu.length > 0 && ctx.authorEn.length > 0 && ctx.authorZh.length > 0);
+    assert.ok(ctx.purposeRu.length > 0 && ctx.purposeEn.length > 0 && ctx.purposeZh.length > 0);
+    assert.ok(ctx.themesRu.length >= 3 && ctx.themesEn.length >= 3 && ctx.themesZh.length >= 3);
+    // Every chapter 1..book.chapters must fall within a declared literary division
+    for (let ch = 1; ch <= book.chapters; ch++) {
+      const hit = ctx.sections.some((s) => ch >= s.startCh && ch <= s.endCh);
+      assert.ok(hit, `Missing structural division for book ${book.id} (${book.nameEn}) chapter ${ch}`);
+    }
+  }
+
+  // Test algorithmic People + Places + Dynamic Proper Noun + Passage Mode extraction on a realistic chapter
+  const sampleActsVerses = [
+    {
+      book: 44,
+      chapter: 18,
+      verse: 1,
+      ruText: 'После сего Павел оставил Афины и пришел в Коринф.',
+      ruTokens: parseBollsVerseHtml('После сего Павел оставил Афины и пришел в Коринф.').tokens,
+      parallelText: 'After this, Paul left Athens and went to Corinth.',
+    },
+    {
+      book: 44,
+      chapter: 18,
+      verse: 2,
+      ruText: 'И, найдя некоторого Иудея, именем Акилу, и жену его Прискиллу, он пришел к ним.',
+      ruTokens: parseBollsVerseHtml('И, найдя некоторого Иудея, именем Акилу, и жену его Прискиллу, он пришел к ним.').tokens,
+      parallelText: 'There he found a Jew named Aquila, with his wife Priscilla.',
+    },
+    {
+      book: 44,
+      chapter: 18,
+      verse: 9,
+      ruText: 'Господь же в видении ночью сказал Павлу: «Не бойся, но говори и не умолкай».',
+      ruTokens: parseBollsVerseHtml('Господь же в видении ночью сказал Павлу: «Не бойся, но говори и не умолкай».').tokens,
+      parallelText: 'One night the Lord spoke to Paul in a vision: “Do not be afraid.”',
+    },
+  ];
+
+  const mockMapPayload = {
+    v: 1,
+    journeys: [],
+    places: [
+      {
+        id: 'corinth',
+        lat: 37.9,
+        lng: 22.88,
+        region: 'Greece',
+        eras: ['paul'],
+        ru: 'Коринф',
+        ruStressed: 'Кори́нф',
+        en: 'Corinth',
+        zh: '哥林多',
+        descRu: 'Богатый портовый город Греции.',
+        descEn: 'Wealthy port city of Greece.',
+        descZh: '希腊富庶的港口城市。',
+        total: 10,
+        ot: 0,
+        nt: 10,
+        topBooks: [],
+        samples: [],
+        allCoords: [44018001],
+        quiz: null,
+      },
+      {
+        id: 'athens',
+        lat: 37.98,
+        lng: 23.72,
+        region: 'Greece',
+        eras: ['paul'],
+        ru: 'Афины',
+        ruStressed: 'Афи́ны',
+        en: 'Athens',
+        zh: '雅典',
+        descRu: 'Центр греческой философии.',
+        descEn: 'Center of Greek philosophy.',
+        descZh: '希腊哲学中心。',
+        total: 5,
+        ot: 0,
+        nt: 5,
+        topBooks: [],
+        samples: [],
+        allCoords: [],
+        quiz: null,
+      },
+    ],
+  };
+
+  const ctxActs18 = analyzeChapterContext(44, 18, sampleActsVerses, mockMapPayload);
+  assert.equal(ctxActs18.era.id, 'early_church');
+  assert.equal(ctxActs18.currentSectionIndex, 2); // Paul's Three Missionary Journeys (13–20)
+  assert.ok(ctxActs18.people.some((p) => p.id === 'paul' && p.verses.includes(1) && p.verses.includes(9)));
+  // Dynamic proper noun discovery finds Aquila & Priscilla directly from the verse text!
+  assert.ok(ctxActs18.people.some((p) => p.kind === 'discovered' && /Акил/i.test(p.nameRu)));
+  assert.ok(ctxActs18.people.some((p) => p.kind === 'discovered' && /Прискилл/i.test(p.nameRu)));
+  // Both pre-indexed (Corinth) AND live-scanned (Athens) places are extracted cleanly!
+  assert.ok(ctxActs18.places.some((pl) => pl.id === 'corinth' && pl.verses.includes(1)));
+  assert.ok(ctxActs18.places.some((pl) => pl.id === 'athens' && pl.verses.includes(1)));
+  assert.ok(ctxActs18.summaryRu.includes('Коринф') || ctxActs18.summaryRu.includes('Афины'));
+  assert.ok(ctxActs18.contemporaryBookIds.includes(45)); // Romans is in same Early Church era
+
+  // Algorithmic Chapter Brief assertions (happening, whyWritten, chapterInsights, beats, motifs, anchorVerse)
+  assert.ok(ctxActs18.brief.happeningRu.length > 30 && ctxActs18.brief.happeningEn.length > 30 && ctxActs18.brief.happeningZh.length > 10);
+  assert.ok(ctxActs18.brief.whyWrittenRu.length > 20 && ctxActs18.brief.whyWrittenEn.length > 20 && ctxActs18.brief.whyWrittenZh.length > 10);
+  // Chapter 18 must NOT repeat Acts' book-level purpose/audience boilerplate (reserved for Chapter 1 & Book tab)
+  assert.ok(!ctxActs18.brief.whyWrittenRu.includes(ctxActs18.book.audienceRu));
+  assert.ok(Array.isArray(ctxActs18.brief.chapterInsights));
+  assert.ok(ctxActs18.brief.beats.length >= 1);
+  assert.ok(ctxActs18.brief.beats[0].excerptRu.length > 15);
+  assert.ok(ctxActs18.brief.motifs.some((m) => m.id === 'faith_trust' || m.id === 'mission_witness'));
+  assert.ok(ctxActs18.brief.anchorVerse && ctxActs18.brief.anchorVerse.verse >= 1);
+
+  // Strict Proper-Noun Filtering: pronouns, verbs, adjectives, titles & colon speech starters must NEVER appear as people!
+  const noisyGospelVerses = [
+    {
+      book: 43,
+      chapter: 3,
+      verse: 1,
+      ruText: 'Иисус сказал им: Блаженны вы, когда верите в Него и исполняете Его Слово и Свою заповедь, ибо Сам Небесный Отец любит Тебя.',
+      ruTokens: parseBollsVerseHtml('Иисус сказал им: Блаженны вы, когда верите в Него и исполняете Его Слово и Свою заповедь, ибо Сам Небесный Отец любит Тебя.').tokens,
+      parallelText: 'Jesus said to them: Blessed are you when you believe in Him.',
+    },
+    {
+      book: 43,
+      chapter: 3,
+      verse: 2,
+      ruText: 'И пришёл ночью Никодим, говоря: Учитель, мы знаем, что Ты от Бога; Идите за Ним, но почему Иудейский закон молчит?',
+      ruTokens: parseBollsVerseHtml('И пришёл ночью Никодим, говоря: Учитель, мы знаем, что Ты от Бога; Идите за Ним, но почему Иудейский закон молчит?').tokens,
+      parallelText: 'Nicodemus came by night and asked why the law is silent?',
+    },
+  ];
+  const ctxNoisy = analyzeChapterContext(43, 3, noisyGospelVerses, mockMapPayload);
+  const discoveredNames = ctxNoisy.people.filter((p) => p.kind === 'discovered').map((p) => p.nameRu.toLowerCase());
+  for (const forbidden of ['него', 'его', 'свою', 'сам', 'небесный', 'тебя', 'блаженны', 'учитель', 'идите', 'ним', 'иудейский', 'слово', 'отец']) {
+    assert.ok(!discoveredNames.includes(forbidden), `Non-person word "${forbidden}" must NOT be extracted as a person`);
+  }
+  assert.ok(ctxNoisy.people.some((p) => p.id === 'jesus'));
+  assert.ok(ctxNoisy.people.some((p) => p.id === 'nicodemus'));
+  assert.ok(ctxNoisy.brief.chapterInsights.some((ins) => ins.id === 'chapter_question' && ins.verse === 2));
+});
+
+
+

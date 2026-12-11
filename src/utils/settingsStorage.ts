@@ -43,6 +43,12 @@ const VALID_AMBIENT = new Set<AppSettings['ambientSound']>([
   'rain',
   'sanctuary',
 ]);
+const VALID_GRAMMAR_LAYERS = new Set<AppSettings['grammarLayer']>([
+  'all',
+  'cases',
+  'verbs',
+  'preps',
+]);
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
@@ -82,6 +88,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   chapterSpeed: 1,
   loopVerse: false,
   showToughWords: false,
+  grammarMode: false,
+  grammarLayer: 'all',
+  showPassageContext: false,
 
   mapPrimaryTr: 'BTI',
   mapSecondaryTr: 'BSB',
@@ -305,6 +314,16 @@ export function sanitizeAppSettings(
     loopVerse: typeof raw.loopVerse === 'boolean' ? raw.loopVerse : DEFAULT_SETTINGS.loopVerse,
     showToughWords:
       typeof raw.showToughWords === 'boolean' ? raw.showToughWords : DEFAULT_SETTINGS.showToughWords,
+    grammarMode:
+      typeof raw.grammarMode === 'boolean' ? raw.grammarMode : DEFAULT_SETTINGS.grammarMode,
+    grammarLayer:
+      raw.grammarLayer && VALID_GRAMMAR_LAYERS.has(raw.grammarLayer)
+        ? raw.grammarLayer
+        : DEFAULT_SETTINGS.grammarLayer,
+    showPassageContext:
+      typeof raw.showPassageContext === 'boolean'
+        ? raw.showPassageContext
+        : DEFAULT_SETTINGS.showPassageContext,
 
     mapPrimaryTr: mapPrimaryCandidate,
     mapSecondaryTr: mapSecondaryCandidate,

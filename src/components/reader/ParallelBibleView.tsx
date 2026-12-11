@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {AnimatePresence} from 'framer-motion';
 import {
   BookmarkCheck,
   BookmarkPlus,
@@ -9,6 +10,7 @@ import {
   ChevronRight,
   Columns2,
   Columns3,
+  Compass,
   Copy,
   Eye,
   EyeOff,
@@ -24,6 +26,7 @@ import {
   Maximize2,
   Minimize2,
   NotebookPen,
+  Palette,
   Pause,
   Play,
   Repeat,
@@ -96,6 +99,21 @@ import {ChineseRubyText} from './ChineseRubyText';
 import {ChapterRetellingModal} from './ChapterRetellingModal';
 import {ScholarTab, ScholarWorkbench} from './ScholarWorkbench';
 import {BibleNavigatorModal, NavigatorStep} from './BibleNavigatorModal';
+import {GrammarLegendBar} from './GrammarLegendBar';
+import {GrammarExplainPopover} from './GrammarExplainPopover';
+import {PassageContextPanel} from './PassageContextPanel';
+import {preloadRuNlpIndex} from '../../services/ruNlpEngine';
+import {BibleMapPayload, preloadBibleMapData} from '../../services/bibleMapEngine';
+import {analyzeChapterContext} from '../../utils/chapterContextEngine';
+import {
+  analyzeVerseGrammar,
+  computeChapterGrammarStats,
+  GRAMMAR_STYLES,
+  GrammarCategory,
+  shouldHighlightGrammarToken,
+  TokenGrammarAnnotation,
+  VerbTense,
+} from '../../utils/grammarHighlightEngine';
 import {pickL} from '../../utils/i18n';
 import {
   analyzeChapterVocabulary,
@@ -151,6 +169,7 @@ export const ParallelBibleView: React.FC = () => {
     readerTarget,
     clearReaderTarget,
     updateLastReadPosition,
+    setActiveTab,
     notify,
     t,
   } = useApp();
@@ -205,9 +224,20 @@ export const ParallelBibleView: React.FC = () => {
   const [shadowVerse, setShadowVerse] = useState<BibleVerseItem | null>(null);
   const [cardVerse, setCardVerse] = useState<BibleVerseItem | null>(null);
 
-  // Persisted reading aids (Syllables 0.7x, Dim Known Words, Tough Words panel, XP Palettes)
+  // Persisted reading aids (Syllables 0.7x, Dim Known Words, Tough Words panel, Grammar-in-Text, XP Palettes)
   const syllableMode = settings.syllableMode;
   const dimKnownWords = settings.dimKnownWords;
+  const grammarMode = settings.grammarMode;
+  const grammarLayer = settings.grammarLayer;
+  const showPassageContext = settings.showPassageContext;
+  const [contextMapPayload, setContextMapPayload] = useState<BibleMapPayload | null>(null);
+  const [grammarFilter, setGrammarFilter] = useState<GrammarCategory | VerbTense | null>(null);
+  const [grammarInspect, setGrammarInspect] = useState<{
+    verse: BibleVerseItem;
+    token: ParsedWordToken;
+    tokenIndex: number;
+  } | null>(null);
+  const [grammarNlpRev, setGrammarNlpRev] = useState(0);
   const [showRetellingModal, setShowRetellingModal] = useState(false);
   const showToughWords = settings.showToughWords;
   const readerPalette = settings.readerPalette;
@@ -216,6 +246,60 @@ export const ParallelBibleView: React.FC = () => {
     Record<string, Array<{code: string; text: string}>>
   >({});
   const [threeStyleLoading, setThreeStyleLoading] = useState(false);
+
+  // Load 16k pymorphy3 Biblical Russian NLP index on demand when Grammar Mode is turned on
+  useEffect(() => {
+    if (!grammarMode) {
+      setGrammarInspect(null);
+      return;
+    }
+    let cancelled = false;
+    void preloadRuNlpIndex(getManifestFileHash('/data/ru-nlp-index.json.gz')).then((idx) => {
+      if (!cancelled && idx) {
+        setGrammarNlpRev((n) => n + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [grammarMode]);
+
+  useEffect(() => {
+    setGrammarInspect(null);
+  }, [bookId, chapter, settings.ruTranslation]);
+
+  const chapterGrammarMap = useMemo(() => {
+    const map = new Map<number, TokenGrammarAnnotation[]>();
+    if (!grammarMode) return map;
+    // Touch grammarNlpRev so chapter annotations upgrade instantly once the 16k NLP index loads
+    void grammarNlpRev;
+    for (const v of verses) {
+      map.set(v.verse, analyzeVerseGrammar(v.ruTokens));
+    }
+    return map;
+  }, [verses, grammarMode, grammarNlpRev]);
+
+  const chapterGrammarCounts = useMemo(
+    () => computeChapterGrammarStats(chapterGrammarMap),
+    [chapterGrammarMap]
+  );
+
+  // Preload Bible Atlas gazetteer on demand when Passage Context is open so chapter places resolve cleanly
+  useEffect(() => {
+    if (!showPassageContext || contextMapPayload) return;
+    let cancelled = false;
+    void preloadBibleMapData(settings.ruTranslation, settings.parallelTranslation).then((payload) => {
+      if (!cancelled && payload) setContextMapPayload(payload);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showPassageContext, contextMapPayload, settings.ruTranslation, settings.parallelTranslation]);
+
+  const chapterContext = useMemo(() => {
+    if (!showPassageContext) return null;
+    return analyzeChapterContext(bookId, chapter, verses, contextMapPayload);
+  }, [showPassageContext, bookId, chapter, verses, contextMapPayload]);
 
   const masteredSrsWords = useMemo(() => {
     const set = new Set<string>();
@@ -1337,6 +1421,63 @@ export const ParallelBibleView: React.FC = () => {
               <Type className="w-4 h-4" />
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                const next = !grammarMode;
+                updateSettings({grammarMode: next});
+                if (!next) {
+                  setGrammarInspect(null);
+                  setGrammarFilter(null);
+                }
+              }}
+              title={pickL(
+                lang,
+                `Grammar-in-Text (Cases, Aspect, Prepositions): ${grammarMode ? 'On' : 'Off'}`,
+                `Грамматика в тексте (падежи, вид глагола, предлоги): ${grammarMode ? 'Вкл' : 'Выкл'}`,
+                `经文语法高亮（格位、动词体、介词）：${grammarMode ? '开' : '关'}`
+              )}
+              aria-label={pickL(lang, 'Grammar highlight', 'Грамматика в тексте', '经文语法高亮')}
+              aria-pressed={grammarMode}
+              className={`h-9 px-2.5 rounded-xl border transition cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold ${
+                grammarMode
+                  ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white shadow-xs'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#556157] dark:text-[#A4B2A8] hover:border-[#2D6A4F]'
+              }`}
+            >
+              <Palette className="w-4 h-4" />
+              <span className="hidden sm:inline">
+                {pickL(lang, 'Grammar', 'Грамматика', '语法')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound();
+                updateSettings({showPassageContext: !showPassageContext});
+              }}
+              title={pickL(
+                lang,
+                `Book & Chapter Context (Author, People, Places, Timeline): ${showPassageContext ? 'On' : 'Off'}`,
+                `Контекст книги и главы (автор, люди, места, таймлайн): ${showPassageContext ? 'Вкл' : 'Выкл'}`,
+                `书卷与章节背景（作者、人物、地点、时间轴）：${showPassageContext ? '开' : '关'}`
+              )}
+              aria-label={pickL(lang, 'Book and chapter context', 'Контекст книги и главы', '书卷与章节背景')}
+              aria-pressed={showPassageContext}
+              className={`h-9 px-2.5 rounded-xl border transition cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold ${
+                showPassageContext
+                  ? 'bg-[#2D6A4F] dark:bg-[#3A8A67] border-transparent text-white shadow-xs'
+                  : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FFFDF8] dark:bg-[#171E1A] text-[#556157] dark:text-[#A4B2A8] hover:border-[#2D6A4F]'
+              }`}
+            >
+              <Compass className="w-4 h-4" />
+              <span className="hidden sm:inline">
+                {pickL(lang, 'Context', 'Контекст', '背景')}
+              </span>
+            </button>
+
             {(isChineseTranslationCode(settings.parallelTranslation) ||
               isChineseTranslationCode(settings.thirdTranslation)) && (
               <button
@@ -1394,6 +1535,7 @@ export const ParallelBibleView: React.FC = () => {
                   setRangeFrom('');
                   setRangeTo('');
                 } else {
+                  setGrammarInspect(null);
                   setSelectMode(true);
                 }
               }}
@@ -1449,6 +1591,56 @@ export const ParallelBibleView: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Book & Chapter Context Card (Overview, People, Places, Timeline) */}
+        {showPassageContext && chapterContext && (
+          <PassageContextPanel
+            lang={lang}
+            analysis={chapterContext}
+            bookName={
+              lang === 'zh'
+                ? currentBook.nameZh
+                : isRuUi
+                  ? currentBook.nameRu
+                  : currentBook.nameEn
+            }
+            onJumpToVerse={(vNum) => setPendingScrollVerse(vNum)}
+            onJumpToChapter={(nextBookId, nextCh) => {
+              setBookId(nextBookId);
+              setChapter(nextCh);
+              setPendingScrollVerse(null);
+            }}
+            onOpenPlaceOnMap={(placeId, mapEra) => {
+              updateSettings({
+                mapSelectedPlaceId: placeId,
+                mapEra: placeId ? 'all' : mapEra,
+                mapSelectedBook: placeId ? bookId : 0,
+              });
+              setActiveTab('map');
+            }}
+            onSpeakWord={(w) =>
+              speakRussian(w, {rate: 0.85, voiceName: settings.ttsVoiceName})
+            }
+            onClose={() => updateSettings({showPassageContext: false})}
+          />
+        )}
+
+        {/* Grammar-in-Text Legend & Layer/Category Filter Bar */}
+        {grammarMode && (
+          <GrammarLegendBar
+            lang={lang}
+            layer={grammarLayer}
+            activeFilter={grammarFilter}
+            counts={chapterGrammarCounts}
+            onChangeLayer={(nextLayer) => updateSettings({grammarLayer: nextLayer})}
+            onToggleFilter={setGrammarFilter}
+            onClose={() => {
+              updateSettings({grammarMode: false});
+              setGrammarInspect(null);
+              setGrammarFilter(null);
+            }}
+          />
+        )}
 
         {/* Auto-Tracked "My Tough Words" Collapsible Panel */}
         {showToughWords && (
@@ -1546,6 +1738,43 @@ export const ParallelBibleView: React.FC = () => {
                   {pickL(lang, 'Highlights', 'Выделения', '高亮')}
                   {chapterAnnotatedCount > 0 ? ` (${chapterAnnotatedCount})` : ''}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  updateSettings({showPassageContext: !showPassageContext});
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  showPassageContext
+                    ? 'bg-[#2D6A4F] border-transparent text-white'
+                    : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
+                }`}
+              >
+                <Compass className="w-3.5 h-3.5" />
+                <span>{pickL(lang, 'Book & Chapter Context', 'Контекст книги и главы', '书卷与章节背景')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound();
+                  const next = !grammarMode;
+                  updateSettings({grammarMode: next});
+                  if (!next) {
+                    setGrammarInspect(null);
+                    setGrammarFilter(null);
+                  }
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  grammarMode
+                    ? 'bg-[#2D6A4F] border-transparent text-white'
+                    : 'border-[#DFD4BC] dark:border-[#2E3C34] bg-[#FCF9F2] dark:bg-[#141A17] text-[#4F5B52] dark:text-[#B1BDB4]'
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>{pickL(lang, 'Grammar in Text', 'Грамматика в тексте', '经文语法高亮')}</span>
               </button>
 
               <button
@@ -2105,20 +2334,70 @@ export const ParallelBibleView: React.FC = () => {
                             const stressedList = settings.showStressMarks
                               ? stressSentenceTokens(v.ruTokens)
                               : null;
+                            const verseGrammar = grammarMode ? chapterGrammarMap.get(v.verse) : undefined;
+                            const activeGrammarAnn =
+                              grammarMode && grammarInspect && grammarInspect.verse.verse === v.verse
+                                ? verseGrammar?.[grammarInspect.tokenIndex] ?? null
+                                : null;
                             return v.ruTokens.map((tok, tIdx) => {
                               const wordText = stressedList ? stressedList[tIdx] : stripStress(tok.clean);
                               const isActiveKaraoke = isSpeaking && activeWordIdx === tIdx;
                               const isScholarMatch =
                                 scholarMode && tokenMatchesScholarHighlight(tok.clean, scholarHighlightLemma);
+                              const gramAnn = verseGrammar?.[tIdx];
+                              const isGrammarHighlighted =
+                                Boolean(
+                                  grammarMode &&
+                                    gramAnn &&
+                                    shouldHighlightGrammarToken(gramAnn, grammarLayer, grammarFilter)
+                                );
+                              const isGrammarSelected =
+                                Boolean(
+                                  grammarMode &&
+                                    grammarInspect &&
+                                    grammarInspect.verse.verse === v.verse &&
+                                    grammarInspect.tokenIndex === tIdx
+                                );
+                              const isGrammarLinked = Boolean(
+                                activeGrammarAnn &&
+                                  (activeGrammarAnn.governedBy?.tokenIndex === tIdx ||
+                                    activeGrammarAnn.governsIndices?.includes(tIdx))
+                              );
+                              const isGrammarFilterDimmed =
+                                Boolean(
+                                  grammarMode &&
+                                    grammarFilter &&
+                                    !isGrammarHighlighted &&
+                                    !isGrammarSelected &&
+                                    !isGrammarLinked
+                                );
                               const isKnownDimmed =
                                 dimKnownWords &&
                                 !isActiveKaraoke &&
                                 !isScholarMatch &&
+                                !isGrammarSelected &&
                                 isWordKnownByLearner(tok.clean, masteredSrsWords);
                               const showSyllableParts = syllableMode || isActiveKaraoke;
                               const syllableParts = showSyllableParts
                                 ? splitSyllablesWithStress(stressedList ? stressedList[tIdx] : wordText)
                                 : null;
+
+                              const tokenVisualClass = isActiveKaraoke
+                                ? 'bg-[#D98A2B]/25 text-[#1D4835] dark:text-[#F6D58E] font-semibold'
+                                : isScholarMatch
+                                  ? 'bg-[#FCE8B2] dark:bg-[#4A3815] text-[#222B24] dark:text-[#FFF2CC] font-semibold'
+                                  : isGrammarSelected && gramAnn
+                                    ? `${GRAMMAR_STYLES[gramAnn.category].tokenClass} ring-2 ring-[#2D6A4F] dark:ring-[#66BA93] font-semibold`
+                                    : isGrammarLinked && gramAnn
+                                      ? `${GRAMMAR_STYLES[gramAnn.category].tokenClass} ring-1 ring-[#EA580C] dark:ring-[#FB923C]`
+                                      : isGrammarHighlighted && gramAnn
+                                        ? `${GRAMMAR_STYLES[gramAnn.category].tokenClass} hover:brightness-95 dark:hover:brightness-115`
+                                        : isGrammarFilterDimmed
+                                          ? 'opacity-40 hover:opacity-100 hover:bg-[#E9F5EE] dark:hover:bg-[#193326]'
+                                          : isKnownDimmed
+                                            ? 'opacity-30 hover:opacity-100 hover:bg-[#E9F5EE] dark:hover:bg-[#193326]'
+                                            : 'hover:bg-[#E9F5EE] dark:hover:bg-[#193326] hover:text-[#2D6A4F] dark:hover:text-[#7AD4A6]';
+
                               return (
                                 <React.Fragment key={`${tIdx}-${tok.clean}`}>
                                   <span className="whitespace-nowrap">
@@ -2141,19 +2420,19 @@ export const ParallelBibleView: React.FC = () => {
                                             setScholarOriginalToken(null);
                                             setScholarHighlightLemma(normalizeRussianToken(tok.clean));
                                             openScholarPanel('root');
+                                          } else if (grammarMode && gramAnn) {
+                                            setGrammarInspect((prev) =>
+                                              prev &&
+                                              prev.verse.verse === v.verse &&
+                                              prev.tokenIndex === tIdx
+                                                ? null
+                                                : {verse: v, token: tok, tokenIndex: tIdx}
+                                            );
                                           } else {
                                             setInspected({token: tok, verse: v});
                                           }
                                         }}
-                                        className={`inline rounded px-0.5 -mx-0.5 transition cursor-pointer ${
-                                          isActiveKaraoke
-                                            ? 'bg-[#D98A2B]/25 text-[#1D4835] dark:text-[#F6D58E] font-semibold'
-                                            : isScholarMatch
-                                            ? 'bg-[#FCE8B2] dark:bg-[#4A3815] text-[#222B24] dark:text-[#FFF2CC] font-semibold'
-                                            : isKnownDimmed
-                                            ? 'opacity-30 hover:opacity-100 hover:bg-[#E9F5EE] dark:hover:bg-[#193326]'
-                                            : 'hover:bg-[#E9F5EE] dark:hover:bg-[#193326] hover:text-[#2D6A4F] dark:hover:text-[#7AD4A6]'
-                                        }`}
+                                        className={`inline rounded px-0.5 -mx-0.5 transition cursor-pointer ${tokenVisualClass}`}
                                       >
                                         {syllableParts ? (
                                           syllableParts.map((part, pIdx) => (
@@ -3020,6 +3299,45 @@ export const ParallelBibleView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Grammar-in-Text contextual explanation popover */}
+      <AnimatePresence>
+        {grammarMode &&
+          !selectMode &&
+          !inspected &&
+          grammarInspect &&
+          (() => {
+            const verseAnns = chapterGrammarMap.get(grammarInspect.verse.verse);
+            const ann = verseAnns?.[grammarInspect.tokenIndex];
+            if (!ann || !verseAnns) return null;
+            return (
+              <GrammarExplainPopover
+                key={`${grammarInspect.verse.verse}-${grammarInspect.tokenIndex}`}
+                lang={lang}
+                annotation={ann}
+                allVerseAnnotations={verseAnns}
+                verseRef={formatVerseRef(
+                  grammarInspect.verse.book,
+                  grammarInspect.verse.chapter,
+                  grammarInspect.verse.verse,
+                  refLang
+                )}
+                onSpeak={() =>
+                  speakRussian(grammarInspect.token.clean, {
+                    rate: 0.85,
+                    voiceName: settings.ttsVoiceName,
+                  })
+                }
+                onOpenFullInspector={() => {
+                  const target = grammarInspect;
+                  setGrammarInspect(null);
+                  setInspected({token: target.token, verse: target.verse});
+                }}
+                onClose={() => setGrammarInspect(null)}
+              />
+            );
+          })()}
+      </AnimatePresence>
 
       {/* Modals */}
       {inspected && (

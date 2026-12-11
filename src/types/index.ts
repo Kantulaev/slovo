@@ -315,6 +315,9 @@ export interface AppSettings {
   chapterSpeed: 0.75 | 1 | 1.15;
   loopVerse: boolean;
   showToughWords: boolean;
+  grammarMode: boolean;
+  grammarLayer: 'all' | 'cases' | 'verbs' | 'preps';
+  showPassageContext: boolean;
 
   // Persisted Bible Map languages, typography, toggles & active filters
   mapPrimaryTr: string;
